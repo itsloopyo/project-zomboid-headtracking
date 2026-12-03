@@ -47,7 +47,7 @@ fan production for non-commercial purposes made under the Indie Stone Terms
 
 ## cameraunlock-core
 
-- **Version:** commit fb6577cda71a59f023eded2c6e7d6b80ca2fca6c
+- **Version:** commit c9a9975a823404e406e56975b594f2903dafa7e1
 - **License:** all rights reserved, itsloopyo; not covered by this mod's MIT licence. Its terms are in `licenses/cameraunlock-core-LICENSE.txt` in the release and at https://github.com/itsloopyo/cameraunlock-core/blob/main/LICENSE.
 - **Upstream:** https://github.com/itsloopyo/cameraunlock-core
 - **Usage:** its C++ (the OpenTrack receiver, the pose pipeline, the settings file reader and writer, the hotkey poller and the log) is compiled to WebAssembly and from there to Java classes, which run in the jar on the Endive classes below. Its Java classes, the binding to that code and the class the game's launcher starts the mod through, are compiled into the jar. `install.cmd` and `uninstall.cmd` run the installer script bodies it provides.
