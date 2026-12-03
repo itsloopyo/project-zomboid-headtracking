@@ -248,8 +248,14 @@ final class CompositeQueueTests {
             check(inHand.await(10, TimeUnit.SECONDS), "the render thread begins to make the first in its wait");
             // Under the Lua debugger the game lets go of the frame being drawn up, whose composites the render thread may be making.
             logic.start();
-            logic.join(200);
-            check(logic.isAlive(), "the logic thread waits to let go of the frame's draws while the render thread makes one of its composites");
+            // Alive alone is also true of a thread not yet scheduled, which would let the render thread take b before lettingGo has begun.
+            // BLOCKED can only be lettingGo waiting on the lock the render thread holds while it makes, and by then it has set handing.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (logic.getState() != Thread.State.BLOCKED && logic.isAlive() && System.nanoTime() < deadline) {
+                Thread.sleep(1);
+            }
+            check(logic.getState() == Thread.State.BLOCKED,
+                    "the logic thread waits to let go of the frame's draws while the render thread makes one of its composites: " + logic.getState());
         } finally {
             finish.countDown();
         }
