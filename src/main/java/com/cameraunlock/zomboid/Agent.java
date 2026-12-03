@@ -291,15 +291,21 @@ public final class Agent {
      * at a time so one the JVM refuses leaves the others patched. A retransformation may change
      * method bodies only, so PatchTransformer leaves out each patch that adds members.
      */
-    private static void retransformLoaded(Instrumentation instrumentation, Class<?>[] before) {
+    private static void retransformLoaded(Instrumentation instrumentation, Class<?>[] loadedClasses) {
         int[] done;
         // Under takeIn's lock: the watch on CameraUnlock.ini is running, and a takeIn would add to transformers while they are walked.
         synchronized (Agent.class) {
             Set<String> owners = new HashSet<>();
-            transformers.forEach(transformer -> owners.addAll(transformer.owners()));
-            done = retransform(instrumentation, before, owners);
+            // A class that loaded through a transformer has that transformer's patches already, and
+            // another transformer added after the load has not: each is asked for its own.
+            transformers.forEach(transformer -> {
+                Set<String> notYet = transformer.owners();
+                notYet.removeAll(transformer.loadedHere);
+                owners.addAll(notYet);
+            });
+            done = retransform(instrumentation, loadedClasses, owners);
         }
-        Log.info("patched again " + done[0] + " classes the game had loaded before the mod started" + refusedSaid(done));
+        Log.info("patched again " + done[0] + " classes the game had loaded before the mod's patches were added" + refusedSaid(done));
     }
 
     /** How many classes a retransform refused, as the log says it after how many it patched: nothing where none was. */
@@ -393,15 +399,17 @@ public final class Agent {
      * options screen. Says whether the patches are registered.
      */
     private static boolean catchUp(Instrumentation instrumentation) throws IOException {
-        // Listed before any transformer is added: a class that loads after this is patched as it
-        // loads, so only these need patching again, and only these may not be given new members.
-        Class<?>[] before = instrumentation.getAllLoadedClasses();
         if (!begin(instrumentation)) {
             return false;
         }
-        retransformLoaded(instrumentation, before);
+        // Listed once the transformers are added, not before begin: loaded into a game that is
+        // already running (the launcher does that), the game goes on loading classes for the
+        // seconds begin takes, and one loaded then would be patched neither as it loaded nor here.
+        Class<?>[] loadedClasses = instrumentation.getAllLoadedClasses();
+        retransformLoaded(instrumentation, loadedClasses);
         // Its Main.main has run already where ZombieBuddy loaded Viewpoint's jar before this one's.
-        for (Class<?> loaded : before) {
+        // Should the patch at its start fire too, Hooks.viewpointStarted is called twice, which it takes.
+        for (Class<?> loaded : loadedClasses) {
             if (loaded.getName().equals(VIEWPOINT_MAIN.replace('/', '.'))) {
                 Hooks.viewpointStarted(loaded);
                 break;
