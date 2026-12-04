@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.3] - 2026-12-04
+
+### Fixed
+
+- first person works when the launcher loads the mod into a running game
+
 ## [0.6.2] - 2026-11-22
 
 ### Added
