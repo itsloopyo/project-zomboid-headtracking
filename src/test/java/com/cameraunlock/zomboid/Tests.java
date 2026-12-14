@@ -133,6 +133,7 @@ public final class Tests {
         Checks.run("onLinuxTheHotkeysHearTheKeysTheGameRead", Tests::onLinuxTheHotkeysHearTheKeysTheGameRead);
         Checks.run("onLinuxTheHotkeysHearTheMouseButtons", Tests::onLinuxTheHotkeysHearTheMouseButtons);
         Checks.run("aHotkeyTheGameAlsoActsOnIsSaid", Tests::aHotkeyTheGameAlsoActsOnIsSaid);
+        Checks.run("aPressForAnotherViewThatCameToNothingIsSaid", Tests::aPressForAnotherViewThatCameToNothingIsSaid);
         Checks.run("viewpointsCameraLetsGoOfASaveLeft", Tests::viewpointsCameraLetsGoOfASaveLeft);
         Checks.run("headTrackingReachesTheCaptureOfEitherViewpointVersion", Tests::headTrackingReachesTheCaptureOfEitherViewpointVersion);
         Checks.run("headstartsPortIsReadWithRoomForEveryPlayer", Tests::headstartsPortIsReadWithRoomForEveryPlayer);
@@ -3282,6 +3283,42 @@ public final class Tests {
                         "SplitScreenKey 0x4B is also the game's key binding \"Display FPS\", which the game acts on whatever Shift, Ctrl or Alt is held, so a press of it does both")),
                 "a chord on B, F9 and K by its code are each said with the binding on them and the modifiers it needs, and an empty row is passed over: " + lines);
         check(Tracking.keysTheGameShares(rows, code -> null).isEmpty(), "and nothing is said where the game has no binding on them");
+    }
+
+    /** A press of the first person key core never answers is said, one it answers is not, and a key the file has lost is named. */
+    private static void aPressForAnotherViewThatCameToNothingIsSaid() {
+        long ms = 1_000_000L, late = SwitchKeyWatch.ANSWER_NANOS + ms;
+        java.util.function.IntPredicate none = code -> false, scrollLock = code -> code == 70, delete = code -> code == 211;
+        SwitchKeyWatch watch = new SwitchKeyWatch();
+        watch.listen("ScrollLock", "ScrollLock", "Delete, ScrollLock");
+        check(watch.frame(scrollLock, none, false, 0) == null && watch.frame(none, none, true, 400 * ms) == null
+                && watch.frame(none, none, false, 400 * ms + late) == null, "a press core answers is not said");
+        watch.frame(scrollLock, none, false, 0);
+        check(watch.frame(none, none, false, SwitchKeyWatch.ANSWER_NANOS) == null, "nor one it may still answer");
+        String lost = watch.frame(none, none, false, late);
+        check(lost != null && lost.startsWith("FirstPersonKey ScrollLock went down"), "one it never answers is: " + lost);
+        check(watch.frame(none, none, false, 2 * late) == null, "and once");
+        watch.frame(scrollLock, none, false, 0);
+        watch.frame(scrollLock, none, false, 1200 * ms);
+        check(watch.frame(none, none, false, 1200 * ms + SwitchKeyWatch.ANSWER_NANOS) == null, "each tap of several is waited for from its own press");
+        check(watch.frame(none, scrollLock, false, 1200 * ms + late) == null, "a key still down is not given up on");
+        check(watch.frame(none, none, false, 1200 * ms + late) != null, "and is once it is let go");
+        watch.frame(scrollLock, none, false, 0);
+        String dropped = watch.dropped("the game is taking text", scrollLock);
+        check(dropped != null && dropped.contains("the game is taking text"), "a press the mod drops is said with why: " + dropped);
+        check(watch.dropped("the game is taking text", scrollLock) == null && watch.dropped("the options screen is up", none) == null,
+                "once for each reason, and never with no key down");
+        check(watch.frame(none, none, false, late) == null, "and core is not waited on for it");
+        String unbound = watch.frame(delete, none, false, 0);
+        check(unbound != null && unbound.startsWith("Delete was pressed") && unbound.contains("the row holds ScrollLock"),
+                "a key the row comes with and the file does not name is said: " + unbound);
+        check(watch.frame(delete, none, false, 0) == null, "once");
+        SwitchKeyWatch beside = new SwitchKeyWatch();
+        beside.listen("ScrollLock", "ScrollLock", "ScrollLock");
+        check(beside.frame(delete, none, false, 0) == null, "Delete left out for Project Viewpoint is not missing");
+        SwitchKeyWatch chord = new SwitchKeyWatch();
+        chord.listen("Ctrl+Delete", "Ctrl+Delete", "Delete");
+        check(chord.frame(delete, none, false, 0) == null, "nor is a key the file names in a chord");
     }
 
     /** The port Headstart passes, with every player's port after it still a port, and anything else refused with the property named. */

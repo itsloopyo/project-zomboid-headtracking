@@ -2,6 +2,7 @@ package com.cameraunlock.zomboid;
 
 import com.cameraunlock.core.CameraUnlock;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 import zombie.characters.IsoPlayer;
+import zombie.input.GameKeyboard;
 import zombie.input.JoypadButton;
 
 /**
@@ -731,6 +733,11 @@ final class Tracking {
         return (graphicsModeOwed & 1 << view) != 0;
     }
 
+    private static final SwitchKeyWatch SWITCH_KEYS = new SwitchKeyWatch();
+    /** What the first person key is heard on may have changed, so SWITCH_KEYS reads it again. */
+    private static volatile boolean switchKeysChanged;
+    private static final int ANY_FIRST_PERSON = Config.FIRST_PERSON_ALL | Arrays.stream(Config.FIRST_PERSON_TAPS).reduce(0, (bits, bit) -> bits | bit);
+
     /** The keys pressed between now and the next frame drawn are dropped, not acted on. Logic thread. */
     static void dropTheNextPresses() {
         outOfSave = true;
@@ -751,13 +758,23 @@ final class Tracking {
             // Read before a drop too, so a key let go while the presses are dropped is let go there. After a long frame
             // the keys core heard are dropped, since a tap across the gap would read as a hold.
             boolean keysFollowOn = Core.WINDOWS || LinuxKeys.read();
+            if (enteringSave || switchKeysChanged) {
+                switchKeysChanged = false;
+                String comesWith = Config.DEFAULT_KEYS.get(SwitchKeyWatch.ROW);
+                SWITCH_KEYS.listen(heardKeys(SwitchKeyWatch.ROW), config.keys(SwitchKeyWatch.ROW), viewpoint ? withoutKeys(comesWith, VIEWPOINT_KEYS) : comesWith);
+            }
             // The hotkeys are heard whatever the game is doing with the keyboard, so a key that goes into one of its text boxes, or
             // one pressed on the options screen to choose it for a key row, is not an action as well.
-            if (outOfSave || !keysFollowOn || zombie.core.Core.getInstance().isDoingTextEntry() || OptionsPage.optionsShown()) {
+            String dropped = outOfSave ? "the save has just begun, or everyone slept" : !keysFollowOn ? "the frame before took too long to tell a tap from a hold"
+                    : zombie.core.Core.getInstance().isDoingTextEntry() ? "the game is taking text" : OptionsPage.optionsShown() ? "the options screen is up" : null;
+            String unanswered;
+            if (dropped != null) {
                 outOfSave = false;
                 core.hotkeysDrop();
+                unanswered = SWITCH_KEYS.dropped(dropped, GameKeyboard::isKeyDownRaw);
             } else {
                 pressed = act(core.hotkeysTake());
+                unanswered = SWITCH_KEYS.frame(GameKeyboard::isKeyPressed, GameKeyboard::isKeyDown, (pressed & ANY_FIRST_PERSON) != 0, System.nanoTime());
                 if ((pressed & Config.SPLIT_SCREEN) != 0) {
                     if (IsoPlayer.numPlayers == 2) {
                         turnSplitScreen();
@@ -765,6 +782,9 @@ final class Tracking {
                         Log.info("the split screen key turns the split of two players and does nothing with " + IsoPlayer.numPlayers + " at the screen");
                     }
                 }
+            }
+            if (unanswered != null) {
+                Log.info(unanswered);
             }
             sayGraphics(saveLowered(Quality.players(IsoPlayer.numPlayers)));
             sayGraphics(savePicked(Quality.decided()));
@@ -957,7 +977,12 @@ final class Tracking {
 
     /** Keys the game's options screen applied for a row: core saves them and listens for them in place of the old ones. */
     static void applyKeys(String row, String keys) {
-        save(() -> config.saveKeys(row, keys));
+        save(() -> {
+            config.saveKeys(row, keys);
+            if (row.equals(SwitchKeyWatch.ROW)) {
+                switchKeysChanged = true;
+            }
+        });
     }
 
     /** The new value is already applied. A save that fails leaves the session on it, and the log says why. */
@@ -1185,6 +1210,7 @@ final class Tracking {
         if (!viewpoint) {
             Core.library().hotkeysLeaveOut(VIEWPOINT_KEYS);
             viewpoint = true;
+            switchKeysChanged = true;
             Log.info("Project Viewpoint is running: no hotkey listens for Delete, which opens its settings, or F9, which takes its"
                     + " screenshots");
         }
