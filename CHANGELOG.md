@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.4] - 2026-12-14
+
+### Added
+
+- say in the log when the first person key was pressed and the view did not change, and why
+
+### Fixed
+
+- run on Project Zomboid 42.23.0, whose update removed a setting and changed two methods the mod patches
+- the first person, graphics and style keys no longer miss a press when the PC stalls for a moment, through cameraunlock-core d664f2d
+
 ## [0.6.3] - 2026-12-04
 
 ### Fixed
