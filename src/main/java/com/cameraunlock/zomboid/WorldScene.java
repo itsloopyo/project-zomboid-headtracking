@@ -27,7 +27,6 @@ import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.characters.IsoZombie;
 import zombie.core.Core;
-import zombie.core.PerformanceSettings;
 import zombie.core.properties.PropertyContainer;
 import zombie.core.skinnedmodel.DeadBodyAtlas;
 import zombie.core.skinnedmodel.ModelManager;
@@ -1869,7 +1868,7 @@ final class WorldScene {
                 Log.info("some of the changes the game makes without marking them are not told of (" + changes + "): each shows when its chunk is next read through");
             }
         }
-        return polledBecause == null && PerformanceSettings.fboRenderChunk && !withoutMarks;
+        return polledBecause == null && OldRenderer.off() && !withoutMarks;
     }
 
     private static long sweptEvery(float distance, int slot) {

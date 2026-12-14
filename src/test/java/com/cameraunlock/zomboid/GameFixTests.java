@@ -21,6 +21,7 @@ import java.lang.constant.MethodTypeDesc;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -51,6 +52,9 @@ final class GameFixTests {
         Checks.run("aPatchThatDoesNotFitTheChangedParametersIsRefused", GameFixTests::aPatchThatDoesNotFitTheChangedParametersIsRefused);
         Checks.run("aLocalIsFoundByWhatWasStoredInItWhereverItSits", GameFixTests::aLocalIsFoundByWhatWasStoredInItWhereverItSits);
         Checks.run("eachChangeToWhatANameFindsTellsGameFixes", GameFixTests::eachChangeToWhatANameFindsTellsGameFixes);
+        Checks.run("aChunksDrawingIsLeftOutOnEitherBuild", GameFixTests::aChunksDrawingIsLeftOutOnEitherBuild);
+        Checks.run("aBuildWithoutTheOldRendererNeverDrawsWithIt", GameFixTests::aBuildWithoutTheOldRendererNeverDrawsWithIt);
+        Checks.run("theGuardTakesTheCodeOfEachBuildThatWasRead", GameFixTests::theGuardTakesTheCodeOfEachBuildThatWasRead);
         Checks.run("theGuardStopsTheKeepingForCodeThatWasNotChecked", GameFixTests::theGuardStopsTheKeepingForCodeThatWasNotChecked);
         Checks.run("aDigestIsOfTheCodeNotOfHowItIsLaidOut", GameFixTests::aDigestIsOfTheCodeNotOfHowItIsLaidOut);
         // Last, since a stop is for good: nothing after it could keep an item.
@@ -519,7 +523,7 @@ final class GameFixTests {
         String scripts = "zombie/scripting/ScriptManager", module = "zombie/scripting/objects/ScriptModule", lua = "zombie/Lua/LuaManager$GlobalObject";
         String item = "Lzombie/scripting/objects/Item;", mode = "Lzombie/scripting/ScriptLoadMode;", text = "Ljava/lang/String;";
         String[][] changes = {
-                {scripts, "Reset", "()V"}, {scripts, "Load", "()V"}, {scripts, "LoadFile", "(" + mode + text + "Z)V"}, {scripts, "ParseScript", "(" + mode + text + ")V"},
+                {scripts, "Reset", "()V"}, {scripts, "Load", "()V"}, {scripts, "LoadFile", "(" + mode + text + ")V"}, {scripts, "ParseScript", "(" + mode + text + ")V"},
                 {scripts, "ReloadScripts", "(Lzombie/scripting/ScriptType;)V"}, {scripts, "ReloadScripts", "(Ljava/util/EnumSet;)V"},
                 {module, "ParseScriptPP", "(" + mode + text + ")V"}, {module, "Reset", "()V"},
                 {lua, "createNewScriptItem", "(" + text.repeat(5) + ")" + item}, {lua, "cloneItemType", "(" + text + text + ")" + item}};
@@ -529,11 +533,56 @@ final class GameFixTests {
             List<String> steps = steps(patched, change[1]);
             check(steps.equals(told), change[0] + "." + change[1] + change[2] + " patched reads " + steps + ", where it should read " + told);
         }
+        List<String> before = steps(patchOf(patches, scripts, "LoadFile(").rewrite().apply(shapedAsTheGames("LoadFile", "(" + mode + text + "Z)V", null)), "LoadFile");
+        check(before.equals(told), "LoadFile with the flag it had before 42.23.0 patched reads " + before + ", where it should read " + told);
         byte[] find = patchOf(patches, scripts, "FindItem(String) ").rewrite()
                 .apply(shapedAsTheGames("FindItem", "(" + text + ")" + item, new CallSite.Method(scripts, "FindItem", "(" + text + "Z)" + item)));
         List<String> steps = steps(find, "FindItem");
         check(steps.equals(List.of("return", "GameFixes.findItem", "return")), "FindItem(String) patched reads " + steps + ", where its one lookup should be GameFixes'");
         check(patches.size() == changes.length + 1, "there is no patch besides FindItem(String)'s and the " + changes.length + " changes', got " + patches.size() + " patches");
+    }
+
+    /** A chunk's drawing is left out as 42.23.0 declares it and as builds before did: each is found by its own descriptor. */
+    private static void aChunksDrawingIsLeftOutOnEitherBuild() {
+        String cell = "zombie/iso/fboRenderChunk/FBORenderCell", shader = "Lzombie/core/opengl/Shader;";
+        MethodTypeDesc squares = MethodTypeDesc.ofDescriptor("(II" + shader + shader + "J)V"), whole = MethodTypeDesc.ofDescriptor("(I)V");
+        for (String descriptor : List.of("(Lzombie/iso/IsoChunk;IJ" + shader + shader + ")V",
+                "(Lzombie/iso/IsoChunk;Lzombie/iso/IsoCell$PerPlayerRender;IJ" + shader + shader + ")V")) {
+            byte[] shaped = ClassFile.of().build(ClassDesc.ofInternalName(cell), shape -> {
+                shape.withFlags(ClassFile.ACC_PUBLIC).withMethodBody("renderOneChunk", MethodTypeDesc.ofDescriptor(descriptor), ClassFile.ACC_PRIVATE, CodeBuilder::return_);
+                for (String name : List.of("renderTranslucentObjects", "renderTranslucentFloorObjects")) {
+                    shape.withMethodBody(name, squares, ClassFile.ACC_PRIVATE, CodeBuilder::return_);
+                }
+                for (String name : List.of("renderItemsInWorld", "renderWater", "renderWaterShore", "renderFlies", "renderAnimatedAttachments")) {
+                    shape.withMethodBody(name, whole, ClassFile.ACC_PRIVATE, CodeBuilder::return_);
+                }
+            });
+            List<String> steps = steps(patchOf(Agent.coveredPatches(), cell, "the game's drawing").rewrite().apply(shaped), "renderOneChunk");
+            check(steps.equals(List.of("coversTheGamesView", "return", "return")), "renderOneChunk" + descriptor + " patched reads " + steps);
+        }
+    }
+
+    /** The code of 42.23.0 and of the builds before are both taken, and no other. */
+    private static void theGuardTakesTheCodeOfEachBuildThatWasRead() {
+        String load = "zombie/scripting/ScriptManager.Load()V";
+        String all = "zombie/scripting/ScriptManager.loadScripts(Lzombie/scripting/ScriptLoadMode;Ljava/util/EnumSet;)V";
+        check(ItemLookupGuard.wasChecked(load, 0x32a99b1ab3791847L) && ItemLookupGuard.wasChecked(all, 0x459ced24295e70f1L), "42.23.0's two changed methods are taken");
+        check(ItemLookupGuard.wasChecked(load, ItemLookupGuard.CHECKED.get(load)) && ItemLookupGuard.wasChecked(all, ItemLookupGuard.CHECKED.get(all)),
+                "and so are the builds' before");
+        check(!ItemLookupGuard.wasChecked(load, 0x459ced24295e70f1L), "another method's code is not");
+    }
+
+    /** Settings with the old renderer's field, as builds before 42.23.0 have it. */
+    public static final class SettingsWithTheOldRenderer {
+        public static boolean fboRenderChunk = true;
+    }
+
+    private static void aBuildWithoutTheOldRendererNeverDrawsWithIt() {
+        Field field = OldRenderer.chunkTextures(SettingsWithTheOldRenderer.class);
+        check(OldRenderer.off(field), "the old renderer is off while the game's field says each chunk has a texture");
+        SettingsWithTheOldRenderer.fboRenderChunk = false;
+        check(!OldRenderer.off(field), "and on once the debug key switches that");
+        check(OldRenderer.off(OldRenderer.chunkTextures(Object.class)), "a build with no such field has no old renderer to draw with");
     }
 
     private static Agent.Patch patchOf(List<Agent.Patch> patches, String owner, String what) {

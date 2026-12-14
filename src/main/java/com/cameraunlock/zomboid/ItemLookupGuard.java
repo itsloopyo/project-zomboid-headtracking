@@ -257,6 +257,20 @@ final class ItemLookupGuard implements ClassFileTransformer {
             Map.entry("zombie/scripting/objects/ScriptModule$9", BUCKET)
     );
 
+    /**
+     * The methods of {@link #CHECKED} whose code 42.23.0 (Steam build 27379912) changed, each with
+     * its digest there. Read against the code before: Load no longer works out two URIs it made no
+     * use of, and both call LoadFile without the flag it lost.
+     */
+    static final Map<String, Long> CHECKED_4223 = Map.of(
+            "zombie/scripting/ScriptManager.Load()V", 0x32a99b1ab3791847L,
+            "zombie/scripting/ScriptManager.loadScripts(Lzombie/scripting/ScriptLoadMode;Ljava/util/EnumSet;)V", 0x459ced24295e70f1L);
+
+    /** Whether a listed method's code is one that was read, of any build. */
+    static boolean wasChecked(String key, long digest) {
+        return CHECKED.get(key) == digest || Long.valueOf(digest).equals(CHECKED_4223.get(key));
+    }
+
     /** The name and descriptor of each listed method, by its class. */
     private static final Map<String, Set<String>> CHECKED_BY_CLASS = CHECKED.keySet().stream().collect(Collectors.groupingBy(
             key -> key.substring(0, key.indexOf('.')), Collectors.mapping(key -> key.substring(key.indexOf('.') + 1), Collectors.toUnmodifiableSet())));
@@ -407,7 +421,7 @@ final class ItemLookupGuard implements ClassFileTransformer {
             String key = name + "." + signature;
             Long checked = CHECKED.get(key);
             if (checked != null) {
-                if (digest(method) != checked) {
+                if (!wasChecked(key, digest(method))) {
                     return key + " is not the code that was checked";
                 }
             } else if (overridden.contains(signature) && method.code().isPresent() && !method.methodName().equalsString("<init>")) {

@@ -1207,7 +1207,7 @@ public final class Agent {
      * goes by: where the rain falls, how wet the ground is and what the weather is are worked
      * out elsewhere and are as they were.
      */
-    private static List<Patch> coveredPatches() {
+    static List<Patch> coveredPatches() {
         String world = "zombie/iso/IsoWorld", cell = "zombie/iso/fboRenderChunk/FBORenderCell";
         String cutaways = "zombie/iso/fboRenderChunk/FBORenderCutaways", outline = "zombie/iso/fboRenderChunk/FBORenderObjectOutline";
         String shadows = "zombie/iso/fboRenderChunk/FBORenderShadows";
@@ -1257,8 +1257,10 @@ public final class Agent {
                     for (String name : new String[] {"renderItemsInWorld", "renderWater", "renderWaterShore", "renderFlies", "renderAnimatedAttachments"}) {
                         classBytes = CallSite.returnAtOnceIf(classBytes, new CallSite.Method(cell, name, "(I)V"), covered);
                     }
-                    return CallSite.returnAtOnceIf(classBytes,
-                            new CallSite.Method(cell, "renderOneChunk", "(Lzombie/iso/IsoChunk;Lzombie/iso/IsoCell$PerPlayerRender;IJLzombie/core/opengl/Shader;Lzombie/core/opengl/Shader;)V"), covered);
+                    // 42.23.0 took the second parameter away.
+                    return CallSite.returnAtOnceIf(classBytes, CallSite.declared(classBytes,
+                            new CallSite.Method(cell, "renderOneChunk", "(Lzombie/iso/IsoChunk;IJLzombie/core/opengl/Shader;Lzombie/core/opengl/Shader;)V"),
+                            new CallSite.Method(cell, "renderOneChunk", "(Lzombie/iso/IsoChunk;Lzombie/iso/IsoCell$PerPlayerRender;IJLzombie/core/opengl/Shader;Lzombie/core/opengl/Shader;)V")), covered);
                 }),
                 // What the game works out for each chunk's texture before it draws one: which walls
                 // of each level are cut away, and every square's light. It does both for every level
@@ -1337,9 +1339,8 @@ public final class Agent {
      * The game spots a room, and marks a square seen this hour, as it works out the square's
      * light, so under the first person picture both went by where and when the mod read light.
      * With this they are left to Spotting there, and are as they were everywhere else. The
-     * light is worked out by updateFBORenderChunk, and by update itself where
-     * PerformanceSettings.fboRenderChunk is off, which only the game's debug key for its old
-     * renderer does (IsoCell.checkToggleOldRendererKey). One patch, so that every call goes to
+     * light is worked out by updateFBORenderChunk, and by update itself in the game's old
+     * renderer, which only its debug key turned on, before 42.23.0 took it out. One patch, so that every call goes to
      * the hooks or none does.
      */
     private static List<Patch> spottingPatches() {
@@ -1949,6 +1950,8 @@ public final class Agent {
         String scripts = "zombie/scripting/ScriptManager", module = "zombie/scripting/objects/ScriptModule", lua = "zombie/Lua/LuaManager$GlobalObject";
         String fixes = "com/cameraunlock/zomboid/GameFixes", item = "Lzombie/scripting/objects/Item;", mode = "Lzombie/scripting/ScriptLoadMode;";
         CallSite.Method changing = new CallSite.Method(fixes, "scriptsChanging", "()V"), changed = new CallSite.Method(fixes, "scriptsChanged", "()V");
+        // As builds before 42.23.0 declare it.
+        CallSite.Method loadFile422 = new CallSite.Method(scripts, "LoadFile", "(" + mode + "Ljava/lang/String;Z)V");
         List<Patch> patches = new ArrayList<>();
         patches.add(new Patch(scripts, "FindItem(String) answered from what the name found before", classBytes -> CallSite.replaceEach(classBytes,
                 new CallSite.Method(scripts, "FindItem", "(Ljava/lang/String;)" + item),
@@ -1957,7 +1960,7 @@ public final class Agent {
         for (CallSite.Method changer : List.of(
                 new CallSite.Method(scripts, "Reset", "()V"),
                 new CallSite.Method(scripts, "Load", "()V"),
-                new CallSite.Method(scripts, "LoadFile", "(" + mode + "Ljava/lang/String;Z)V"),
+                new CallSite.Method(scripts, "LoadFile", "(" + mode + "Ljava/lang/String;)V"),
                 new CallSite.Method(scripts, "ParseScript", "(" + mode + "Ljava/lang/String;)V"),
                 new CallSite.Method(scripts, "ReloadScripts", "(Lzombie/scripting/ScriptType;)V"),
                 new CallSite.Method(scripts, "ReloadScripts", "(Ljava/util/EnumSet;)V"),
@@ -1966,7 +1969,8 @@ public final class Agent {
                 new CallSite.Method(lua, "createNewScriptItem", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)" + item),
                 new CallSite.Method(lua, "cloneItemType", "(Ljava/lang/String;Ljava/lang/String;)" + item))) {
             patches.add(new Patch(changer.owner(), changer.name() + changer.descriptor() + " telling GameFixes the scripts change",
-                    classBytes -> CallSite.insertAround(classBytes, changer, changing, changed)));
+                    classBytes -> CallSite.insertAround(classBytes, changer.name().equals("LoadFile") ? CallSite.declared(classBytes, changer, loadFile422) : changer,
+                            changing, changed)));
         }
         return patches;
     }
