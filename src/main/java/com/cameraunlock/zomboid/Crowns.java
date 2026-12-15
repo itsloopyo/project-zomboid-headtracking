@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * The crowns of one chunk's trees and bushes, as what each is made from and nothing of the
@@ -336,5 +337,26 @@ final class Crowns {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(stopped);
         }
+    }
+
+    /**
+     * Waits for as many pieces of a view's work as are out and has each landed, those after one that throws as it lands
+     * too: left out, they would keep their builds. Returns what the first threw, the others' suppressed on it, or null.
+     */
+    static RuntimeException landAll(int out, LinkedBlockingQueue<Work> done, Consumer<Work> land) {
+        RuntimeException failed = null;
+        for (int i = 0; i < out; i++) {
+            Work back = awaited(done);
+            try {
+                land.accept(back);
+            } catch (RuntimeException fault) {
+                if (failed == null) {
+                    failed = fault;
+                } else {
+                    failed.addSuppressed(fault);
+                }
+            }
+        }
+        return failed;
     }
 }

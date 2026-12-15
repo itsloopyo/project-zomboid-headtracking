@@ -1,5 +1,6 @@
 package com.cameraunlock.zomboid;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -20,6 +21,7 @@ final class CrownTests {
         Checks.run("crownsMadeFromTheSameAreKnownForTheSame", CrownTests::crownsMadeFromTheSameAreKnownForTheSame);
         Checks.run("crownsOfAChunkInAnotherBandAreMadeFromWhatWasWrittenDown", CrownTests::crownsOfAChunkInAnotherBandAreMadeFromWhatWasWrittenDown);
         Checks.run("crownsMadeOnTheirThreadAreTheSameCrowns", CrownTests::crownsMadeOnTheirThreadAreTheSameCrowns);
+        Checks.run("crownsThatFailToLandKeepNoOthersOut", CrownTests::crownsThatFailToLandKeepNoOthersOut);
         Checks.run("spriteMeasuredAsNoCrownMakesNone", CrownTests::spriteMeasuredAsNoCrownMakesNone);
         Checks.run("aGreatTreesPaintedTrunkAndLimbsAreNoPartOfItsCrown", CrownTests::aGreatTreesPaintedTrunkAndLimbsAreNoPartOfItsCrown);
         Checks.run("onlyATreesSparseFootIsCut", CrownTests::onlyATreesSparseFootIsCut);
@@ -603,6 +605,24 @@ final class CrownTests {
         check(!crowns.same(fewer) && !fewer.same(crowns) && fewer.isEmpty() && !crowns.isEmpty(), "and a chunk with its trees felled has other crowns");
         crowns.clear();
         check(crowns.isEmpty() && crowns.same(fewer), "written down again from nothing, it holds nothing");
+    }
+
+    private static void crownsThatFailToLandKeepNoOthersOut() {
+        LinkedBlockingQueue<Crowns.Work> back = new LinkedBlockingQueue<>();
+        ArrayList<Integer> landed = new ArrayList<>();
+        for (int slot = 0; slot < 4; slot++) {
+            back.add(new Crowns.Work(new Crowns(), new WorldScene.ChunkMeshes(1), slot, PLAIN, false, back));
+        }
+        RuntimeException failed = Crowns.landAll(4, back, work -> {
+            landed.add(work.slot);
+            if (work.slot % 2 == 1) {
+                throw new IllegalStateException("slot " + work.slot);
+            }
+        });
+        check(landed.equals(Arrays.asList(0, 1, 2, 3)) && back.isEmpty(), "every piece lands, those after a failed one too: " + landed);
+        check(failed != null && failed.getMessage().equals("slot 1"), "the first fault is handed back: " + failed);
+        check(failed != null && failed.getSuppressed().length == 1 && failed.getSuppressed()[0].getMessage().equals("slot 3"), "with the later one suppressed on it");
+        check(Crowns.landAll(0, back, work -> landed.add(-1)) == null && landed.size() == 4, "with nothing out it waits for nothing");
     }
 
     private static void crownsMadeOnTheirThreadAreTheSameCrowns() {

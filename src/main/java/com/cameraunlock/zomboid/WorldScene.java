@@ -2548,9 +2548,7 @@ final class WorldScene {
         forgetAll();
         forgetTheOpened();
         // What is out being made comes back first, wanted by nobody now: a build left with the other thread would keep its vertices until the view next came on.
-        while (crownsOut > 0) {
-            land(Crowns.awaited(crownsBack));
-        }
+        RuntimeException failed = Crowns.landAll(crownsOut, crownsBack, this::land);
         farLand.forget();
         while (!spare.isEmpty()) {
             spare.pop().scrap();
@@ -2565,6 +2563,9 @@ final class WorldScene {
             sharedSolid.trim();
             sharedLaid.trim();
             trimFramesBeside();
+        }
+        if (failed != null) {
+            throw failed;
         }
     }
 
