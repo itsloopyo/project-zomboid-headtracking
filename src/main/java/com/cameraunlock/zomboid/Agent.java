@@ -124,13 +124,6 @@ public final class Agent {
         return lamps.gap();
     }
 
-    /** Whether TalkingMouths was on as the game started, which decides whether the game's own people are drawn able to open their mouths. */
-    private static volatile boolean mouthsAtStart;
-
-    static boolean mouthsAtStart() {
-        return mouthsAtStart;
-    }
-
     /** The patches that tell ImpactFinder where each shot's tracer ends. */
     private static PatchTransformer impacts;
 
@@ -624,8 +617,7 @@ public final class Agent {
                 : also(off(Part.FIRST_PERSON), "was ShotsThroughWalls");
         // The shaders and the part draw serve first person's picture and the mouths of the people
         // the game draws, and the game reads its shaders as it starts, so these follow the start alone.
-        mouthsAtStart = Mouths.on();
-        String mouthsOffAtStart = mouthsAtStart || Part.FIRST_PERSON.atStart() ? null
+        String mouthsOffAtStart = Mouths.on() || Part.FIRST_PERSON.atStart() ? null
                 : Part.FIRST_PERSON.key + " was off as the game started, and so was TalkingMouths";
         Supplier<String> mouthsOff = () -> mouthsOffAtStart;
         // Blood trails and flying pieces come only from first person's wounds; the hidden walls and the rewind have rows of their own. The

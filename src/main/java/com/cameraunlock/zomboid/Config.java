@@ -539,9 +539,9 @@ final class Config {
                 "true: your character's mouth moves with what you say into your microphone: the jaw drops for \"ah\", the lips spread\n"
                         + "for \"ee\" and round for \"oo\". Online, other players' mouths move while the game's voice chat plays them, and\n"
                         + "other players with this mod see your mouth move. The sound is never recorded or sent. false: no microphone is\n"
-                        + "opened. Takes effect at once, but at the next start for the people the game draws itself, as in the isometric view\n"
-                        + "at Low. With this and FirstPersonEnabled both off, the mod stops changing the game's own code for this from the\n"
-                        + "next start.",
+                        + "opened. Takes effect at once, unless this and FirstPersonEnabled were both off as the game started: then the people\n"
+                        + "the game draws itself, as in the isometric view at Low, keep their mouths shut until the next start. With both\n"
+                        + "off, the mod stops changing the game's own code for this from the next start.",
                 writable | live, false);
         for (int player = 0; player < microphones.length; player++) {
             microphones[player] = core.configLocalText("Voice", MICROPHONE_ROWS[player],

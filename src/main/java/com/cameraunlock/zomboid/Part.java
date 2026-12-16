@@ -23,8 +23,8 @@ enum Part {
                     + "there back to the isometric view. false: it switches between first person and the isometric view only."),
     CUSTOMISE_CHARACTER_HEAD("General", "CustomiseCharacterHead", true, true,
             "true: on the game's Customise Character screen, the character shown turns its head as you turn yours, as your\n"
-                    + "reflection would, and if TalkingMouths was on as the game started, its mouth moves with what you say into your\n"
-                    + "microphone. false: it stands as the game poses it."),
+                    + "reflection would, and with TalkingMouths on its mouth moves with what you say into your microphone, unless\n"
+                    + "TalkingMouths and FirstPersonEnabled were both off as the game started. false: it stands as the game poses it."),
     TORCH_FOLLOWS_HEAD("FirstPerson", "TorchFollowsHead", true, false,
             "true: in first person, a flashlight you carry points where your head turns, as far as LightMultiplier says.\n"
                     + "false: it points the way your character faces, whatever your head does."),

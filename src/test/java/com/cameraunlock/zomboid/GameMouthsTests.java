@@ -2,8 +2,15 @@ package com.cameraunlock.zomboid;
 
 import static com.cameraunlock.zomboid.Checks.check;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.instruction.InvokeInstruction;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -101,6 +108,7 @@ final class GameMouthsTests {
         Checks.run("aVertexStageNotAsExpectedLeavesItsProgramAsItIs", GameMouthsTests::aVertexStageNotAsExpectedLeavesItsProgramAsItIs);
         Checks.run("aFragmentStageNotAsExpectedLeavesTheMouthsShut", GameMouthsTests::aFragmentStageNotAsExpectedLeavesTheMouthsShut);
         Checks.run("otherShadersAreLeftAsTheyAre", GameMouthsTests::otherShadersAreLeftAsTheyAre);
+        Checks.run("theShadersAreRewrittenWhetherOrNotTalkingMouthsIsOn", GameMouthsTests::theShadersAreRewrittenWhetherOrNotTalkingMouthsIsOn);
     }
 
     private static void theSkinnedProgramTurnsTheJawAndDrawsTheMouthsInside() throws Exception {
@@ -157,5 +165,23 @@ final class GameMouthsTests {
         stages.put("vert", vertex);
         stages.put("frag", fragment);
         return stages;
+    }
+
+    /**
+     * The game reads its shaders as it starts, so a rewrite that waited on TalkingMouths left a player who turned it
+     * on later with a shut mouth on the Customise Character screen until the next start. Hooks links against the
+     * game, which is not here, so its code is read and not run.
+     */
+    private static void theShadersAreRewrittenWhetherOrNotTalkingMouthsIsOn() {
+        byte[] hooks;
+        try (InputStream in = GameMouthsTests.class.getResourceAsStream("Hooks.class")) {
+            hooks = in.readAllBytes();
+        } catch (IOException unreadable) {
+            throw new UncheckedIOException(unreadable);
+        }
+        MethodModel method = ClassFile.of().parse(hooks).methods().stream().filter(each -> each.methodName().equalsString("shaderSource")).findFirst().orElseThrow();
+        List<String> called = method.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .map(call -> call.owner().asInternalName().replaceAll(".*/", "") + "." + call.name().stringValue()).toList();
+        check(called.equals(List.of("Part.atStart", "VehicleLamps.source", "GameMouths.source")), "a shader's source asks nothing of TalkingMouths: " + called);
     }
 }

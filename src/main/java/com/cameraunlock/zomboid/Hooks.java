@@ -1430,7 +1430,8 @@ public final class Hooks {
     /** Before ShaderUnit.loadShaderFile returns: the source of one of the game's shaders as it was read from fileName. See VehicleLamps and GameMouths. */
     public static String shaderSource(String code, String fileName) {
         String lamps = Part.FIRST_PERSON.atStart() ? VehicleLamps.source(code, fileName) : code;
-        return Agent.mouthsAtStart() ? GameMouths.source(lamps, fileName) : lamps;
+        // Whether or not TalkingMouths is on: the game reads its shaders as it starts, and the player can turn it on later.
+        return GameMouths.source(lamps, fileName);
     }
 
     /** In place of the game's starting of a muzzle flash, which it does at the one place a firearm's shot is taken. */
