@@ -608,15 +608,19 @@ final class OptionsPage {
         throw new IllegalStateException("the game's key dialog has no label to say why a key is refused");
     }
 
-    /** Whether the game's options screen is up, where a key pressed is one being chosen, not an action. Logic thread. */
-    static boolean optionsShown() {
-        return mainOptions != null && mainOptions.rawget("instance") instanceof KahluaTable instance
-                && instance.rawget("javaObject") instanceof UIElement element && element.isVisible();
+    /** Whether the game's options screen is marked visible, which Esc in a save leaves it as it takes down the menu the screen stands in: it is up only while menuShown too. Logic thread. */
+    static boolean optionsMarkedVisible() {
+        return shown(mainOptions);
     }
 
     /** Whether the game's menu is up, the one Esc brings up in a save, which the options screen is opened from there. Logic thread. */
     static boolean menuShown() {
-        return LuaManager.env.rawget("MainScreen") instanceof KahluaTable screen && screen.rawget("instance") instanceof KahluaTable instance
+        return shown(LuaManager.env.rawget("MainScreen"));
+    }
+
+    /** Whether the one instance the game keeps of a screen's class is marked visible. */
+    private static boolean shown(Object screen) {
+        return screen instanceof KahluaTable table && table.rawget("instance") instanceof KahluaTable instance
                 && instance.rawget("javaObject") instanceof UIElement element && element.isVisible();
     }
 

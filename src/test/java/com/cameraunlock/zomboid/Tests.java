@@ -134,6 +134,7 @@ public final class Tests {
         Checks.run("onLinuxTheHotkeysHearTheMouseButtons", Tests::onLinuxTheHotkeysHearTheMouseButtons);
         Checks.run("aHotkeyTheGameAlsoActsOnIsSaid", Tests::aHotkeyTheGameAlsoActsOnIsSaid);
         Checks.run("aPressForAnotherViewThatCameToNothingIsSaid", Tests::aPressForAnotherViewThatCameToNothingIsSaid);
+        Checks.run("escOutOfTheOptionsScreenGivesTheKeysBack", Tests::escOutOfTheOptionsScreenGivesTheKeysBack);
         Checks.run("viewpointsCameraLetsGoOfASaveLeft", Tests::viewpointsCameraLetsGoOfASaveLeft);
         Checks.run("headTrackingReachesTheCaptureOfEitherViewpointVersion", Tests::headTrackingReachesTheCaptureOfEitherViewpointVersion);
         Checks.run("headstartsPortIsReadWithRoomForEveryPlayer", Tests::headstartsPortIsReadWithRoomForEveryPlayer);
@@ -3319,6 +3320,15 @@ public final class Tests {
         SwitchKeyWatch chord = new SwitchKeyWatch();
         chord.listen("Ctrl+Delete", "Ctrl+Delete", "Delete");
         check(chord.frame(delete, none, false, 0) == null, "nor is a key the file names in a chord");
+    }
+
+    /** Esc in a save takes down the game's menu and leaves the options screen in it marked visible: the hotkeys were dropped from then on. */
+    private static void escOutOfTheOptionsScreenGivesTheKeysBack() {
+        check("the options screen is up".equals(Tracking.whyDropped(false, true, false, true, true)), "with the options screen up, a key pressed is one being chosen");
+        check(Tracking.whyDropped(false, true, false, false, true) == null, "with the menu gone the options screen is gone with it, whatever it is marked");
+        check(Tracking.whyDropped(false, true, false, true, false) == null, "nor is it up in the menu alone");
+        check(Tracking.whyDropped(true, true, false, false, false) != null && Tracking.whyDropped(false, false, false, false, false) != null
+                && Tracking.whyDropped(false, true, true, false, false) != null, "a new save, a long frame and the game's text boxes drop the keys as before");
     }
 
     /** The port Headstart passes, with every player's port after it still a port, and anything else refused with the property named. */

@@ -765,8 +765,8 @@ final class Tracking {
             }
             // The hotkeys are heard whatever the game is doing with the keyboard, so a key that goes into one of its text boxes, or
             // one pressed on the options screen to choose it for a key row, is not an action as well.
-            String dropped = outOfSave ? "the save has just begun, or everyone slept" : !keysFollowOn ? "the frame before took too long to tell a tap from a hold"
-                    : zombie.core.Core.getInstance().isDoingTextEntry() ? "the game is taking text" : OptionsPage.optionsShown() ? "the options screen is up" : null;
+            String dropped = whyDropped(outOfSave, keysFollowOn, zombie.core.Core.getInstance().isDoingTextEntry(), OptionsPage.menuShown(),
+                    OptionsPage.optionsMarkedVisible());
             String unanswered;
             if (dropped != null) {
                 outOfSave = false;
@@ -806,6 +806,16 @@ final class Tracking {
         int mine = owed[playerIndex];
         owed[playerIndex] = 0;
         return mine;
+    }
+
+    /**
+     * Why the frame's presses are not acted on, or null when they are.
+     *
+     * @param optionsMarked whether the options screen is marked visible, which it still is once Esc has taken down the menu it stands in
+     */
+    static String whyDropped(boolean outOfSave, boolean keysFollowOn, boolean takingText, boolean menuShown, boolean optionsMarked) {
+        return outOfSave ? "the save has just begun, or everyone slept" : !keysFollowOn ? "the frame before took too long to tell a tap from a hold"
+                : takingText ? "the game is taking text" : menuShown && optionsMarked ? "the options screen is up" : null;
     }
 
     /** Keeps for the next start the graphics modes of the players split screen or a picture this PC cannot draw lowered, a bit each, and hands the bits back. */
