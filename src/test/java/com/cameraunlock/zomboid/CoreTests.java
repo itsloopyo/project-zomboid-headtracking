@@ -1473,6 +1473,16 @@ public final class CoreTests {
                         + "talking mouths and the Custom graphics: " + left);
         check(screen.readsAll().equals("Off Off Off Off Off"), "and every list then reads Off: " + screen.readsAll());
         check(Part.FIRST_PERSON.on() && Rules.rows() == (Rules.ALL & ~Rules.REWIND) && !Mouths.on(), "and nothing chosen on the page is taken until it is applied");
+        String inventory = Part.INVENTORY_STAYS_OPEN.key;
+        screen.choose("Everything", "On");
+        check(screen.shows(inventory) == 0 && screen.shows(Part.QUICK_LOOT.key) == 1 && screen.reads("Everything").equals("On"),
+                "Everything's On leaves the inventory closing with the look, ticks the rows beside it, and reads On");
+        screen.set(inventory, 1);
+        check(screen.reads("Everything").equals("On"), "and still reads On with the inventory kept open by its own tick box");
+        screen.choose("Everything", "On");
+        check(screen.shows(inventory) == 1, "which On leaves ticked");
+        screen.choose("Everything", "Off");
+        check(screen.shows(inventory) == 0 && screen.reads("Everything").equals("Off"), "and Off unticks");
     }
 
     private static void theOptionsPageSaysEachSettingInPlainWords() {

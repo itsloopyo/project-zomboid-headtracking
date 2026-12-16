@@ -436,13 +436,20 @@ final class OptionsLayout {
     static final String MIXED = "Mixed";
 
     /**
+     * The tick boxes no quick list's On ticks, though an Off unticks them: the inventory kept open,
+     * which covers the view and comes back each time the player closes it, and Rewind30s, offered in
+     * a development build.
+     */
+    private static final Set<String> NEVER_SWITCHED_ON = Set.of(Part.INVENTORY_STAYS_OPEN.key, "Rewind30s");
+
+    /**
      * The quick lists of a page, from the settings it shows. Each switches the tick boxes of a
      * class of them, and Everything switches every tick box on the page but those of Custom
      * graphics, head tracking off, talking mouths, which opens a microphone, horizon-relative head
      * turns and the view each player loads in and takes in vehicles, which are how a player plays
      * and not parts of the mod. Its Off still turns first person in vehicles off with
-     * FirstPersonEnabled, since either one alone keeps first person there. Rewind30s, offered in a
-     * development build, is never switched on.
+     * FirstPersonEnabled, since either one alone keeps first person there. What is in
+     * NEVER_SWITCHED_ON is only ever switched off.
      */
     static List<QuickList> quickLists(CameraUnlock.Option[] options, int[][] layout) {
         List<String> graphics = ticks(options, layout, GRAPHICS), content = ticks(options, layout, CONTENT),
@@ -463,7 +470,7 @@ final class OptionsLayout {
         }
         return List.of(
                 new QuickList("Everything", "Everything",
-                        "On: everything the mod does, head tracking included, with every player's first person graphics at High. Off: everything but head tracking and talking mouths, so you can "
+                        "On: everything the mod does, head tracking included, with every player's first person graphics at High, but Keep the inventory open stays as you have it. Off: everything but head tracking and talking mouths, so you can "
                                 + "switch back on only what you want. Talking mouths, which uses your microphone, is left as it is, and split screen goes back to side by side. Some settings "
                                 + "take effect only when the game next starts.",
                         new String[] {"On", "Off"},
@@ -548,11 +555,11 @@ final class OptionsLayout {
         throw new IllegalStateException("the options screen has no title " + title);
     }
 
-    /** Tick boxes all ticked or all unticked, as numbers of their rows: a row of [Content] is 0 where its box is ticked. Rewind30s is only ever unticked. */
+    /** Tick boxes all ticked or all unticked, as numbers of their rows: a row of [Content] is 0 where its box is ticked. Those of NEVER_SWITCHED_ON are only ever unticked. */
     private static Map<String, Double> switched(List<String> ids, boolean on) {
         Map<String, Double> values = new LinkedHashMap<>();
         for (String id : ids) {
-            if (!(on && id.equals("Rewind30s"))) {
+            if (!(on && NEVER_SWITCHED_ON.contains(id))) {
                 values.put(id, on != INVERTED.contains(id) ? 1.0 : 0.0);
             }
         }
