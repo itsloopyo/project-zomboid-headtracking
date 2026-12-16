@@ -9140,11 +9140,19 @@ final class PipelineShaders {
             // How far from the eye, along the ground, the far land itself ends.
             uniform float uReach;
 
-            vec3 farLit(vec3 world, vec3 n, vec3 surface, float water) {
+            // How much of the sun a crown sends to the eye: the built world's crowns' light (round, leafBehind and against in
+            // WORLD_FRAGMENT_MAIN), at what its leaves, each turned its own way, come to together.
+            float crownFacing(vec3 n, vec3 view) {
+                float round = 0.3 + 0.7 * pow(clamp(0.5 + 0.5 * dot(n, uLight), 0.0, 1.0), 1.5);
+                // What comes through the leaves goes with the sun's setting, and the rest with its light: see LEAF_GLOW.
+                return 0.6 * round + step(0.0, uLight.z) * (0.07 + 0.08 * round + 0.4 * pow(max(dot(-view, uLight), 0.0), 1.5));
+            }
+
+            vec3 farLit(vec3 world, vec3 n, vec3 surface, float water, float leafy) {
                 vec3 toEye = uEye - world;
                 float away = length(toEye);
                 vec3 view = toEye / away;
-                float facing = max(dot(n, uLight), 0.0);
+                float facing = mix(max(dot(n, uLight), 0.0), crownFacing(n, view), leafy);
                 // The clouds' shadows, as the built world has them. Past where one can be told
                 // from the next, the land is as dull as they make all of it.
                 float shaded = cloudShade(cloudBody(world.xy, uLight, uCloudsDrift), uCover);
@@ -9251,7 +9259,7 @@ final class PipelineShaders {
                     pane = mix(pane, far * step(0.0, vUp), smoothstep(0.2, 0.55, fine));
                     surface = mix(pow(vColor.rgb, vec3(2.2)), vec3(0.03, 0.04, 0.05), dark * pane);
                 }
-                gl_FragColor = vec4(farLit(vWorld, n, surface, water), 1.0);
+                gl_FragColor = vec4(farLit(vWorld, n, surface, water, 0.0), 1.0);
             }
             """;
 
@@ -9304,9 +9312,10 @@ final class PipelineShaders {
                 float part = gl_Vertex.z;
                 vec2 outward = vec2(cos(angle), sin(angle));
                 vec3 local;
-                // A kind that drops its leaves does it as a tree of the built world does, each tree on days of its own.
+                // A kind that drops its leaves does it as a tree of the built world does, on the day the one on its square does: see FarTrees.own.
                 vec4 seasonal = kindTexel(kind, 3.0);
-                float mine = fract(own * 53.17);
+                float bits = floor(own * %OWN%.0);
+                float mine = mod(bits, 256.0) / 255.0;
                 bool deciduous = seasonal.r > 0.5;
                 bool games = uGameSchedule > 0.5;
                 vLeaf = !deciduous ? 1.0 : games ? gameLeafOn(uSeason.x, uSeason.y, mine) : leafOn(uSeason.x, uSeason.y, mine);
@@ -9333,18 +9342,25 @@ final class PipelineShaders {
                     float slope = (reachAt(kind, min(up + 0.1, 1.0)) - reachAt(kind, max(up - 0.1, 0.0))) / (0.2 * max(sizes.z - sizes.y, 0.01));
                     vNormal = part > 2.5 ? vec3(0.0, 0.0, 1.0) : part > 1.5 ? vec3(0.0, 0.0, -1.0) : normalize(vec3(outward, -slope));
                     // No two trees of a kind are quite one colour.
-                    vec3 leaves = autumnal(kindTexel(kind, 0.0).rgb, fract(own * 41.3) < 0.25 ? seasonal.b : seasonal.g, turned);
+                    vec3 leaves = autumnal(kindTexel(kind, 0.0).rgb, bits < 256.0 ? seasonal.b : seasonal.g, turned);
+                    // The painted tone is evened out as a sprig's of the built world's crowns is. As painted, a wood
+                    // was near black and each tree of it lit up in its colour as the built world took it over.
+                    // The game's own plants are drawn as painted.
+                    if (!games) {
+                        leaves *= mix(1.0, 0.4 / max(dot(leaves, vec3(0.299, 0.587, 0.114)), 0.05), 0.6);
+                        leaves = clamp(mix(vec3(dot(leaves, vec3(0.299, 0.587, 0.114))), leaves, 1.18), 0.0, 1.0);
+                    }
                     // Seen from as far off as these, a crown thinning is ever more the grey of its twigs.
                     vec3 twigs = mix(kindTexel(kind, 1.0).rgb, vec3(0.46, 0.43, 0.41), 0.45);
                     vColor = mix(twigs, leaves, smoothstep(0.0, 0.7, vLeaf)) * (0.82 + 0.3 * fract(own * 13.7)) * vec3(1.0, 0.94 + 0.12 * fract(own * 29.3), 1.0);
-                    vReached = part > 1.5 && part < 2.5 ? 0.4 : mix(0.5, 1.0, up);
+                    vReached = mix(part > 1.5 && part < 2.5 ? 0.4 : mix(0.5, 1.0, up), part > 1.5 && part < 2.5 ? 0.6 : mix(0.72, 1.0, up), vLeaf);
                     vLeafy = 1.0;
                 }
                 vOnTree = vec4(local * grown, own);
                 vWorld = aTree.xyz + local * grown;
                 gl_Position = gl_ProjectionMatrix * gl_ModelViewMatrix * vec4(vWorld - uEye, 1.0);
             }
-            """.replace("%ROW%", Integer.toString(FarTreeLooks.ROW)).replace("%BANDS%", Integer.toString(Flora.CROWN_BANDS));
+            """.replace("%OWN%", Integer.toString(FarTrees.OWN)).replace("%ROW%", Integer.toString(FarTreeLooks.ROW)).replace("%BANDS%", Integer.toString(Flora.CROWN_BANDS));
 
     /**
      * The far trees are lit as the far land is (FAR_LIGHT), come in where the built world thins
@@ -9379,6 +9395,8 @@ final class PipelineShaders {
                 }
                 vec3 n = normalize(vNormal);
                 vec3 surface = pow(vColor, vec3(2.2)) * vReached;
+                // How far it is lit as leaves: bare twigs are wood, and snow on a leaf lets no sun through it.
+                float leafy = 0.0;
                 if (vLeafy > 0.5) {
                     vec3 q = vOnTree.xyz + vOnTree.w * 97.0;
                     float fine = max(length(dFdx(vOnTree.xyz)), length(dFdy(vOnTree.xyz)));
@@ -9407,11 +9425,13 @@ final class PipelineShaders {
                     // Snow lies on the tops of the clumps as on a crown of the built world's (snowOnMass), not over the whole crown.
                     float top = smoothstep(0.1, 0.8, n.z) * (1.0 - inside);
                     float lain = smoothstep(0.05, 0.45, uSnowLying * (0.3 + 1.1 * top) - 0.25 * (1.0 - clump) * shown);
-                    surface = mix(surface, pow(vec3(0.82, 0.845, 0.89), vec3(2.2)), 0.85 * top * lain * mix(0.6, clump, shown));
+                    float under = 0.85 * top * lain * mix(0.6, clump, shown);
+                    surface = mix(surface, pow(vec3(0.82, 0.845, 0.89), vec3(2.2)), under);
+                    leafy = vLeaf * (1.0 - under);
                 } else {
                     surface = mix(surface, pow(vec3(0.82, 0.845, 0.89), vec3(2.2)), min(uSnowLying * 2.0, 1.0) * max(n.z, 0.0));
                 }
-                gl_FragColor = vec4(farLit(vWorld, n, surface, 0.0), 1.0);
+                gl_FragColor = vec4(farLit(vWorld, n, surface, 0.0, leafy), 1.0);
             }
             """;
 }

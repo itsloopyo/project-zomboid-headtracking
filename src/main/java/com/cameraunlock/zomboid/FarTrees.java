@@ -185,9 +185,17 @@ final class FarTrees {
             float standX = baseX + x + 0.5f, standY = baseY + y + 0.5f;
             int kind = FarTreeKinds.kind(trees.kind()[i], FarTreeKinds.sizeOfSide(side));
             to.putFloat(standX).putFloat(standY).putFloat(ground(cellX, cellY, around, standX - baseX, standY - baseY))
-                    .putFloat(kind + FarTreePlacing.hash(baseX + x, baseY + y, 4) * 0.999f);
+                    .putFloat(kind + own(baseX + x, baseY + y));
         }
         return to.flip();
+    }
+
+    /** How many numbers a far tree's own may be: the bits of its square's hash that say when a tree there turns and which of its kind's colours (Seasons.leafOn, Flora.otherHue). */
+    static final int OWN = 1 << 10;
+
+    /** The number, 0 to 1, of the far tree on a square, which PipelineShaders.FAR_TREE_VERTEX takes the hash's bits from: it turns on the day and to the colour the built world's tree there does. */
+    static float own(int x, int y) {
+        return ((Seasons.treeHash(x, y) & OWN - 1) + 0.5f) / OWN;
     }
 
     /** The parts of a vertex of the tree mesh, as PipelineShaders.FAR_TREE_VERTEX reads them. */

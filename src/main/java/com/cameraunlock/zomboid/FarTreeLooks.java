@@ -70,7 +70,26 @@ final class FarTreeLooks {
         for (int band = 0; band < reach.length; band++) {
             reach[band] = (reachLeft[band] + reachRight[band]) / 2f;
         }
-        seen.put(name, new Look(sizes[Flora.LOWEST], sizes[Flora.HIGHEST], reach, bole, leaves, now));
+        Look before = seen.get(name);
+        Texture kept = before == null || takes(Seasons.season(), SpriteColours.of(before.leaves), SpriteColours.of(leaves)) ? leaves : before.leaves;
+        seen.put(name, new Look(sizes[Flora.LOWEST], sizes[Flora.HIGHEST], reach, bole, kept, now));
+    }
+
+    /**
+     * Whether a kind takes the picture of the leaves last built: out of autumn always, as spring's blossom is, and
+     * in autumn only one greener than it has. In autumn the game paints some trees of a
+     * kind green and others turned, and the far trees' program turns the green itself, each tree on its own day:
+     * taking whichever was built last, every far tree of the kind changed colour at once as the eye walked.
+     *
+     * @param before the colour of the picture it has, as SpriteColours.of gives it, or null for one not read yet
+     */
+    static boolean takes(int season, float[] before, float[] after) {
+        return season != Seasons.AUTUMN || after != null && before != null && green(after) > green(before);
+    }
+
+    private static float green(float[] colour) {
+        float red = colour[WallSides.MEAN], green = colour[WallSides.MEAN + 1], blue = colour[WallSides.MEAN + 2];
+        return (green - Math.max(red, blue)) / Math.max(green, 0.05f);
     }
 
     /** Logic thread, as a save is let go of: the next one's trees are seen afresh. */

@@ -31,6 +31,8 @@ final class FarTreeTests {
         Checks.run("aBigTreeWithoutRoomIsSmaller", FarTreeTests::aBigTreeWithoutRoomIsSmaller);
         Checks.run("aTreeTheMapNamesIsThatTreeThere", FarTreeTests::aTreeTheMapNamesIsThatTreeThere);
         Checks.run("aWoodHasNoTreesSmallerThanTheGames", FarTreeTests::aWoodHasNoTreesSmallerThanTheGames);
+        Checks.run("aFarTreeTurnsWithTheTreeOnItsSquare", FarTreeTests::aFarTreeTurnsWithTheTreeOnItsSquare);
+        Checks.run("aKindKeepsItsGreenestLeaves", FarTreeTests::aKindKeepsItsGreenestLeaves);
         Checks.run("theHashIsFromNoughtToOne", FarTreeTests::theHashIsFromNoughtToOne);
         Checks.run("aTilesNameGivesItsSpeciesAndSize", FarTreeTests::aTilesNameGivesItsSpeciesAndSize);
         Checks.run("aBiomesAnyTreeIsEachOfItsSpecies", FarTreeTests::aBiomesAnyTreeIsEachOfItsSpecies);
@@ -202,6 +204,31 @@ final class FarTreeTests {
         FarTreePlacing.Trees trees = FarTreePlacing.place(7, 7, wood(0, 120), ONE_BIOME, new FarTreePlacing.Choice[][] {FOREST}, new int[0]);
         int least = Arrays.stream(trees.side(), 0, trees.count()).min().orElseThrow();
         check(least == 2, "the smallest tree world generation stands takes two squares a side: " + least);
+    }
+
+    /** A green far tree came in as a scarlet one: its day and its colour were not those of the tree that takes its place. */
+    private static void aFarTreeTurnsWithTheTreeOnItsSquare() {
+        check(PipelineShaders.FAR_TREE_VERTEX.contains("float bits = floor(own * 1024.0);") && PipelineShaders.FAR_TREE_VERTEX.contains("float mine = mod(bits, 256.0) / 255.0;")
+                && PipelineShaders.FAR_TREE_VERTEX.contains("bits < 256.0 ? seasonal.b : seasonal.g"), "the shader takes the bits apart as below");
+        boolean day = true, colour = true;
+        for (int x = 10000; x < 10200; x++) {
+            int hash = Seasons.treeHash(x, 9300);
+            // As the vertex carries it, the kind's number and this in one float, at the largest kind of 30 species.
+            float carried = 119 + FarTrees.own(x, 9300);
+            float bits = (float) Math.floor((carried - 119) * FarTrees.OWN);
+            day &= bits % 256f / 255f == Flora.unit(hash, 0);
+            colour &= bits < 256f == Flora.otherHue(hash);
+        }
+        check(day && colour, "the far tree's day and colour are its square's: " + day + ", " + colour);
+    }
+
+    private static void aKindKeepsItsGreenestLeaves() {
+        float[] green = new float[WallSides.MEAN + 3], scarlet = new float[WallSides.MEAN + 3];
+        System.arraycopy(new float[] {0.2f, 0.3f, 0.1f}, 0, green, WallSides.MEAN, 3);
+        System.arraycopy(new float[] {0.5f, 0.15f, 0.1f}, 0, scarlet, WallSides.MEAN, 3);
+        check(FarTreeLooks.takes(Seasons.AUTUMN, scarlet, green) && !FarTreeLooks.takes(Seasons.AUTUMN, green, scarlet) && !FarTreeLooks.takes(Seasons.AUTUMN, green, green), "a turned tree built after a green one does not recolour its kind");
+        check(!FarTreeLooks.takes(Seasons.AUTUMN, green, null) && !FarTreeLooks.takes(Seasons.AUTUMN, null, green), "and a picture not read yet changes nothing");
+        check(FarTreeLooks.takes(Seasons.SPRING, green, scarlet), "blossom in spring is taken over the green");
     }
 
     private static void theHashIsFromNoughtToOne() {
