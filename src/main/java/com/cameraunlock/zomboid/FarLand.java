@@ -259,7 +259,7 @@ final class FarLand {
             int[] buildings = buildings(IsoWorld.instance.getMetaGrid(), cellX, cellY);
             List<Source> from = sources;
             FarTreeKinds kinds = treeKinds;
-            FarTrees.Lot lot = kinds == null ? null : FarTrees.lot(cellX, cellY);
+            FarTrees.Lot lot = kinds == null ? null : FarTrees.lot(kinds, cellX, cellY);
             asked.cells.set(place, cell);
             // A cell made while colours of its tiles were still being read is made again once they are in.
             asked.whole.set(place, tiles == null || tiles.whole() ? cell : NONE);

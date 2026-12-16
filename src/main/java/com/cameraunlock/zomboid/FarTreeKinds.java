@@ -37,6 +37,11 @@ final class FarTreeKinds {
         return side >= 5 ? JUMBO_XXL : side >= 3 ? JUMBO_XL : side == 2 ? JUMBO : SMALL;
     }
 
+    /** How many squares a side a tree of a size takes. */
+    static int sideOfSize(int size) {
+        return size == JUMBO_XXL ? 5 : size == JUMBO_XL ? 3 : size == JUMBO ? 2 : 1;
+    }
+
     static int kind(int species, int size) {
         return species * SIZES + size;
     }
@@ -62,6 +67,13 @@ final class FarTreeKinds {
             return JUMBO_XL;
         }
         return tile.contains("JUMBO") ? JUMBO : SMALL;
+    }
+
+    /** The kind a tile the map names a tree by is, or -1 for a tile that names no species the game's trees are of: a stump, grass, the map's own trees. */
+    int named(String tile) {
+        String name = speciesOf(tile);
+        int at = name == null ? -1 : species.indexOf(name);
+        return at < 0 ? -1 : kind(at, sizeOf(tile));
     }
 
     /** One tree a biome lists: the tiles it may be, how likely it is, and how many squares a side it takes. */

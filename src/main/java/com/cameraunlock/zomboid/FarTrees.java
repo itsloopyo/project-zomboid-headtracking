@@ -32,8 +32,8 @@ import zombie.iso.worldgen.maps.BiomeMapEntry;
  * is the game's world generation's: the trees each square's biome lists (WorldGenChunk), with
  * the room each takes round it. The game's own choice among them is its world generation's, and
  * this one is FarTreePlacing's, so the far trees are the right kinds, sizes and numbers for each
- * place and not the game's trees one for one: the loaded map's own trees take over from them
- * where it begins.
+ * place and not the game's trees one for one, but for a tree the map names, which is that one: the
+ * loaded map's own trees take over from them where it begins.
  *
  * The game's world generation keeps caches it fills as it is asked, on the thread that loads
  * the map. Nothing here asks it: a biome map of the far trees' own is asked on the far land's
@@ -45,7 +45,7 @@ final class FarTrees {
     static final int TREE_BYTES = 16;
 
     /** What the game's map holds for one cell: its lotpack and the tiles its header names. */
-    record Lot(Path pack, boolean[] tree, int minLevel, int maxLevel) {}
+    record Lot(Path pack, int[] tree, int minLevel, int maxLevel) {}
 
     private FarTrees() {}
 
@@ -95,13 +95,13 @@ final class FarTrees {
     }
 
     /** Logic thread: what the game's map holds for the cell, or null for a cell it has no lotpack for. */
-    static Lot lot(int cellX, int cellY) {
+    static Lot lot(FarTreeKinds kinds, int cellX, int cellY) {
         LotHeader header = IsoLot.getHeader(cellX, cellY);
         String pack = IsoLot.InfoFileNames.get("world_" + cellX + "_" + cellY + ".lotpack");
         if (header == null || pack == null) {
             return null;
         }
-        return new Lot(Path.of(pack), FarTreeCells.trees(header.tilesUsed), header.minLevel, header.maxLevel);
+        return new Lot(Path.of(pack), FarTreeCells.trees(header.tilesUsed, kinds), header.minLevel, header.maxLevel);
     }
 
     /** The far land's thread only: the biome map the far trees ask, so that the game's own is only ever asked by the game. */
@@ -154,7 +154,8 @@ final class FarTrees {
         int[] biomeOf = new int[FarCells.CELL * FarCells.CELL];
         int chunks = FarCells.CELL / Terrain.CHUNK_TILES;
         int[][] zones = new int[chunks * chunks][];
-        for (int at : squares) {
+        for (int found : squares) {
+            int at = FarTreeCells.square(found);
             int x = at % FarCells.CELL, y = at / FarCells.CELL;
             int chunk = x / Terrain.CHUNK_TILES + y / Terrain.CHUNK_TILES * chunks;
             if (zones[chunk] == null) {
@@ -181,9 +182,7 @@ final class FarTrees {
         for (int i = 0; i < trees.count(); i++) {
             int at = trees.square()[i], side = trees.side()[i];
             int x = at % FarCells.CELL, y = at / FarCells.CELL;
-            // A tree that takes an even number of squares a side stands on the corner its own square shares with the next.
-            float middle = side % 2 == 0 ? 0f : 0.5f;
-            float standX = baseX + x + middle, standY = baseY + y + middle;
+            float standX = baseX + x + 0.5f, standY = baseY + y + 0.5f;
             int kind = FarTreeKinds.kind(trees.kind()[i], FarTreeKinds.sizeOfSide(side));
             to.putFloat(standX).putFloat(standY).putFloat(ground(cellX, cellY, around, standX - baseX, standY - baseY))
                     .putFloat(kind + FarTreePlacing.hash(baseX + x, baseY + y, 4) * 0.999f);

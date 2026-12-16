@@ -23,25 +23,44 @@ final class FarTreeCells {
         return tile.startsWith("vegetation_trees") || tile.startsWith("jumbo_tree_01");
     }
 
-    /** For each of a header's tiles, whether it is a tree. */
-    static boolean[] trees(List<String> tilesUsed) {
-        boolean[] tree = new boolean[tilesUsed.size()];
+    /** What trees says of a tile that is no tree, and of a tree the game chooses the kind of. A tree the map names is 1 more than its kind (FarTreeKinds). */
+    static final int NO_TREE = -1, ANY_KIND = 0;
+
+    /**
+     * For each of a header's tiles, what tree it is. Most of the map's trees are left for the game
+     * to choose the kind of, and those in gardens and streets are named: e_redmapleJUMBOXL_1_0.
+     */
+    static int[] trees(List<String> tilesUsed, FarTreeKinds kinds) {
+        int[] tree = new int[tilesUsed.size()];
         for (int i = 0; i < tree.length; i++) {
-            tree[i] = isTree(tilesUsed.get(i));
+            String tile = tilesUsed.get(i);
+            int named = kinds.named(tile);
+            tree[i] = named >= 0 ? 1 + named : isTree(tile) ? ANY_KIND : NO_TREE;
         }
         return tree;
     }
 
+    /** The square of one of squares' trees, x + y * CELL within the cell. */
+    static int square(int found) {
+        return found % (FarCells.CELL * FarCells.CELL);
+    }
+
+    /** What trees says of the tile of one of squares' trees. */
+    static int tree(int found) {
+        return found / (FarCells.CELL * FarCells.CELL);
+    }
+
     /**
-     * The squares of a cell with a tree on the ground, each as x + y * CELL within the cell, in
-     * the order the lotpack holds them: chunk by chunk, x before y within a chunk.
+     * The squares of a cell with a tree on the ground, each as x + y * CELL within the cell and
+     * CELL * CELL times what trees says of its tile on top (square, tree), in the order the
+     * lotpack holds them: chunk by chunk, x before y within a chunk.
      *
      * @param pack      the whole lotpack
-     * @param tree      for each tile of the cell's header, whether it is a tree
+     * @param tree      for each tile of the cell's header, what trees says of it
      * @param minLevel  the header's lowest level
      * @param maxLevel  the header's highest level
      */
-    static int[] squares(ByteBuffer pack, boolean[] tree, int minLevel, int maxLevel) {
+    static int[] squares(ByteBuffer pack, int[] tree, int minLevel, int maxLevel) {
         return squares(pack, tree, minLevel, maxLevel, null);
     }
 
@@ -49,7 +68,7 @@ final class FarTreeCells {
      * As squares, with a chunk that cannot be read skipped as the game loads it, empty, and what
      * was wrong with it added to skipped. With skipped null, it is thrown.
      */
-    static int[] squares(ByteBuffer pack, boolean[] tree, int minLevel, int maxLevel, List<Lotpack.Malformed> skipped) {
+    static int[] squares(ByteBuffer pack, int[] tree, int minLevel, int maxLevel, List<Lotpack.Malformed> skipped) {
         Lotpack in = new Lotpack(pack);
         int from = Math.max(minLevel, Lotpack.LOWEST), to = Math.min(maxLevel, Lotpack.HIGHEST);
         if (from > 0 || to < 0) {
@@ -77,18 +96,19 @@ final class FarTreeCells {
     }
 
     /** Adds the treed squares of the chunk (wx, wy) to found from count, which has room for the chunk's, and answers the count after them. */
-    private static int chunk(Lotpack in, int wx, int wy, int from, boolean[] tree, int[] found, int count) {
+    private static int chunk(Lotpack in, int wx, int wy, int from, int[] tree, int[] found, int count) {
         in.chunk(wx, wy);
         for (int z = from; z <= 0; z++) {
             for (int x = 0; x < CHUNK; x++) {
                 for (int y = 0; y < CHUNK; y++) {
                     int tiles = in.square();
-                    boolean treed = false;
+                    // A named tree can have its leaves as a tile of their own beside its trunk, of the same kind.
+                    int treed = NO_TREE;
                     for (int i = 0; i < tiles; i++) {
-                        treed |= tree[in.tile(tree.length)];
+                        treed = Math.max(treed, tree[in.tile(tree.length)]);
                     }
-                    if (treed && z == 0) {
-                        found[count++] = wx * CHUNK + x + (wy * CHUNK + y) * FarCells.CELL;
+                    if (treed != NO_TREE && z == 0) {
+                        found[count++] = wx * CHUNK + x + (wy * CHUNK + y) * FarCells.CELL + treed * FarCells.CELL * FarCells.CELL;
                     }
                 }
             }

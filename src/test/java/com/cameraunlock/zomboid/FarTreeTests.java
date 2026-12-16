@@ -29,6 +29,8 @@ final class FarTreeTests {
         Checks.run("aBiomeWithNoTreesKeepsTheMaps", FarTreeTests::aBiomeWithNoTreesKeepsTheMaps);
         Checks.run("noTwoTreesShareASquare", FarTreeTests::noTwoTreesShareASquare);
         Checks.run("aBigTreeWithoutRoomIsSmaller", FarTreeTests::aBigTreeWithoutRoomIsSmaller);
+        Checks.run("aTreeTheMapNamesIsThatTreeThere", FarTreeTests::aTreeTheMapNamesIsThatTreeThere);
+        Checks.run("aWoodHasNoTreesSmallerThanTheGames", FarTreeTests::aWoodHasNoTreesSmallerThanTheGames);
         Checks.run("theHashIsFromNoughtToOne", FarTreeTests::theHashIsFromNoughtToOne);
         Checks.run("aTilesNameGivesItsSpeciesAndSize", FarTreeTests::aTilesNameGivesItsSpeciesAndSize);
         Checks.run("aBiomesAnyTreeIsEachOfItsSpecies", FarTreeTests::aBiomesAnyTreeIsEachOfItsSpecies);
@@ -174,12 +176,32 @@ final class FarTreeTests {
     }
 
     private static void aBigTreeWithoutRoomIsSmaller() {
-        int[] squares = {10 + 10 * FarCells.CELL, 13 + 10 * FarCells.CELL};
+        int[] squares = {10 + 10 * FarCells.CELL, 14 + 10 * FarCells.CELL};
         FarTreePlacing.Trees trees = FarTreePlacing.place(0, 0, squares, ONE_BIOME, new FarTreePlacing.Choice[][] {{new FarTreePlacing.Choice(5, 1f, 5)}}, new int[0]);
         check(trees.count() == 2, "both trees stand: " + trees.count());
         int[] sides = Arrays.copyOf(trees.side(), 2);
         Arrays.sort(sides);
-        check(sides[1] == 5 && sides[0] < 5 && sides[0] >= 1, "the second, three squares from the first, is smaller: " + Arrays.toString(sides));
+        check(sides[1] == 5 && sides[0] < 5 && sides[0] >= 2, "the second, four squares from the first, is smaller: " + Arrays.toString(sides));
+    }
+
+    /** The garden trees of a town are named in its map: read as no trees, they came out of nothing at the edge of the loaded map. */
+    private static void aTreeTheMapNamesIsThatTreeThere() {
+        FarTreeKinds kinds = FarTreeKinds.of(GAMES, EROSION);
+        List<String> tiles = List.of("blends_natural_01_16", "vegetation_trees_01_8", "e_redmapleJUMBOXL_1_0", "e_redmapleJUMBOXL_1_3", "e_stumps_JUMBOXXL_1_0", "e_newgrass_1_0");
+        int[] tree = FarTreeCells.trees(tiles, kinds);
+        check(tree[0] == FarTreeCells.NO_TREE && tree[1] == FarTreeCells.ANY_KIND && tree[4] == FarTreeCells.NO_TREE && tree[5] == FarTreeCells.NO_TREE,
+                "a stump and grass name no tree, and the map's own trees none in particular: " + Arrays.toString(tree));
+        int[] found = FarTreeCells.squares(pack(true, 0, 0, new Square(2, 3, 0, 5, 6, 0, 2, 3), new Square(2, 3, 0, 6, 6, 0, 1), new Square(9, 9, 0, 0, 0, 0, 4)), tree, 0, 0);
+        check(found.length == 2 && FarTreeCells.square(found[0]) == at(21, 30) && FarTreeCells.tree(found[0]) == tree[2], "trunk and leaves are one tree, on its square");
+        FarTreePlacing.Trees trees = FarTreePlacing.place(41, 38, found, ONE_BIOME, new FarTreePlacing.Choice[][] {{}}, kinds.kept);
+        check(trees.count() == 1 && trees.square()[0] == at(21, 30) && FarTreeKinds.kind(trees.kind()[0], FarTreeKinds.sizeOfSide(trees.side()[0])) == tree[2] - 1
+                && kinds.name(tree[2] - 1).equals("e_redmapleJUMBOXL"), "it is that tree there, with nothing stood in the room it takes: " + trees.count());
+    }
+
+    private static void aWoodHasNoTreesSmallerThanTheGames() {
+        FarTreePlacing.Trees trees = FarTreePlacing.place(7, 7, wood(0, 120), ONE_BIOME, new FarTreePlacing.Choice[][] {FOREST}, new int[0]);
+        int least = Arrays.stream(trees.side(), 0, trees.count()).min().orElseThrow();
+        check(least == 2, "the smallest tree world generation stands takes two squares a side: " + least);
     }
 
     private static void theHashIsFromNoughtToOne() {
@@ -194,7 +216,7 @@ final class FarTreeTests {
     }
 
     private static final List<String> TILES = List.of("blends_natural_01_16", "vegetation_trees_01_8", "e_newgrass_1_33", "jumbo_tree_01_0");
-    private static final boolean[] TREE = FarTreeCells.trees(TILES);
+    private static final int[] TREE = FarTreeCells.trees(TILES, FarTreeKinds.of(GAMES, EROSION));
 
     /** A square's contents as the lotpack has them: a room and its tiles, or nothing for an empty square. */
     record Square(int wx, int wy, int z, int x, int y, int... tiles) {}
@@ -253,7 +275,7 @@ final class FarTreeTests {
     }
 
     private static void onlyTheMapsTreesAreTrees() {
-        check(Arrays.equals(TREE, new boolean[] {false, true, false, true}), "the trees of the map are vegetation_trees and jumbo_tree_01, and grass is none");
+        check(Arrays.equals(TREE, new int[] {FarTreeCells.NO_TREE, FarTreeCells.ANY_KIND, FarTreeCells.NO_TREE, FarTreeCells.ANY_KIND}), "the trees of the map are vegetation_trees and jumbo_tree_01, and grass is none");
     }
 
     private static void aTreeIsFoundOnItsSquare() {
@@ -351,6 +373,6 @@ final class FarTreeTests {
         }
         check(refused, "a tile past the header's list is refused, not read as something else");
         List<String> none = new ArrayList<>();
-        check(FarTreeCells.trees(none).length == 0, "a header with no tiles has no trees");
+        check(FarTreeCells.trees(none, FarTreeKinds.of(GAMES, EROSION)).length == 0, "a header with no tiles has no trees");
     }
 }
