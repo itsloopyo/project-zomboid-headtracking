@@ -611,7 +611,7 @@ public final class FirstPerson {
         sayFor(line, SAID_FOR_NANOS);
     }
 
-    /** Says why first person is off, for long enough to read. */
+    /** Says why first person is off or the head is not tracked, for long enough to read. */
     private void sayRefusal(String line) {
         sayFor(line, REFUSAL_FOR_NANOS);
     }
@@ -1022,6 +1022,10 @@ public final class FirstPerson {
         if (troubles != troublesSaid && !gettingReady) {
             troublesSaid = troubles;
             say(Config.troubleSaid());
+        }
+        String portTrouble = gettingReady ? null : view.headTracking.takePortTrouble();
+        if (portTrouble != null) {
+            sayRefusal(portTrouble);
         }
         int memoryStep = VideoMemory.step();
         if (memoryStep > memoryStepSaid) {

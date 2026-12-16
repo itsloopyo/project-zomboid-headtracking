@@ -37,6 +37,8 @@ final class HeadTracking {
      */
     private static final long CONTACT_LOG_INTERVAL_NANOS = 1_000_000_000L;
 
+    private final PortWatch port = new PortWatch();
+    private String portTrouble;
     private final CameraUnlock.FrameInput input = new CameraUnlock.FrameInput();
     private final CameraUnlock.Frame frame = new CameraUnlock.Frame();
     private final CameraUnlock.Obstruction found = new CameraUnlock.Obstruction();
@@ -164,6 +166,13 @@ final class HeadTracking {
         return askedAt - nanos >= 0;
     }
 
+    /** What this view's screen has to say of its tracker's port, once, or null. */
+    String takePortTrouble() {
+        String said = portTrouble;
+        portTrouble = null;
+        return said;
+    }
+
     private void ask(boolean active, int more) {
         askedAt = System.nanoTime();
         input.flags = CameraUnlock.FRAME_CLOCK | (active ? CameraUnlock.FRAME_ACTIVE : 0) | more;
@@ -172,6 +181,9 @@ final class HeadTracking {
         input.tanHalfFovBase = FieldOfView.setTanHalfVertical();
         Tracking.frame(index, input, frame);
         zoomFactor = frame.zoomFactor;
+        if (port.unheard(active, (frame.flags & CameraUnlock.STATE_LISTENING) != 0, askedAt)) {
+            portTrouble = "Head tracking is not working: " + Tracking.portSaid(index) + " is taken or could not be opened";
+        }
         boolean nowFresh = (frame.flags & CameraUnlock.STATE_FRESH) != 0;
         if (active && nowFresh != fresh && (frame.flags & CameraUnlock.STATE_POSE) != 0) {
             fresh = nowFresh;

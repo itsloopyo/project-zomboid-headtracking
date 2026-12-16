@@ -299,6 +299,11 @@ final class Tracking {
         ports[playerIndex] = port;
     }
 
+    /** The port a view's tracker is listened for on, as the screen names it, or the row that gives it none. */
+    static String portSaid(int view) {
+        return ports[view] == 0 ? Config.playerPortRow(view) : "UDP port " + ports[view];
+    }
+
     /** One frame of core's pipeline for a view: once per rendered frame of that view, on the logic thread. */
     static void frame(int view, CameraUnlock.FrameInput input, CameraUnlock.Frame out) {
         core.viewFrame(view, input, out);

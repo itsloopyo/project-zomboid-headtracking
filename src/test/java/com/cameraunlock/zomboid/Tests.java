@@ -135,6 +135,7 @@ public final class Tests {
         Checks.run("aHotkeyTheGameAlsoActsOnIsSaid", Tests::aHotkeyTheGameAlsoActsOnIsSaid);
         Checks.run("aPressForAnotherViewThatCameToNothingIsSaid", Tests::aPressForAnotherViewThatCameToNothingIsSaid);
         Checks.run("escOutOfTheOptionsScreenGivesTheKeysBack", Tests::escOutOfTheOptionsScreenGivesTheKeysBack);
+        Checks.run("aPortThatStaysShutIsSaidOnce", Tests::aPortThatStaysShutIsSaidOnce);
         Checks.run("viewpointsCameraLetsGoOfASaveLeft", Tests::viewpointsCameraLetsGoOfASaveLeft);
         Checks.run("headTrackingReachesTheCaptureOfEitherViewpointVersion", Tests::headTrackingReachesTheCaptureOfEitherViewpointVersion);
         Checks.run("headstartsPortIsReadWithRoomForEveryPlayer", Tests::headstartsPortIsReadWithRoomForEveryPlayer);
@@ -3329,6 +3330,18 @@ public final class Tests {
         check(Tracking.whyDropped(false, true, false, true, false) == null, "nor is it up in the menu alone");
         check(Tracking.whyDropped(true, true, false, false, false) != null && Tracking.whyDropped(false, false, false, false, false) != null
                 && Tracking.whyDropped(false, true, true, false, false) != null, "a new save, a long frame and the game's text boxes drop the keys as before");
+    }
+
+    /** The screen says a port that stays shut, once each time it is lost, and nothing while head tracking is off. */
+    private static void aPortThatStaysShutIsSaidOnce() {
+        long over = PortWatch.UNHEARD_NANOS;
+        PortWatch port = new PortWatch();
+        check(!port.unheard(false, false, 0) && !port.unheard(false, false, 2 * over), "nothing is said while head tracking is not wanted");
+        check(!port.unheard(true, false, 3 * over) && !port.unheard(true, true, 3 * over + 1) && !port.unheard(true, false, 4 * over + 1),
+                "nor of a port another program lets go of in time");
+        check(!port.unheard(false, false, 5 * over) && !port.unheard(true, false, 5 * over), "and the time head tracking was off is not counted");
+        check(port.unheard(true, false, 6 * over) && !port.unheard(true, false, 9 * over), "a port that stays shut is said, once");
+        check(!port.unheard(true, true, 10 * over) && !port.unheard(true, false, 11 * over) && port.unheard(true, false, 12 * over), "and again when it is lost again");
     }
 
     /** The port Headstart passes, with every player's port after it still a port, and anything else refused with the property named. */
