@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.5] - 2026-12-16
+
+### Added
+
+- say on screen when the head tracker's UDP port is taken by another program
+
+### Fixed
+
+- free the rest of the world build when first person is set down even if a chunk's tree crowns failed to build
+- the hotkeys work again after Esc closes the options screen
+- the character screen's mouth moves when Talking mouths is turned on during play
+- garden and street trees no longer appear from nothing in the middle distance
+- far trees have the colour and light of the trees that take their place
+- Everything On in the options no longer ticks Keep the inventory open
+
 ## [0.6.4] - 2026-12-14
 
 ### Added
