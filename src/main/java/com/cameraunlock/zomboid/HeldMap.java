@@ -6,7 +6,6 @@ import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import se.krka.kahlua.vm.JavaFunction;
 import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.LuaCallFrame;
@@ -121,7 +120,9 @@ final class HeldMap {
             Events.OnKeyKeepPressed.Remove(keep)
             Events.OnKeyPressed.Remove(up)
 
-            Events.OnKeyStartPressed.Add(function(k)
+            -- Named, not passed as anonymous functions: the game's reroute tells registered functions apart by
+            -- file and name, and anonymous ones are all named after the Add they were passed to.
+            local function heldMapKeyDown(k)
                 if not isMapKey(k) then return end
                 local usable, open = ISWorldMap.checkKey(k), ISWorldMap_instance and ISWorldMap_instance:isVisible()
                 key.mine = usable and not open and (Mod.held(0) or Mod.wanted(0))
@@ -136,9 +137,10 @@ final class HeldMap {
                     Mod.press(0, "the map comes up")
                     lift(0)
                 end
-            end)
+            end
+            Events.OnKeyStartPressed.Add(heldMapKeyDown)
 
-            Events.OnKeyKeepPressed.Add(function(k)
+            local function heldMapKeyKept(k)
                 if not isMapKey(k) then return end
                 if not key.mine then return keep(k) end
                 -- A frame is counted for at most a tenth of a second: the first lift makes the map's picture, which can
@@ -151,13 +153,15 @@ final class HeldMap {
                     Mod.lower(0, "the map key was held for the game's map")
                     toggle(0)
                 end
-            end)
+            end
+            Events.OnKeyKeepPressed.Add(heldMapKeyKept)
 
-            Events.OnKeyPressed.Add(function(k)
+            local function heldMapKeyUp(k)
                 if not isMapKey(k) then return end
                 if not key.mine then return up(k) end
                 key.mine = false
-            end)
+            end
+            Events.OnKeyPressed.Add(heldMapKeyUp)
 
             local function make(side, tall)
                 local map = ISUIElement:new(0, 0, side, tall)
@@ -381,7 +385,7 @@ final class HeldMap {
         mod.rawset("lower", LOWER);
         Object chunk;
         try {
-            chunk = LuaCompiler.loadstring(LUA, "the mod's held map", LuaManager.env);
+            chunk = ModLua.compile(LUA, "the mod's held map");
         } catch (IOException refused) {
             Log.error("the map is not held up in first person: the game's Lua would not compile the mod's", refused);
             return;

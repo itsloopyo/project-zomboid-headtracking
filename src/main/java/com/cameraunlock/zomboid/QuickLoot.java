@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import se.krka.kahlua.vm.JavaFunction;
 import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.LuaCallFrame;
@@ -366,7 +365,7 @@ final class QuickLoot {
         }
         Object chunk;
         try {
-            chunk = LuaCompiler.loadstring(PROMPT, "the quick loot list's controller prompt", LuaManager.env);
+            chunk = ModLua.compile(PROMPT, "the quick loot list's controller prompt");
         } catch (IOException refused) {
             throw new IllegalStateException("the game's Lua would not compile the quick loot list's controller prompt", refused);
         }

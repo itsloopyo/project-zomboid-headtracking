@@ -1,6 +1,5 @@
 package com.cameraunlock.zomboid;
 
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import zombie.GameTime;
 import zombie.Lua.LuaManager;
 import zombie.characters.IsoPlayer;
@@ -481,13 +480,13 @@ final class DevScenes {
     private static Object[] lua(String chunk) {
         try {
             if (!helpersIn) {
-                Object[] ran = LuaManager.caller.pcall(UIManager.getDefaultThread(), LuaCompiler.loadstring(HELPERS, "DevScenes helpers", LuaManager.env), new Object[0]);
+                Object[] ran = LuaManager.caller.pcall(UIManager.getDefaultThread(), ModLua.compile(HELPERS, "DevScenes helpers"), new Object[0]);
                 if (!Boolean.TRUE.equals(ran[0])) {
                     throw new IllegalStateException("the scenes' Lua helpers do not run: " + (ran.length > 1 ? ran[1] : "no reason given"));
                 }
                 helpersIn = true;
             }
-            return LuaManager.caller.pcall(UIManager.getDefaultThread(), LuaCompiler.loadstring(chunk, "DevScenes " + label(), LuaManager.env), new Object[0]);
+            return LuaManager.caller.pcall(UIManager.getDefaultThread(), ModLua.compile(chunk, "DevScenes " + label()), new Object[0]);
         } catch (java.io.IOException e) {
             throw new IllegalStateException("a scene's Lua does not compile: " + e, e);
         }

@@ -12,7 +12,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import se.krka.kahlua.vm.JavaFunction;
 import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.LuaCallFrame;
@@ -357,7 +356,7 @@ public final class Rewind {
         if (!(LuaManager.env.rawget("CameraUnlockRewind") instanceof KahluaTable)) {
             Object compiled;
             try {
-                compiled = LuaCompiler.loadstring(PANEL, "CameraUnlockRewind", LuaManager.env);
+                compiled = ModLua.compile(PANEL, "CameraUnlockRewind");
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);
             }

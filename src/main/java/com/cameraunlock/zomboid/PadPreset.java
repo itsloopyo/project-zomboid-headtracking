@@ -2,7 +2,6 @@ package com.cameraunlock.zomboid;
 
 import java.io.IOException;
 import java.util.Arrays;
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import zombie.Lua.LuaManager;
 import zombie.core.Core;
 import zombie.ui.UIManager;
@@ -111,7 +110,7 @@ final class PadPreset {
     private static Object[] run(String lua, String name, Object... arguments) {
         Object chunk;
         try {
-            chunk = LuaCompiler.loadstring(lua, name, LuaManager.env);
+            chunk = ModLua.compile(lua, name);
         } catch (IOException refused) {
             throw new IllegalStateException(name + ": the game's Lua would not compile it", refused);
         }
