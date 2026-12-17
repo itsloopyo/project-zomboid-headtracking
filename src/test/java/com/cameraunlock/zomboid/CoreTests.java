@@ -1457,6 +1457,17 @@ public final class CoreTests {
         Screen screen = Screen.opened();
         // Everything's On puts first person graphics at High, and the mod comes at Automatic.
         check(screen.readsAll().equals("Mixed On On On On"), "as the mod comes, Everything reads Mixed and every other quick list On: " + screen.readsAll());
+        String inventory = Part.INVENTORY_STAYS_OPEN.key;
+        check(!Part.INVENTORY_STAYS_OPEN.byDefault && screen.shows(inventory) == 0, "the inventory and loot panels are not kept open as the mod comes");
+        for (OptionsLayout.QuickList list : screen.draft().quickLists) {
+            for (String line : list.lines()) {
+                if (!line.equals(OptionsLayout.MIXED)) {
+                    screen.choose(list.id(), line);
+                    check(screen.shows(inventory) == 0, "and no quick list's line keeps them open: " + list.id() + " " + line);
+                }
+            }
+        }
+        screen = Screen.opened();
         // Talking mouths and the view a save loads in, which no list switches, set on the page first.
         screen.set(Config.TALKING_MOUTHS, 1);
         screen.set(Config.firstPersonRow(0), 1);
@@ -1473,7 +1484,6 @@ public final class CoreTests {
                         + "talking mouths and the Custom graphics: " + left);
         check(screen.readsAll().equals("Off Off Off Off Off"), "and every list then reads Off: " + screen.readsAll());
         check(Part.FIRST_PERSON.on() && Rules.rows() == (Rules.ALL & ~Rules.REWIND) && !Mouths.on(), "and nothing chosen on the page is taken until it is applied");
-        String inventory = Part.INVENTORY_STAYS_OPEN.key;
         screen.choose("Everything", "On");
         check(screen.shows(inventory) == 0 && screen.shows(Part.QUICK_LOOT.key) == 1 && screen.reads("Everything").equals("On"),
                 "Everything's On leaves the inventory closing with the look, ticks the rows beside it, and reads On");
