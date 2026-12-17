@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.6] - 2026-12-17
+
+### Fixed
+
+- the minimap, world map and new co-op players no longer break the game's Lua and its context menus
+
 ## [0.6.5] - 2026-12-16
 
 ### Added
