@@ -398,6 +398,7 @@ public final class Tests {
         Checks.run("raiseLeavesTheStraightLineOnlyBetweenItsEnds", Tests::raiseLeavesTheStraightLineOnlyBetweenItsEnds);
         Checks.run("meshSaysWhereItsWristAndElbowAreAndWhatItsSleeveWears", Tests::meshSaysWhereItsWristAndElbowAreAndWhatItsSleeveWears);
         Checks.run("ShaderTests", ShaderTests::run);
+        MethodSizeTests.run();
         Checks.tally();
     }
 

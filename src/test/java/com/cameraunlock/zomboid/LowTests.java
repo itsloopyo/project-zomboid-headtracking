@@ -47,7 +47,8 @@ final class LowTests {
         String scene = scene();
         check(count(scene, "boolean showing = Sightline.asTheGameShows(withoutSightline);") == 1,
                 "the frame fills a room by Sightline's rule, which in Low is the line of sight's");
-        check(count(scene, "if (ahead && (aheadStep < 0 || !Sightline.buildsAhead(view.index, withoutSightline) ||") == 1,
+        check(count(scene, "if (walk.aheadStep >= 0 && Sightline.buildsAhead(view.index, withoutSightline) && ") == 1 && count(scene, "walkChunk(walk, walk.aheadStep, true);") == 1
+                && count(scene, "walkChunk(walk, ") == 2,
                 "and builds a chunk ahead of a turn by it, which in Low is never");
     }
 

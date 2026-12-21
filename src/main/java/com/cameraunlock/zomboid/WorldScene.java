@@ -4229,7 +4229,6 @@ final class WorldScene {
             }
             beginTallies(pose);
             landHanded();
-            int agedBuilt = 0;
 
             viewer = player;
             own = view.firstPerson.own(player);
@@ -4611,18 +4610,7 @@ final class WorldScene {
                 keptRoundY = pose.eyeY;
                 forgetFar();
             }
-            // Nearest first. When the frame has spent its time on building, what waits is then what is
-            // furthest off, all round, where walked a row at a time it was one side of the picture.
-            int side = IsoChunkMap.chunkGridWidth;
-            int[] walk = ChunkBuffers.nearestFirst(side);
-            int eyeGridX = Math.floorDiv((int) Math.floor(pose.eyeX) - map.getWorldXMinTiles(), CHUNK_TILES);
-            int eyeGridY = Math.floorDiv((int) Math.floor(pose.eyeY) - map.getWorldYMinTiles(), CHUNK_TILES);
-            int builtLate = 0, changedLate = 0;
-            // What the builds handed off are reckoned to take: the frame's time spent on building, as if they were made in the walk.
-            long handedNanos = 0L;
-            float nearestWaiting = Float.MAX_VALUE;
-            long aheadBegan = 0L;
-            int swept = 0;
+            Walk walk = new Walk(map, pose, start, sharing, level, lowest, telling, screenOnly, glassShown);
             for (Crowns.Work back = crownsBack.poll(); back != null; back = crownsBack.poll()) {
                 land(back);
             }
@@ -4630,634 +4618,13 @@ final class WorldScene {
                 pullNanos = 0L;
                 pendingLights.begin(LightingJNI.getUpdateCounter(playerIndex), frames);
             }
-            // The chunks in view, and after them the nearest one the view does not face that has no build: see where it is found aside.
-            int aheadStep = -1;
-            for (int step = 0; step <= walk.length; step += 2) {
-                boolean ahead = step == walk.length;
-                if (ahead && (aheadStep < 0 || !Sightline.buildsAhead(view.index, withoutSightline) || rehearsing || chunksWaiting > 0 || waitedLast > 0
-                        || System.nanoTime() - start + handedNanos > BUILD_NANOS_A_FRAME / sharing)) {
-                    break;
-                }
-                {
-                    int walked = ahead ? aheadStep : step;
-                    int gridX = eyeGridX + walk[walked], gridY = eyeGridY + walk[walked + 1];
-                    if (gridX < 0 || gridY < 0 || gridX >= side || gridY >= side) {
-                        continue;
-                    }
-                    IsoChunk chunk = map.getChunk(gridX, gridY);
-                    if (chunk == null || !chunk.loaded) {
-                        continue;
-                    }
-                    int chunkX = chunk.wx * CHUNK_TILES, chunkY = chunk.wy * CHUNK_TILES;
-                    SpriteColours.askingFrom(view.index, chunkX + CHUNK_TILES / 2f, chunkY + CHUNK_TILES / 2f);
-                    float toChunkX = chunkX + CHUNK_TILES / 2f - pose.eyeX, toChunkY = chunkY + CHUNK_TILES / 2f - pose.eyeY;
-                    float distance = (float) Math.sqrt(toChunkX * toChunkX + toChunkY * toChunkY);
-                    if (distance > ChunkBuffers.drawnWithin(fogEnd)
-                            || Math.hypot(chunkX + CHUNK_TILES / 2f - loadedX, chunkY + CHUNK_TILES / 2f - loadedY) > ChunkBuffers.drawnWithin(loadedWithin)) {
-                        continue;
-                    }
-                    // Drawn as the game's own view, the picture shows a patch of the map round the middle of the screen and no more.
-                    if (screenOnly && !ChunkBuffers.onScreen(chunkX + CHUNK_TILES / 2f - seenRoundX, chunkY + CHUNK_TILES / 2f - seenRoundY,
-                            chunk.getMinLevel() - level, chunk.getMaxLevel() - level, seenAlongX, seenAlongY, seenHalfAcross, seenHalfAlong, seenLevelShift,
-                            ChunkBuffers.shadowReach(sky.lightUp, Math.max(TALL_AS_A_HOUSE, (chunk.getMaxLevel() + 1) * ViewCamera.LEVEL_HEIGHT)))) {
-                        continue;
-                    }
-                    boolean aside = distance > CASTS_SHADOWS && !faces(toChunkX, toChunkY, distance);
-                    int slot = (chunk.wx & (TABLE_SIDE - 1)) * TABLE_SIDE + (chunk.wy & (TABLE_SIDE - 1));
-                    ChunkMeshes current = latest[slot];
-                    boolean missing = current == null || current.wx != chunk.wx || current.wy != chunk.wy;
-                    if (aside != ahead) {
-                        if (aside && missing && aheadStep < 0) {
-                            aheadStep = step;
-                        }
-                        continue;
-                    }
-                    if (aside) {
-                        // What the view does not face is not drawn, and a head turns to it faster than its chunks can be
-                        // built. So one that has no build is given it ahead of the turn: one a frame, after everything in
-                        // view, in a frame that left nothing in view waiting and has not spent its time for building.
-                        // It is handed to the graphics card with the frame and kept as any build is.
-                        aheadBegan = System.nanoTime();
-                    } else {
-                        chunksDrawn++;
-                    }
-                    // A chunk that is only due to be made again can wait a frame when many fall due
-                    // together: its old build is still good enough to show. Without this the frames
-                    // on which dozens fall due are several times as long as the rest.
-                    int every = missing ? 0 : buildEvery(distance, slot);
-                    // On the frame the view comes on, after a jump across the map or as the head turns
-                    // fast, hundreds of chunks want building at once, and built in one frame they held it
-                    // for most of a second. What is near is built whatever it takes. The rest is built
-                    // until the frame has spent its time on building, and the others come on the next frames.
-                    boolean late = !aside && (rehearsing || distance >= BUILT_WHATEVER_IT_TAKES) && System.nanoTime() - start + handedNanos > BUILD_NANOS_A_FRAME / sharing;
-                    // One chunk a frame is built however late the frame is: on a PC where what is near takes all
-                    // of the frame's time, nothing further off would otherwise ever be built.
-                    if (missing && late && builtLate++ > 0) {
-                        chunksWaiting++;
-                        nearestWaiting = Math.min(nearestWaiting, distance);
-                        continue;
-                    }
-                    // While chunks wait for their first build, the time goes to them: one built already
-                    // and not right by the eye is shown as it is, or those at the end of the walk would
-                    // wait for as long as the ones before them kept falling due.
-                    boolean hurried = late || waitedLast > 0;
-                    // The numbers of frames were set at a hundred frames a second. On a faster PC a
-                    // chunk waits out the time they stood for as well, or the faster the picture is
-                    // drawn the more of every frame goes on building it. And one right by an eye
-                    // that is still, found unchanged, is not read through again for a thirtieth of
-                    // a second, where it was read through on every frame.
-                    long since = start - (missing ? 0L : current.checkedNanos);
-                    // A head that is tracked is never where it was to the last bit, and neither is a
-                    // player standing in a crowd. Of where the eye is a build holds only its band, so
-                    // it still stands while the eye is in the band, or in another the build would
-                    // have come out the same for: then only its crowns are made again.
-                    // A build with no sum cannot be found unchanged: while the eye moves it is made again
-                    // in its turn, as one the eye has left behind is, and not at once.
-                    float nearest = nearest(pose, chunkX + CHUNK_TILES / 2f, chunkY + CHUNK_TILES / 2f);
-                    if (!missing && !inBand(current.band, nearest) && (current.alike >> band(nearest) & 1) != 0 && !withoutAlikeBands) {
-                        reband(current, slot, band(nearest));
-                    }
-                    boolean stands = !missing && inBand(current.band, nearest);
-                    // A build left without a sum for want of a sprite, a rug or a picture not read yet would come out the same
-                    // again until one it went without has been read (nothingItWaitedForRead): until then it is trusted as one with a
-                    // sum. It was made again every time it fell due, and right by the eye that was every frame: in a tower, walls with
-                    // grime over them and tiled floors left a dozen chunks of thirty storeys unsigned, and each was built every frame.
-                    // Arriving somewhere, sprites are read most frames, and a build waiting for any one was made again for each of them:
-                    // 1,254 of 1,669 builds in a 15 s arrival in Louisville.
-                    boolean trusted = !missing && (current.signed || current.nothingItWaitedForRead(SpriteColours.readings()));
-                    boolean still = missing ? eyeStill : stands && (eyeStill || trusted);
-                    // A build that is held is only read through to see whether its chunk has changed: half as often will do,
-                    // and a change twenty tiles off shows a tenth of a second later.
-                    boolean held = !missing && still && trusted;
-                    boolean waited = missing || (every > 1 ? since >= every * NANOS_A_FRAME_COUNTED * (held ? 2 : 1)
-                            : held ? since >= UNCHANGED_READ_EVERY_NANOS : !stands || since >= CHANGING_BUILT_EVERY_NANOS);
-                    // Dev only: the lighting engine's pass before anything of the chunk's light is read, for auditAgedBuild.
-                    int passAtStart = AUDIT_PAGES ? LightingJNI.getUpdateCounter(playerIndex) : 0;
-                    // With the game telling of its changes, a chunk nothing has been said of is not read:
-                    // not marked by the game but for its light, which its page follows, nor told of by the
-                    // mod, nor waiting on the map to load round it, with its heights and what every build
-                    // goes by as they were. It is still read every so often (sweptEvery), and for its
-                    // first seconds as it always was, while what loads late comes in.
-                    int land = 0;
-                    if (telling && !missing) {
-                        pullLights(chunk, slot, lowest);
-                    }
-                    if (!missing) {
-                        terrain.corners(cell, chunk.wx, chunk.wy);
-                        land = landOf(chunk.wx, chunk.wy, current.heightsRound, current.heightsFar, current.heightsFar.length, current.wantsMap);
-                    }
-                    // Read before the chunk is: a mark made from another thread while it is read is then one more than the build remembers.
-                    int marks = ChunkMarks.around(chunk.wx, chunk.wy);
-                    int things = ChunkMarks.thingsAround(chunk.wx, chunk.wy);
-                    int toldSoFar = ChunkMarks.told(chunk.wx, chunk.wy);
-                    // The map has loaded or let go of a chunk since: whether one beside this chunk, the same asking says.
-                    boolean ringAsItWas = missing || current.loaded == loadedNow;
-                    if (telling && !ringAsItWas) {
-                        surround(map, chunk, gridX, gridY, side);
-                        ringAsItWas = ring == current.ring;
-                        if (ringAsItWas) {
-                            current.loaded = loadedNow;
-                        }
-                    }
-                    // A chunk that has only just come onto the map is built again for what loads late a quarter of a second after it was
-                    // last, and later at twice its age: between those it is left alone as any other is.
-                    boolean settled = !missing && (start - current.bornNanos >= SETTLES_IN_NANOS
-                            || start - current.builtNanos < (distance < BUILT_EVERY_FRAME ? KEPT_WHILE_SETTLING_NANOS : Math.max(KEPT_WHILE_SETTLING_NANOS, (start - current.bornNanos) / 2)));
-                    boolean landChanged = !missing && terrain.version(chunk.wx, chunk.wy) != current.terrainVersion;
-                    boolean quiet = telling && !missing && !landChanged && stands && trusted && !current.restless && things == current.things && toldSoFar == current.told
-                            && current.epoch == epoch && seasonHolds(current, slot) && current.gamesView == gamesView && land == current.land && ringAsItWas && settled;
-                    // Only so many a frame are read for the time that has passed: a head that turns back to a street finds every chunk of it overdue at once.
-                    if (quiet && since >= sweptEvery(distance, slot) && swept++ < SWEPT_A_FRAME) {
-                        quiet = false;
-                    }
-                    if (quiet) {
-                        chunksQuiet++;
-                        if (AUDIT_STALE && (frames + slot) % AUDIT_STALE_EVERY == 0) {
-                            surround(map, chunk, gridX, gridY, side);
-                            auditStale(chunk, chunkX, chunkY, lowest, slot, current, distance, start, toldSoFar, land);
-                        }
-                    }
-                    // Dev only: what has a chunk read that would have been left alone, for the audit's line.
-                    int why = !AUDIT_MARKS || !telling || missing ? 0 : (things != current.things ? 1 : 0) | (toldSoFar != current.told ? 2 : 0) | (current.epoch != epoch ? 4 : 0)
-                            | (land != current.land ? 8 : 0) | (!ringAsItWas ? 16 : 0) | (current.restless ? 32 : 0)
-                            | (!settled ? 64 : 0) | (!quiet && since >= sweptEvery(distance, slot) ? 128 : 0) | (!current.signed ? 256 : 0) | (!stands ? 512 : 0);
-                    // One told of a room come into the rooms built or gone (ChunkMarks.tell) is due at once: the room may be
-                    // coming into the picture, and waiting out its turn left the room empty there for up to 54 frames.
-                    boolean toldOfRoom = !missing && toldSoFar != current.told;
-                    // One that has waited twice its time waits no longer: the chunks are walked nearest first,
-                    // and the last of them would wait as long as those before it kept falling due.
-                    boolean due = landChanged && distance < BUILT_WHATEVER_IT_TAKES
-                            || !missing && !quiet && !rehearsing && (toldOfRoom || waited && frames - current.checkedFrame >= every
-                            && (distance < CHUNK_TILES * 1.5f || frames - current.checkedFrame >= 2 * every && !hurried
-                                    || frames - current.checkedFrame >= 4 * every && !late || !hurried && remakes++ < REMAKES_A_FRAME));
-                    // On arriving somewhere the map round the eye is still loading, and each chunk is found changed again
-                    // and again. One found changed is made again as it falls due without being read through, and right by
-                    // the eye that is every frame: the nine chunks round it were all made again on every frame for the
-                    // first seconds, which with builds slowed fourfold was seven frames a second for five seconds. While
-                    // a chunk is new, a quarter of a second between two builds of it is soon enough, and
-                    // the build it has stands for as long as the eye is in its band, whether or not the eye moves.
-                    if (due && !landChanged && stands && (frames < current.summedFrom || start < current.summedFromNanos)
-                            && start - current.bornNanos < SETTLES_IN_NANOS
-                            && start - current.builtNanos < KEPT_WHILE_SETTLING_NANOS) {
-                        due = false;
-                    }
-                    // A chunk the view does not face has its light in no picture, and its shadows are of its shape, so its
-                    // page is refreshed only once the view faces it: the game's sight goes round with the mouse and darkens
-                    // what it leaves, and a mouse turn marks the light of a third of the chunks in reach.
-                    // A mirror in a room shows what is behind the eye: while one shows, every chunk built here counts as faced.
-                    boolean faced = faces(toChunkX, toChunkY, distance) || glassShown;
-                    // Dev only: nothing but light has been marked on the chunk since it was last read.
-                    boolean lightOnly = !missing && marks != current.marks && current.things == things && current.told == toldSoFar;
-                    // What the build of a chunk that is due would read of the map is summed first,
-                    // and a chunk whose sum is what its build's was, with the eye still in the
-                    // build's band, is kept until it is as old as a build is kept: a new build
-                    // would be the same triangles.
-                    long read = 0;
-                    int cause = NEW;
-                    // Whether the chunk was summed and found to be what its build was made from.
-                    boolean unchanged = false;
-                    int summedFrom = missing ? frames : current.summedFrom;
-                    long summedFromNanos = missing ? start : current.summedFromNanos;
-                    // Every build is summed, whether or not the eye moves, but for one of a chunk
-                    // found changed a moment ago: see summedFrom.
-                    float middleX = chunkX + CHUNK_TILES / 2f, middleY = chunkY + CHUNK_TILES / 2f;
-                    // One put off for want of time is not read again while the frame still has none: see where one is put off.
-                    if (due && !missing && current.putOffNanos != 0L && start - current.putOffNanos < CHANGED_WAITS_NANOS && changedLate > 0
-                            && (distance >= CHUNK_TILES * 1.5f || current.things == things) && System.nanoTime() - start + handedNanos > BUILD_NANOS_A_FRAME / sharing) {
-                        due = false;
-                        tollChangedWaited++;
-                    }
-                    int readings = SpriteColours.readings();
-                    boolean summed = (missing || due) && frames >= summedFrom && start >= summedFromNanos;
-                    if (missing || due) {
-                        surround(map, chunk, gridX, gridY, side);
-                    }
-                    long sumNanos = 0L;
-                    if (summed) {
-                        long summing = System.nanoTime();
-                        read = signature(chunk, chunkX, chunkY, lowest, current);
-                        slowed(summing);
-                        tollSums++;
-                        sumNanos = System.nanoTime() - summing;
-                        tollSumNanos += sumNanos;
-                        boolean sameEye = still && due && trusted;
-                        if (AUDIT_MARKS) {
-                            for (int bit = 0; bit < tollWhy.length; bit++) {
-                                tollWhy[bit] += why >> bit & 1;
-                            }
-                        }
-                        if (AUDIT_MARKS && sameEye) {
-                            if (current.signature != read) {
-                                audit(chunk, current, distance, start, why);
-                                if (distance < 40f && auditLogged++ < 4000) {
-                                    Log.info(String.format(Locale.ROOT, "chunk marks: changed at %d, %d, %.0f tiles off, read because %d, last read %.0f ms ago", chunk.wx, chunk.wy, distance, why,
-                                            since / 1e6));
-                                }
-                            } else if (things != current.things) {
-                                tollMarkedSame++;
-                            }
-                        }
-                        // The same triangles: the same sum, and nothing a build is told that its sum does not hold is otherwise.
-                        // The sum holds the chunk's own heights. Those of the chunks round it that its build went by are in land alone.
-                        boolean same = !missing && current.signature == read && current.landSum == readLand && current.told == toldSoFar && current.epoch == epoch && seasonHolds(current, slot) && current.land == land
-                                && current.partsAwayHold(cell);
-                        // Driving, the map loads a row of chunks every few frames, and the heights of every chunk
-                        // within a valley's width of it are worked out again: most move by a few hundredths of a
-                        // tile, and each passes its edges on to the chunks beside it. Far off, a build whose heights
-                        // have moved by less than the picture can show is that build still.
-                        if (!same && !missing && trusted && distance >= BUILT_WHATEVER_IT_TAKES && current.signature == read && current.told == toldSoFar
-                                && current.epoch == epoch && seasonHolds(current, slot) && (!current.wantsMap || current.loaded == loadedNow)
-                                && heightsHeld(current, distance * tanHalfFieldOfView / HELD_ROWS) && current.partsAwayHold(cell)) {
-                            same = true;
-                            tollHeightsHeld++;
-                        }
-                        unchanged = same;
-                        // A chunk that has only just come onto the map far off is made again for what loads late
-                        // after a quarter of a second, then a half, then one: at a car's speed a dozen builds each
-                        // of every chunk coming over the horizon were half of all the building there was.
-                        long settling = distance < BUILT_EVERY_FRAME || missing ? KEPT_WHILE_SETTLING_NANOS
-                                : Math.max(KEPT_WHILE_SETTLING_NANOS, (start - current.bornNanos) / 2);
-                        long kept = telling ? KEPT_TOLD_NANOS : current == null || !current.plain ? KEPT_UNCHANGED_NANOS : KEPT_PLAIN_NANOS;
-                        boolean young = !missing && start - current.builtNanos < (start - current.bornNanos < SETTLES_IN_NANOS ? settling : kept);
-                        // One aged with others waits for a frame with fewer: its build is as good as it was a frame
-                        // ago. Not one that is new, which is built again for what loads late, and not one that has
-                        // waited its time over again: the nearer ones age as fast as they are built, and would always be first.
-                        if (!young && due && sameEye && same && start - current.bornNanos >= SETTLES_IN_NANOS
-                                && start - current.builtNanos < 2 * kept && agedBuilt++ >= AGED_A_FRAME) {
-                            young = true;
-                        }
-                        if (due) {
-                            cause = !still ? MOVED : !trusted ? UNSIGNED : !same ? CHANGED : young ? KEPT_ON : AGED;
-                            // One found changed that is not right by the eye is shown as it was built while the
-                            // frame has spent its time: a turn has the game show a tower's rooms and finds a dozen
-                            // of its chunks changed at once, each of thirty storeys, and built together they held
-                            // the frame for a tenth of a second. So is one right by the eye with no thing marked on
-                            // it, found changed for what the mod tells, the land or the season, which change many
-                            // chunks at once: eight chunks of a tower built in one frame held it for 70 ms.
-                            // One a frame is made however late the frame is.
-                            if (cause == CHANGED && (distance >= CHUNK_TILES * 1.5f || current.things == things)
-                                    && (current.putOffNanos == 0L || start - current.putOffNanos < CHANGED_WAITS_NANOS)
-                                    && System.nanoTime() - start + handedNanos > BUILD_NANOS_A_FRAME / sharing && changedLate++ > 0) {
-                                due = false;
-                                if (current.putOffNanos == 0L) {
-                                    current.putOffNanos = start;
-                                }
-                                tollChangedWaited++;
-                            } else {
-                                builtBecause[cause]++;
-                            }
-                        }
-                        if (sameEye && same && young) {
-                            current.putOffNanos = 0L;
-                            current.checkedFrame = frames;
-                            current.checkedNanos = start;
-                            current.marks = marks;
-                            current.things = things;
-                            current.keepLevels(this);
-                            current.land = land;
-                            current.landSum = readLand;
-                            current.terrainVersion = terrain.version(chunk.wx, chunk.wy);
-                            current.ring = ring;
-                            current.loaded = loadedNow;
-                            current.restless = restless;
-                            current.gamesView = gamesView;
-                            chunksKept++;
-                            due = false;
-                        } else {
-                            // With the game telling, a chunk found changed is read again when it is next marked, and one that is restless is read as it was without.
-                            if (sameEye && current.signature != read && (!telling || restless)) {
-                                // Something on the chunk changes from frame to frame: a sprite that moves.
-                                // Summing it each time it is due would be work for nothing, so it is left for a while.
-                                summedFrom = frames + KEPT_UNCHANGED_FRAMES;
-                                summedFromNanos = start + KEPT_UNCHANGED_FRAMES * NANOS_A_FRAME_COUNTED;
-                            }
-                        }
-                    }
-                    if (missing) {
-                        cause = NEW;
-                        builtBecause[NEW]++;
-                    } else if (due && !summed) {
-                        cause = still ? LEFT_UNREAD : MOVED;
-                        builtBecause[cause]++;
-                    }
-                    // Dev only: the build of a chunk made again for its age alone is kept until its page has been set against the new one's.
-                    ChunkMeshes replaced = AUDIT_PAGES && !handing && due && cause == AGED ? current : null;
-                    if (replaced != null) {
-                        replaced.users++;
-                    }
-                    // A build handed off: until it lands at the start of the next frame, the chunk is shown as it was, if it was.
-                    boolean handedNow = false;
-                    if (missing || due) {
-                        ChunkMeshes fresh = spare.isEmpty() ? new ChunkMeshes(view.index) : spare.pop();
-                        solid.clear();
-                        laid.clear();
-                        // Shared by every view: a build that threw half way through a layer turned
-                        // its own view off, and the other's builds are not to inherit its count.
-                        layers.none();
-                        fresh.placed.clear();
-                        fresh.lying.clear();
-                        if (SightTrace.ON) {
-                            if (fresh.traced == null) {
-                                fresh.traced = Collections.newSetFromMap(new IdentityHashMap<>());
-                                fresh.modelled = Collections.newSetFromMap(new IdentityHashMap<>());
-                                fresh.pictured = Collections.newSetFromMap(new IdentityHashMap<>());
-                            }
-                            fresh.traced.clear();
-                            fresh.modelled.clear();
-                            fresh.pictured.clear();
-                        }
-                        fresh.wx = chunk.wx;
-                        fresh.wy = chunk.wy;
-                        fresh.builtFrame = frames;
-                        fresh.checkedFrame = frames;
-                        fresh.checkedNanos = start;
-                        fresh.builtNanos = start;
-                        fresh.bornNanos = missing ? start : current.bornNanos;
-                        fresh.putOffNanos = 0L;
-                        // A spare build kept the time of the chunk it was made for last; one made in the walk has none (handOff).
-                        fresh.tookNanos = 0L;
-                        fresh.signed = summed;
-                        fresh.readingsAtBuild = summed ? readings : -1;
-                        fresh.waitForNothing();
-                        fresh.signature = read;
-                        fresh.landSum = readLand;
-                        fresh.summedFrom = summedFrom;
-                        fresh.summedFromNanos = summedFromNanos;
-                        fresh.plain = true;
-                        fresh.roomsBySight = false;
-                        fresh.filledUnshown = false;
-                        fresh.marks = marks;
-                        fresh.things = things;
-                        if (summed) {
-                            fresh.keepLevels(this);
-                        } else {
-                            fresh.sumTo = fresh.sumFrom - 1;
-                        }
-                        fresh.epoch = epoch;
-                        fresh.ring = ring;
-                        fresh.loaded = loadedNow;
-                        fresh.restless = summed && restless;
-                        fresh.gamesView = gamesView;
-                        if (AUDIT_MARKS) {
-                            auditKeep(fresh, summed);
-                        }
-                        fresh.users = 1;
-                        fresh.band = band(nearest);
-                        fresh.grows = false;
-                        fresh.seasonal = false;
-                        fresh.stage = stage;
-                        chunksBuilt++;
-                        if (handing) {
-                            if (cause == MOVED) {
-                                if (inBand(current.band, nearest)) {
-                                    tollMovedUnsigned++;
-                                } else {
-                                    tollMovedBand++;
-                                }
-                            }
-                            handedNanos += handOff(chunk, chunkX, chunkY, lowest, fresh, toldSoFar, slot, cause, unchanged && (cause == MOVED || cause == AGED), current,
-                                    marks - things, pose);
-                            if (missing) {
-                                continue;
-                            }
-                            handedNow = true;
-                        } else {
-                            if (CHECK_BUILDS) {
-                                beside.takeFrom(this);
-                                besideMeshes.headFrom(fresh);
-                            }
-                            long began = System.nanoTime();
-                            buildInto(chunk, chunkX, chunkY, lowest, fresh, toldSoFar);
-                            long squaresNanos = squaresTook, backsNanos = backsTook;
-                            if (AUDIT_STALE) {
-                                fresh.auditFloats = floatsOf(solid) * 31 + floatsOf(laid);
-                                fresh.auditMeshes = meshesOf(solid, laid);
-                            }
-                            if (AUDIT_MARKS) {
-                                fresh.auditFloats = floatsOf(solid) * 31 + floatsOf(laid);
-                                boolean aged = current != null && summed && current.signed && current.signature == read && current.band == fresh.band && fresh.signed
-                                        && current.epoch == epoch && current.told == toldSoFar && ChunkMarks.told(chunk.wx, chunk.wy) == toldSoFar;
-                                if (aged && current.auditFloats != fresh.auditFloats) {
-                                    tollAgedDiffered++;
-                                    if (auditLogged++ < 4000) {
-                                        Log.info(String.format(Locale.ROOT, "chunk marks: a build of %d, %d with the same sum and the same eye came out otherwise, %.1f s old, last built %.2f s ago, told %d then %d now, plain %b",
-                                                chunk.wx, chunk.wy, (start - current.bornNanos) / 1e9, (start - current.builtNanos) / 1e9, current.told, fresh.told, current.plain));
-                                    }
-                                } else if (aged) {
-                                    tollAgedSame++;
-                                    tollAgedSamePlain += current.plain ? 1 : 0;
-                                }
-                                if (ruleAudit[slot] != 0 && !buildingBySight && current != null && current.wx == chunk.wx && current.wy == chunk.wy && summed && current.signed
-                                        && current.signature == read && current.band == fresh.band && current.epoch == epoch) {
-                                    boolean asBefore = current.auditFloats == fresh.auditFloats;
-                                    if (ruleAudit[slot] == 1) {
-                                        tollRuleKeptSame += asBefore ? 1 : 0;
-                                        tollRuleKeptDiffered += asBefore ? 0 : 1;
-                                        if (!asBefore) {
-                                            Log.info("chunk marks: the build of " + chunk.wx + ", " + chunk.wy + " kept as rooms came to be built whole came out otherwise built again");
-                                        }
-                                    } else {
-                                        tollRuleToldSame += asBefore ? 1 : 0;
-                                        tollRuleToldDiffered += asBefore ? 0 : 1;
-                                    }
-                                    ruleAudit[slot] = 0;
-                                }
-                            }
-                            fresh.grown = false;
-                            fresh.alike = alike;
-                            if (layers.lying()) {
-                                throw new IllegalStateException("the build of the chunk at " + chunk.wx + ", " + chunk.wy + " ended with its layers still counted");
-                            }
-                            if (CHECK_BUILDS) {
-                                checkBeside(chunk, chunkX, chunkY, lowest, fresh, toldSoFar);
-                                check(chunk, chunkX, chunkY, lowest, fresh);
-                            }
-                            fresh.fill(solid, laid);
-                            slowed(began);
-                            long took = System.nanoTime() - began;
-                            if (FirstPerson.TRACE && took + sumNanos > SLOW_BUILD_NANOS) {
-                                Log.info(String.format(Locale.ROOT, "slow build: the chunk at %d, %d (levels %d to %d) %.1f tiles off, %s, in %.1f ms: sums %.1f, squares %.1f, roofs' backs %.1f, the rest %.1f"
-                                        + " | eye still %b, in its band %b (band %d now %d, alike %s), signed %b, trusted %b, summed %b, restless %b, built %.0f ms ago",
-                                        chunk.wx, chunk.wy, lowest, chunk.getMaxLevel(), distance, CAUSES[cause], (took + sumNanos) / 1e6, sumNanos / 1e6, squaresNanos / 1e6, backsNanos / 1e6,
-                                        (took - squaresNanos - backsNanos) / 1e6, eyeStill, stands, missing ? -1 : current.band, band(nearest),
-                                        missing ? "-" : Integer.toBinaryString(current.alike), !missing && current.signed, trusted, summed, !missing && current.restless,
-                                        missing ? 0.0 : (start - current.builtNanos) / 1e6));
-                            }
-                            tollBuildNanos += took;
-                            tollBuiltNanos[cause] += took;
-                            if (cause == MOVED) {
-                                if (inBand(current.band, nearest)) {
-                                    tollMovedUnsigned++;
-                                } else {
-                                    tollMovedBand++;
-                                }
-                            }
-                            if (current != null) {
-                                release(current);
-                            }
-                            latest[slot] = fresh;
-                            current = fresh;
-                            crown(slot, chunk.wx, chunk.wy, unchanged && (cause == MOVED || cause == AGED));
-                        }
-                    }
-                    current.users++;
-                    // Terrain's records are kept under the builds' lock, by builds handed off as well.
-                    synchronized (BuildThreads.SHARED) {
-                        current.water = Terrain.holdsWater(chunk.wx, chunk.wy);
-                    }
-                    if (aside) {
-                        builtAheadOf.add(current);
-                    } else {
-                        shown.add(current);
-                        if (SightTrace.ON) {
-                            current.shownFrame = frames;
-                        }
-                        waterShown |= current.water;
-                    }
-                    ChunkMeshes crowned = latestCrowned[slot];
-                    if (crowned != null && crowned.wx == chunk.wx && crowned.wy == chunk.wy) {
-                        crowned.users++;
-                        (aside ? builtAheadOf : shown).add(crowned);
-                    }
-                    // What grows on the chunk's ground is made again with the chunk, and by itself
-                    // as the eye moves while any of it is near enough to be made by how far off it is.
-                    ChunkMeshes grown = latestGrown[slot];
-                    boolean ungrown = grown == null || grown.wx != chunk.wx || grown.wy != chunk.wy || grown.builtFrame < current.builtFrame;
-                    // A lawn's blades shorten from half its reach to half a square's diagonal short of it, over three tiles at the least: made
-                    // from half a tile off they are under a quarter out at most. From overhead a lawn is grown whatever its reach.
-                    float grownFrom = grown == null ? 0f
-                            : Math.max(Math.max(Math.abs(grown.eyeX - pose.eyeX), Math.abs(grown.eyeY - pose.eyeY)), Math.abs(grown.eyeUp - pose.eyeUp));
-                    float grownWithin = gamesView ? GROWN_WITHIN : Math.max(GROWN_WITHIN, lawnReach + CHUNK_REACH);
-                    boolean regrown = !ungrown && !rehearsing && distance < grownWithin && frames - grown.checkedFrame >= every
-                            && grownFrom > Math.max(GROWN_HELD_WITHIN, heldWithin(pose, distance, middleX, middleY));
-                    if (!current.grows && grown != null && grown.wx == chunk.wx && grown.wy == chunk.wy) {
-                        release(grown);
-                        latestGrown[slot] = null;
-                        grown = null;
-                    }
-                    // What grows is made with its chunk. Made again only because the eye has moved, it waits for a frame with the time.
-                    if (!handedNow && Own.plants(view.index) && current.grows && (ungrown || regrown && !late)) {
-                        if (!missing && !due) {
-                            surround(map, chunk, gridX, gridY, side);
-                        }
-                        if (handing) {
-                            // Handed off, it lands with the builds at the start of the next frame, and until then what grew before stands.
-                            handedNanos += handGrown(chunk, chunkX, chunkY, slot, current, pose);
-                        } else {
-                            ChunkMeshes fresh = spare.isEmpty() ? new ChunkMeshes(view.index) : spare.pop();
-                            solid.clear();
-                            laid.clear();
-                            fresh.placed.clear();
-                            fresh.lying.clear();
-                            fresh.wx = chunk.wx;
-                            fresh.wy = chunk.wy;
-                            fresh.builtFrame = frames;
-                            fresh.checkedFrame = frames;
-                            fresh.eyeX = pose.eyeX;
-                            fresh.eyeY = pose.eyeY;
-                            fresh.eyeUp = pose.eyeUp;
-                            fresh.grown = true;
-                            fresh.users = 1;
-                            placed = fresh.placed;
-                            lying = fresh.lying;
-                            building = current;
-                            growing = true;
-                            chunksGrown++;
-                            long began = System.nanoTime();
-                            addSquares(chunk, chunkX, chunkY, 0);
-                            growing = false;
-                            kerbBuilder.noKerb();
-                            if (AUDIT_STALE) {
-                                fresh.auditFloats = floatsOf(solid) * 31 + floatsOf(laid);
-                            }
-                            fresh.fill(solid, laid);
-                            slowed(began);
-                            tollGrown++;
-                            tollGrownNanos += System.nanoTime() - began;
-                            if (grown != null) {
-                                release(grown);
-                            }
-                            latestGrown[slot] = fresh;
-                            grown = fresh;
-                        }
-                    }
-                    if (grown != null && grown.wx == chunk.wx && grown.wy == chunk.wy) {
-                        grown.users++;
-                        (aside ? builtAheadOf : shown).add(grown);
-                    }
-                    // A build made in this frame has its page from the light of now. One a sum kept in this frame has its
-                    // page worked out again from the light the sum read and holds none of. Otherwise the page is refreshed
-                    // once the light round the chunk has been marked since the page was last read, or the day it lights rooms
-                    // by has moved a step: in view, nearest first, for so long a frame (REFRESH_NANOS_A_FRAME) and at least one a frame.
-                    // One left for a later frame waits no longer than a changed build does: while the chunks by the eye are marked
-                    // frame after frame they take the frame's time, and those further off would wait for their sweep (sweptEvery),
-                    // seconds away for a far chunk. Of those that have waited so long one a frame is refreshed past the frame's time,
-                    // as a step of the day leaves every page that holds a room stale in one frame and they come due together.
-                    int lit = marks - things;
-                    if (current.builtFrame == frames) {
-                        current.pageMarks = lit;
-                        current.pageDay = dayCode();
-                        current.pageDaylit = readDaylit;
-                        current.pageFrom = Math.max(lowest, chunk.getMinLevel());
-                        current.pageTo = chunk.getMaxLevel();
-                        current.pageWaitsNanos = 0L;
-                    }
-                    boolean fromSum = !handedNow && current.checkedFrame == frames && current.builtFrame != frames;
-                    boolean refreshes = !handedNow && telling && faced && !aside && !rehearsing && current.builtFrame != frames;
-                    boolean stale = current.pageMarks != lit || current.pageDaylit && current.pageDay != dayCode();
-                    boolean refreshesLate = refreshesNow > 0 && refreshNanosNow > REFRESH_NANOS_A_FRAME / sharing;
-                    boolean pageWaited = current.pageWaitsNanos != 0L && start - current.pageWaitsNanos >= CHANGED_WAITS_NANOS;
-                    if (!fromSum && refreshes && stale && refreshesLate && (!pageWaited || waitedPastNow)) {
-                        if (current.pageWaitsNanos == 0L) {
-                            current.pageWaitsNanos = start;
-                        }
-                        tollRefreshPutOff++;
-                    } else if (fromSum || refreshes && stale) {
-                        long refreshing = System.nanoTime();
-                        if (!fromSum) {
-                            surround(map, chunk, gridX, gridY, side);
-                        }
-                        int changed = refresh(chunk, current, slot, fromSum);
-                        current.pageMarks = lit;
-                        current.pageWaitsNanos = 0L;
-                        long took = System.nanoTime() - refreshing;
-                        refreshesNow++;
-                        refreshNanosNow += took;
-                        tollRefreshes++;
-                        tollRefreshNanos += took;
-                        if (fromSum) {
-                            tollRefreshesFromSums++;
-                            tollRefreshFromSumsNanos += took;
-                        } else if (refreshesLate) {
-                            waitedPastNow = true;
-                            tollRefreshWaited++;
-                        }
-                        tollRefreshReadNanos += relitReadNanos;
-                        tollRefreshAsks += relitAsks;
-                        tollRefreshLevels += relitLevels;
-                        tollRefreshUnworked += relitUnworked;
-                        tollRefreshTold += relitUnworked > 0 ? 1 : 0;
-                        tollRefreshChanged += changed;
-                        tollRefreshNothing += changed == 0 ? 1 : 0;
-                    } else if (AUDIT_PAGES && refreshes && (frames + slot) % AUDIT_PAGES_EVERY == 0) {
-                        surround(map, chunk, gridX, gridY, side);
-                        int away = distance < 16f ? 0 : distance < 32f ? 1 : distance < 64f ? 2 : 3;
-                        tollUnmarkedRead[away]++;
-                        tollUnmarkedChanged[away] += refresh(chunk, current, slot, false) > 0 ? 1 : 0;
-                    }
-                    if (lightOnly && current.builtFrame == frames && cause == CHANGED) {
-                        tollBuiltLit++;
-                    }
-                    if (replaced != null) {
-                        surround(map, chunk, gridX, gridY, side);
-                        auditAgedBuild(chunk, replaced, current, passAtStart);
-                        release(replaced);
-                    }
-                    if (aside) {
-                        tollAhead++;
-                        tollAheadNanos += System.nanoTime() - aheadBegan;
-                    }
-                }
+            // The chunks in view, and after them the nearest one the view does not face that has no build: see walkChunk.
+            for (int step = 0; step < walk.steps.length; step += 2) {
+                walkChunk(walk, step, false);
+            }
+            if (walk.aheadStep >= 0 && Sightline.buildsAhead(view.index, withoutSightline) && !rehearsing && chunksWaiting == 0 && waitedLast == 0
+                    && System.nanoTime() - start + walk.handedNanos <= BUILD_NANOS_A_FRAME / sharing) {
+                walkChunk(walk, walk.aheadStep, true);
             }
             if (telling) {
                 pullLightsLeft(map);
@@ -5289,7 +4656,7 @@ final class WorldScene {
                     sightTrace = new SightTrace(WorldScene.this);
                 }
                 synchronized (BuildThreads.SHARED) {
-                    sightTrace.frame(cell, player, pose, forwardX, forwardY, cosCone, tanHalfFieldOfView * drawnAspect, tanHalfFieldOfView, frames, chunksWaiting, nearestWaiting,
+                    sightTrace.frame(cell, player, pose, forwardX, forwardY, cosCone, tanHalfFieldOfView * drawnAspect, tanHalfFieldOfView, frames, chunksWaiting, walk.nearestWaiting,
                             asTheGameShows, roomsSeen);
                 }
             }
@@ -5302,6 +4669,678 @@ final class WorldScene {
             tollQuiet += chunksQuiet;
             for (int i = 0; i < tollBuilt.length; i++) {
                 tollBuilt[i] += builtBecause[i];
+            }
+        }
+
+        /**
+         * One frame's walk over the chunks round the eye: what every chunk of it goes by, and what the chunks before have left.
+         * The walk, one chunk's step of it and the frame about it are methods of their own because the JVM never compiles one of
+         * over 8,000 bytes of code: in one method the walk was interpreted, for every chunk of every frame. See MethodSizeTests.
+         */
+        private static final class Walk {
+            final IsoChunkMap map;
+            final ViewCamera.Pose pose;
+            final long start;
+            final int sharing, level, lowest, side, eyeGridX, eyeGridY;
+            final boolean telling, screenOnly, glassShown;
+            /** Nearest first. When the frame has spent its time on building, what waits is then what is furthest off, all round, where walked a row at a time it was one side of the picture. */
+            final int[] steps;
+            int builtLate, changedLate, agedBuilt, swept;
+            /** What the builds handed off are reckoned to take: the frame's time spent on building, as if they were made in the walk. */
+            long handedNanos;
+            float nearestWaiting = Float.MAX_VALUE;
+            /** The nearest chunk the view does not face that has no build, or -1: see where it is found aside. */
+            int aheadStep = -1;
+
+            Walk(IsoChunkMap map, ViewCamera.Pose pose, long start, int sharing, int level, int lowest, boolean telling, boolean screenOnly, boolean glassShown) {
+                this.map = map;
+                this.pose = pose;
+                this.start = start;
+                this.sharing = sharing;
+                this.level = level;
+                this.lowest = lowest;
+                this.telling = telling;
+                this.screenOnly = screenOnly;
+                this.glassShown = glassShown;
+                side = IsoChunkMap.chunkGridWidth;
+                steps = ChunkBuffers.nearestFirst(side);
+                eyeGridX = Math.floorDiv((int) Math.floor(pose.eyeX) - map.getWorldXMinTiles(), CHUNK_TILES);
+                eyeGridY = Math.floorDiv((int) Math.floor(pose.eyeY) - map.getWorldYMinTiles(), CHUNK_TILES);
+            }
+        }
+
+        /** Builds, keeps or leaves one chunk of the walk, and has what the frame shows of it in shown. */
+        private void walkChunk(Walk walk, int step, boolean ahead) {
+            IsoChunkMap map = walk.map;
+            ViewCamera.Pose pose = walk.pose;
+            long start = walk.start, aheadBegan = 0L;
+            int sharing = walk.sharing, level = walk.level, lowest = walk.lowest, side = walk.side;
+            boolean telling = walk.telling;
+            int gridX = walk.eyeGridX + walk.steps[step], gridY = walk.eyeGridY + walk.steps[step + 1];
+            if (gridX < 0 || gridY < 0 || gridX >= side || gridY >= side) {
+                return;
+            }
+            IsoChunk chunk = map.getChunk(gridX, gridY);
+            if (chunk == null || !chunk.loaded) {
+                return;
+            }
+            int chunkX = chunk.wx * CHUNK_TILES, chunkY = chunk.wy * CHUNK_TILES;
+            SpriteColours.askingFrom(view.index, chunkX + CHUNK_TILES / 2f, chunkY + CHUNK_TILES / 2f);
+            float toChunkX = chunkX + CHUNK_TILES / 2f - pose.eyeX, toChunkY = chunkY + CHUNK_TILES / 2f - pose.eyeY;
+            float distance = (float) Math.sqrt(toChunkX * toChunkX + toChunkY * toChunkY);
+            if (distance > ChunkBuffers.drawnWithin(fogEnd)
+                    || Math.hypot(chunkX + CHUNK_TILES / 2f - loadedX, chunkY + CHUNK_TILES / 2f - loadedY) > ChunkBuffers.drawnWithin(loadedWithin)) {
+                return;
+            }
+            // Drawn as the game's own view, the picture shows a patch of the map round the middle of the screen and no more.
+            if (walk.screenOnly && !ChunkBuffers.onScreen(chunkX + CHUNK_TILES / 2f - seenRoundX, chunkY + CHUNK_TILES / 2f - seenRoundY,
+                    chunk.getMinLevel() - level, chunk.getMaxLevel() - level, seenAlongX, seenAlongY, seenHalfAcross, seenHalfAlong, seenLevelShift,
+                    ChunkBuffers.shadowReach(sky.lightUp, Math.max(TALL_AS_A_HOUSE, (chunk.getMaxLevel() + 1) * ViewCamera.LEVEL_HEIGHT)))) {
+                return;
+            }
+            boolean aside = distance > CASTS_SHADOWS && !faces(toChunkX, toChunkY, distance);
+            int slot = (chunk.wx & (TABLE_SIDE - 1)) * TABLE_SIDE + (chunk.wy & (TABLE_SIDE - 1));
+            ChunkMeshes current = latest[slot];
+            boolean missing = current == null || current.wx != chunk.wx || current.wy != chunk.wy;
+            if (aside != ahead) {
+                if (aside && missing && walk.aheadStep < 0) {
+                    walk.aheadStep = step;
+                }
+                return;
+            }
+            if (aside) {
+                // What the view does not face is not drawn, and a head turns to it faster than its chunks can be
+                // built. So one that has no build is given it ahead of the turn: one a frame, after everything in
+                // view, in a frame that left nothing in view waiting and has not spent its time for building.
+                // It is handed to the graphics card with the frame and kept as any build is.
+                aheadBegan = System.nanoTime();
+            } else {
+                chunksDrawn++;
+            }
+            // A chunk that is only due to be made again can wait a frame when many fall due
+            // together: its old build is still good enough to show. Without this the frames
+            // on which dozens fall due are several times as long as the rest.
+            int every = missing ? 0 : buildEvery(distance, slot);
+            // On the frame the view comes on, after a jump across the map or as the head turns
+            // fast, hundreds of chunks want building at once, and built in one frame they held it
+            // for most of a second. What is near is built whatever it takes. The rest is built
+            // until the frame has spent its time on building, and the others come on the next frames.
+            boolean late = !aside && (rehearsing || distance >= BUILT_WHATEVER_IT_TAKES) && System.nanoTime() - start + walk.handedNanos > BUILD_NANOS_A_FRAME / sharing;
+            // One chunk a frame is built however late the frame is: on a PC where what is near takes all
+            // of the frame's time, nothing further off would otherwise ever be built.
+            if (missing && late && walk.builtLate++ > 0) {
+                chunksWaiting++;
+                walk.nearestWaiting = Math.min(walk.nearestWaiting, distance);
+                return;
+            }
+            // While chunks wait for their first build, the time goes to them: one built already
+            // and not right by the eye is shown as it is, or those at the end of the walk would
+            // wait for as long as the ones before them kept falling due.
+            boolean hurried = late || waitedLast > 0;
+            // The numbers of frames were set at a hundred frames a second. On a faster PC a
+            // chunk waits out the time they stood for as well, or the faster the picture is
+            // drawn the more of every frame goes on building it. And one right by an eye
+            // that is still, found unchanged, is not read through again for a thirtieth of
+            // a second, where it was read through on every frame.
+            long since = start - (missing ? 0L : current.checkedNanos);
+            // A head that is tracked is never where it was to the last bit, and neither is a
+            // player standing in a crowd. Of where the eye is a build holds only its band, so
+            // it still stands while the eye is in the band, or in another the build would
+            // have come out the same for: then only its crowns are made again.
+            // A build with no sum cannot be found unchanged: while the eye moves it is made again
+            // in its turn, as one the eye has left behind is, and not at once.
+            float nearest = nearest(pose, chunkX + CHUNK_TILES / 2f, chunkY + CHUNK_TILES / 2f);
+            if (!missing && !inBand(current.band, nearest) && (current.alike >> band(nearest) & 1) != 0 && !withoutAlikeBands) {
+                reband(current, slot, band(nearest));
+            }
+            boolean stands = !missing && inBand(current.band, nearest);
+            // A build left without a sum for want of a sprite, a rug or a picture not read yet would come out the same
+            // again until one it went without has been read (nothingItWaitedForRead): until then it is trusted as one with a
+            // sum. It was made again every time it fell due, and right by the eye that was every frame: in a tower, walls with
+            // grime over them and tiled floors left a dozen chunks of thirty storeys unsigned, and each was built every frame.
+            // Arriving somewhere, sprites are read most frames, and a build waiting for any one was made again for each of them:
+            // 1,254 of 1,669 builds in a 15 s arrival in Louisville.
+            boolean trusted = !missing && (current.signed || current.nothingItWaitedForRead(SpriteColours.readings()));
+            boolean still = missing ? eyeStill : stands && (eyeStill || trusted);
+            // A build that is held is only read through to see whether its chunk has changed: half as often will do,
+            // and a change twenty tiles off shows a tenth of a second later.
+            boolean held = !missing && still && trusted;
+            boolean waited = missing || (every > 1 ? since >= every * NANOS_A_FRAME_COUNTED * (held ? 2 : 1)
+                    : held ? since >= UNCHANGED_READ_EVERY_NANOS : !stands || since >= CHANGING_BUILT_EVERY_NANOS);
+            // Dev only: the lighting engine's pass before anything of the chunk's light is read, for auditAgedBuild.
+            int passAtStart = AUDIT_PAGES ? LightingJNI.getUpdateCounter(playerIndex) : 0;
+            // With the game telling of its changes, a chunk nothing has been said of is not read:
+            // not marked by the game but for its light, which its page follows, nor told of by the
+            // mod, nor waiting on the map to load round it, with its heights and what every build
+            // goes by as they were. It is still read every so often (sweptEvery), and for its
+            // first seconds as it always was, while what loads late comes in.
+            int land = 0;
+            if (telling && !missing) {
+                pullLights(chunk, slot, lowest);
+            }
+            if (!missing) {
+                terrain.corners(cell, chunk.wx, chunk.wy);
+                land = landOf(chunk.wx, chunk.wy, current.heightsRound, current.heightsFar, current.heightsFar.length, current.wantsMap);
+            }
+            // Read before the chunk is: a mark made from another thread while it is read is then one more than the build remembers.
+            int marks = ChunkMarks.around(chunk.wx, chunk.wy);
+            int things = ChunkMarks.thingsAround(chunk.wx, chunk.wy);
+            int toldSoFar = ChunkMarks.told(chunk.wx, chunk.wy);
+            // The map has loaded or let go of a chunk since: whether one beside this chunk, the same asking says.
+            boolean ringAsItWas = missing || current.loaded == loadedNow;
+            if (telling && !ringAsItWas) {
+                surround(map, chunk, gridX, gridY, side);
+                ringAsItWas = ring == current.ring;
+                if (ringAsItWas) {
+                    current.loaded = loadedNow;
+                }
+            }
+            // A chunk that has only just come onto the map is built again for what loads late a quarter of a second after it was
+            // last, and later at twice its age: between those it is left alone as any other is.
+            boolean settled = !missing && (start - current.bornNanos >= SETTLES_IN_NANOS
+                    || start - current.builtNanos < (distance < BUILT_EVERY_FRAME ? KEPT_WHILE_SETTLING_NANOS : Math.max(KEPT_WHILE_SETTLING_NANOS, (start - current.bornNanos) / 2)));
+            boolean landChanged = !missing && terrain.version(chunk.wx, chunk.wy) != current.terrainVersion;
+            boolean quiet = telling && !missing && !landChanged && stands && trusted && !current.restless && things == current.things && toldSoFar == current.told
+                    && current.epoch == epoch && seasonHolds(current, slot) && current.gamesView == gamesView && land == current.land && ringAsItWas && settled;
+            // Only so many a frame are read for the time that has passed: a head that turns back to a street finds every chunk of it overdue at once.
+            if (quiet && since >= sweptEvery(distance, slot) && walk.swept++ < SWEPT_A_FRAME) {
+                quiet = false;
+            }
+            if (quiet) {
+                chunksQuiet++;
+                if (AUDIT_STALE && (frames + slot) % AUDIT_STALE_EVERY == 0) {
+                    surround(map, chunk, gridX, gridY, side);
+                    auditStale(chunk, chunkX, chunkY, lowest, slot, current, distance, start, toldSoFar, land);
+                }
+            }
+            // Dev only: what has a chunk read that would have been left alone, for the audit's line.
+            int why = !AUDIT_MARKS || !telling || missing ? 0 : (things != current.things ? 1 : 0) | (toldSoFar != current.told ? 2 : 0) | (current.epoch != epoch ? 4 : 0)
+                    | (land != current.land ? 8 : 0) | (!ringAsItWas ? 16 : 0) | (current.restless ? 32 : 0)
+                    | (!settled ? 64 : 0) | (!quiet && since >= sweptEvery(distance, slot) ? 128 : 0) | (!current.signed ? 256 : 0) | (!stands ? 512 : 0);
+            // One told of a room come into the rooms built or gone (ChunkMarks.tell) is due at once: the room may be
+            // coming into the picture, and waiting out its turn left the room empty there for up to 54 frames.
+            boolean toldOfRoom = !missing && toldSoFar != current.told;
+            // One that has waited twice its time waits no longer: the chunks are walked nearest first,
+            // and the last of them would wait as long as those before it kept falling due.
+            boolean due = landChanged && distance < BUILT_WHATEVER_IT_TAKES
+                    || !missing && !quiet && !rehearsing && (toldOfRoom || waited && frames - current.checkedFrame >= every
+                    && (distance < CHUNK_TILES * 1.5f || frames - current.checkedFrame >= 2 * every && !hurried
+                            || frames - current.checkedFrame >= 4 * every && !late || !hurried && remakes++ < REMAKES_A_FRAME));
+            // On arriving somewhere the map round the eye is still loading, and each chunk is found changed again
+            // and again. One found changed is made again as it falls due without being read through, and right by
+            // the eye that is every frame: the nine chunks round it were all made again on every frame for the
+            // first seconds, which with builds slowed fourfold was seven frames a second for five seconds. While
+            // a chunk is new, a quarter of a second between two builds of it is soon enough, and
+            // the build it has stands for as long as the eye is in its band, whether or not the eye moves.
+            if (due && !landChanged && stands && (frames < current.summedFrom || start < current.summedFromNanos)
+                    && start - current.bornNanos < SETTLES_IN_NANOS
+                    && start - current.builtNanos < KEPT_WHILE_SETTLING_NANOS) {
+                due = false;
+            }
+            // A chunk the view does not face has its light in no picture, and its shadows are of its shape, so its
+            // page is refreshed only once the view faces it: the game's sight goes round with the mouse and darkens
+            // what it leaves, and a mouse turn marks the light of a third of the chunks in reach.
+            // A mirror in a room shows what is behind the eye: while one shows, every chunk built here counts as faced.
+            boolean faced = faces(toChunkX, toChunkY, distance) || walk.glassShown;
+            // Dev only: nothing but light has been marked on the chunk since it was last read.
+            boolean lightOnly = !missing && marks != current.marks && current.things == things && current.told == toldSoFar;
+            // What the build of a chunk that is due would read of the map is summed first,
+            // and a chunk whose sum is what its build's was, with the eye still in the
+            // build's band, is kept until it is as old as a build is kept: a new build
+            // would be the same triangles.
+            long read = 0;
+            int cause = NEW;
+            // Whether the chunk was summed and found to be what its build was made from.
+            boolean unchanged = false;
+            int summedFrom = missing ? frames : current.summedFrom;
+            long summedFromNanos = missing ? start : current.summedFromNanos;
+            // Every build is summed, whether or not the eye moves, but for one of a chunk
+            // found changed a moment ago: see summedFrom.
+            float middleX = chunkX + CHUNK_TILES / 2f, middleY = chunkY + CHUNK_TILES / 2f;
+            // One put off for want of time is not read again while the frame still has none: see where one is put off.
+            if (due && !missing && current.putOffNanos != 0L && start - current.putOffNanos < CHANGED_WAITS_NANOS && walk.changedLate > 0
+                    && (distance >= CHUNK_TILES * 1.5f || current.things == things) && System.nanoTime() - start + walk.handedNanos > BUILD_NANOS_A_FRAME / sharing) {
+                due = false;
+                tollChangedWaited++;
+            }
+            int readings = SpriteColours.readings();
+            boolean summed = (missing || due) && frames >= summedFrom && start >= summedFromNanos;
+            if (missing || due) {
+                surround(map, chunk, gridX, gridY, side);
+            }
+            long sumNanos = 0L;
+            if (summed) {
+                long summing = System.nanoTime();
+                read = signature(chunk, chunkX, chunkY, lowest, current);
+                slowed(summing);
+                tollSums++;
+                sumNanos = System.nanoTime() - summing;
+                tollSumNanos += sumNanos;
+                boolean sameEye = still && due && trusted;
+                if (AUDIT_MARKS) {
+                    for (int bit = 0; bit < tollWhy.length; bit++) {
+                        tollWhy[bit] += why >> bit & 1;
+                    }
+                }
+                if (AUDIT_MARKS && sameEye) {
+                    if (current.signature != read) {
+                        audit(chunk, current, distance, start, why);
+                        if (distance < 40f && auditLogged++ < 4000) {
+                            Log.info(String.format(Locale.ROOT, "chunk marks: changed at %d, %d, %.0f tiles off, read because %d, last read %.0f ms ago", chunk.wx, chunk.wy, distance, why,
+                                    since / 1e6));
+                        }
+                    } else if (things != current.things) {
+                        tollMarkedSame++;
+                    }
+                }
+                // The same triangles: the same sum, and nothing a build is told that its sum does not hold is otherwise.
+                // The sum holds the chunk's own heights. Those of the chunks round it that its build went by are in land alone.
+                boolean same = !missing && current.signature == read && current.landSum == readLand && current.told == toldSoFar && current.epoch == epoch && seasonHolds(current, slot) && current.land == land
+                        && current.partsAwayHold(cell);
+                // Driving, the map loads a row of chunks every few frames, and the heights of every chunk
+                // within a valley's width of it are worked out again: most move by a few hundredths of a
+                // tile, and each passes its edges on to the chunks beside it. Far off, a build whose heights
+                // have moved by less than the picture can show is that build still.
+                if (!same && !missing && trusted && distance >= BUILT_WHATEVER_IT_TAKES && current.signature == read && current.told == toldSoFar
+                        && current.epoch == epoch && seasonHolds(current, slot) && (!current.wantsMap || current.loaded == loadedNow)
+                        && heightsHeld(current, distance * tanHalfFieldOfView / HELD_ROWS) && current.partsAwayHold(cell)) {
+                    same = true;
+                    tollHeightsHeld++;
+                }
+                unchanged = same;
+                // A chunk that has only just come onto the map far off is made again for what loads late
+                // after a quarter of a second, then a half, then one: at a car's speed a dozen builds each
+                // of every chunk coming over the horizon were half of all the building there was.
+                long settling = distance < BUILT_EVERY_FRAME || missing ? KEPT_WHILE_SETTLING_NANOS
+                        : Math.max(KEPT_WHILE_SETTLING_NANOS, (start - current.bornNanos) / 2);
+                long kept = telling ? KEPT_TOLD_NANOS : current == null || !current.plain ? KEPT_UNCHANGED_NANOS : KEPT_PLAIN_NANOS;
+                boolean young = !missing && start - current.builtNanos < (start - current.bornNanos < SETTLES_IN_NANOS ? settling : kept);
+                // One aged with others waits for a frame with fewer: its build is as good as it was a frame
+                // ago. Not one that is new, which is built again for what loads late, and not one that has
+                // waited its time over again: the nearer ones age as fast as they are built, and would always be first.
+                if (!young && due && sameEye && same && start - current.bornNanos >= SETTLES_IN_NANOS
+                        && start - current.builtNanos < 2 * kept && walk.agedBuilt++ >= AGED_A_FRAME) {
+                    young = true;
+                }
+                if (due) {
+                    cause = !still ? MOVED : !trusted ? UNSIGNED : !same ? CHANGED : young ? KEPT_ON : AGED;
+                    // One found changed that is not right by the eye is shown as it was built while the
+                    // frame has spent its time: a turn has the game show a tower's rooms and finds a dozen
+                    // of its chunks changed at once, each of thirty storeys, and built together they held
+                    // the frame for a tenth of a second. So is one right by the eye with no thing marked on
+                    // it, found changed for what the mod tells, the land or the season, which change many
+                    // chunks at once: eight chunks of a tower built in one frame held it for 70 ms.
+                    // One a frame is made however late the frame is.
+                    if (cause == CHANGED && (distance >= CHUNK_TILES * 1.5f || current.things == things)
+                            && (current.putOffNanos == 0L || start - current.putOffNanos < CHANGED_WAITS_NANOS)
+                            && System.nanoTime() - start + walk.handedNanos > BUILD_NANOS_A_FRAME / sharing && walk.changedLate++ > 0) {
+                        due = false;
+                        if (current.putOffNanos == 0L) {
+                            current.putOffNanos = start;
+                        }
+                        tollChangedWaited++;
+                    } else {
+                        builtBecause[cause]++;
+                    }
+                }
+                if (sameEye && same && young) {
+                    current.putOffNanos = 0L;
+                    current.checkedFrame = frames;
+                    current.checkedNanos = start;
+                    current.marks = marks;
+                    current.things = things;
+                    current.keepLevels(this);
+                    current.land = land;
+                    current.landSum = readLand;
+                    current.terrainVersion = terrain.version(chunk.wx, chunk.wy);
+                    current.ring = ring;
+                    current.loaded = loadedNow;
+                    current.restless = restless;
+                    current.gamesView = gamesView;
+                    chunksKept++;
+                    due = false;
+                } else {
+                    // With the game telling, a chunk found changed is read again when it is next marked, and one that is restless is read as it was without.
+                    if (sameEye && current.signature != read && (!telling || restless)) {
+                        // Something on the chunk changes from frame to frame: a sprite that moves.
+                        // Summing it each time it is due would be work for nothing, so it is left for a while.
+                        summedFrom = frames + KEPT_UNCHANGED_FRAMES;
+                        summedFromNanos = start + KEPT_UNCHANGED_FRAMES * NANOS_A_FRAME_COUNTED;
+                    }
+                }
+            }
+            if (missing) {
+                cause = NEW;
+                builtBecause[NEW]++;
+            } else if (due && !summed) {
+                cause = still ? LEFT_UNREAD : MOVED;
+                builtBecause[cause]++;
+            }
+            // Dev only: the build of a chunk made again for its age alone is kept until its page has been set against the new one's.
+            ChunkMeshes replaced = AUDIT_PAGES && !handing && due && cause == AGED ? current : null;
+            if (replaced != null) {
+                replaced.users++;
+            }
+            // A build handed off: until it lands at the start of the next frame, the chunk is shown as it was, if it was.
+            boolean handedNow = false;
+            if (missing || due) {
+                ChunkMeshes fresh = spare.isEmpty() ? new ChunkMeshes(view.index) : spare.pop();
+                solid.clear();
+                laid.clear();
+                // Shared by every view: a build that threw half way through a layer turned
+                // its own view off, and the other's builds are not to inherit its count.
+                layers.none();
+                fresh.placed.clear();
+                fresh.lying.clear();
+                if (SightTrace.ON) {
+                    if (fresh.traced == null) {
+                        fresh.traced = Collections.newSetFromMap(new IdentityHashMap<>());
+                        fresh.modelled = Collections.newSetFromMap(new IdentityHashMap<>());
+                        fresh.pictured = Collections.newSetFromMap(new IdentityHashMap<>());
+                    }
+                    fresh.traced.clear();
+                    fresh.modelled.clear();
+                    fresh.pictured.clear();
+                }
+                fresh.wx = chunk.wx;
+                fresh.wy = chunk.wy;
+                fresh.builtFrame = frames;
+                fresh.checkedFrame = frames;
+                fresh.checkedNanos = start;
+                fresh.builtNanos = start;
+                fresh.bornNanos = missing ? start : current.bornNanos;
+                fresh.putOffNanos = 0L;
+                // A spare build kept the time of the chunk it was made for last; one made in the walk has none (handOff).
+                fresh.tookNanos = 0L;
+                fresh.signed = summed;
+                fresh.readingsAtBuild = summed ? readings : -1;
+                fresh.waitForNothing();
+                fresh.signature = read;
+                fresh.landSum = readLand;
+                fresh.summedFrom = summedFrom;
+                fresh.summedFromNanos = summedFromNanos;
+                fresh.plain = true;
+                fresh.roomsBySight = false;
+                fresh.filledUnshown = false;
+                fresh.marks = marks;
+                fresh.things = things;
+                if (summed) {
+                    fresh.keepLevels(this);
+                } else {
+                    fresh.sumTo = fresh.sumFrom - 1;
+                }
+                fresh.epoch = epoch;
+                fresh.ring = ring;
+                fresh.loaded = loadedNow;
+                fresh.restless = summed && restless;
+                fresh.gamesView = gamesView;
+                if (AUDIT_MARKS) {
+                    auditKeep(fresh, summed);
+                }
+                fresh.users = 1;
+                fresh.band = band(nearest);
+                fresh.grows = false;
+                fresh.seasonal = false;
+                fresh.stage = stage;
+                chunksBuilt++;
+                if (handing) {
+                    if (cause == MOVED) {
+                        if (inBand(current.band, nearest)) {
+                            tollMovedUnsigned++;
+                        } else {
+                            tollMovedBand++;
+                        }
+                    }
+                    walk.handedNanos += handOff(chunk, chunkX, chunkY, lowest, fresh, toldSoFar, slot, cause, unchanged && (cause == MOVED || cause == AGED), current,
+                            marks - things, pose);
+                    if (missing) {
+                        return;
+                    }
+                    handedNow = true;
+                } else {
+                    if (CHECK_BUILDS) {
+                        beside.takeFrom(this);
+                        besideMeshes.headFrom(fresh);
+                    }
+                    long began = System.nanoTime();
+                    buildInto(chunk, chunkX, chunkY, lowest, fresh, toldSoFar);
+                    long squaresNanos = squaresTook, backsNanos = backsTook;
+                    if (AUDIT_STALE) {
+                        fresh.auditFloats = floatsOf(solid) * 31 + floatsOf(laid);
+                        fresh.auditMeshes = meshesOf(solid, laid);
+                    }
+                    if (AUDIT_MARKS) {
+                        fresh.auditFloats = floatsOf(solid) * 31 + floatsOf(laid);
+                        boolean aged = current != null && summed && current.signed && current.signature == read && current.band == fresh.band && fresh.signed
+                                && current.epoch == epoch && current.told == toldSoFar && ChunkMarks.told(chunk.wx, chunk.wy) == toldSoFar;
+                        if (aged && current.auditFloats != fresh.auditFloats) {
+                            tollAgedDiffered++;
+                            if (auditLogged++ < 4000) {
+                                Log.info(String.format(Locale.ROOT, "chunk marks: a build of %d, %d with the same sum and the same eye came out otherwise, %.1f s old, last built %.2f s ago, told %d then %d now, plain %b",
+                                        chunk.wx, chunk.wy, (start - current.bornNanos) / 1e9, (start - current.builtNanos) / 1e9, current.told, fresh.told, current.plain));
+                            }
+                        } else if (aged) {
+                            tollAgedSame++;
+                            tollAgedSamePlain += current.plain ? 1 : 0;
+                        }
+                        if (ruleAudit[slot] != 0 && !buildingBySight && current != null && current.wx == chunk.wx && current.wy == chunk.wy && summed && current.signed
+                                && current.signature == read && current.band == fresh.band && current.epoch == epoch) {
+                            boolean asBefore = current.auditFloats == fresh.auditFloats;
+                            if (ruleAudit[slot] == 1) {
+                                tollRuleKeptSame += asBefore ? 1 : 0;
+                                tollRuleKeptDiffered += asBefore ? 0 : 1;
+                                if (!asBefore) {
+                                    Log.info("chunk marks: the build of " + chunk.wx + ", " + chunk.wy + " kept as rooms came to be built whole came out otherwise built again");
+                                }
+                            } else {
+                                tollRuleToldSame += asBefore ? 1 : 0;
+                                tollRuleToldDiffered += asBefore ? 0 : 1;
+                            }
+                            ruleAudit[slot] = 0;
+                        }
+                    }
+                    fresh.grown = false;
+                    fresh.alike = alike;
+                    if (layers.lying()) {
+                        throw new IllegalStateException("the build of the chunk at " + chunk.wx + ", " + chunk.wy + " ended with its layers still counted");
+                    }
+                    if (CHECK_BUILDS) {
+                        checkBeside(chunk, chunkX, chunkY, lowest, fresh, toldSoFar);
+                        check(chunk, chunkX, chunkY, lowest, fresh);
+                    }
+                    fresh.fill(solid, laid);
+                    slowed(began);
+                    long took = System.nanoTime() - began;
+                    if (FirstPerson.TRACE && took + sumNanos > SLOW_BUILD_NANOS) {
+                        Log.info(String.format(Locale.ROOT, "slow build: the chunk at %d, %d (levels %d to %d) %.1f tiles off, %s, in %.1f ms: sums %.1f, squares %.1f, roofs' backs %.1f, the rest %.1f"
+                                + " | eye still %b, in its band %b (band %d now %d, alike %s), signed %b, trusted %b, summed %b, restless %b, built %.0f ms ago",
+                                chunk.wx, chunk.wy, lowest, chunk.getMaxLevel(), distance, CAUSES[cause], (took + sumNanos) / 1e6, sumNanos / 1e6, squaresNanos / 1e6, backsNanos / 1e6,
+                                (took - squaresNanos - backsNanos) / 1e6, eyeStill, stands, missing ? -1 : current.band, band(nearest),
+                                missing ? "-" : Integer.toBinaryString(current.alike), !missing && current.signed, trusted, summed, !missing && current.restless,
+                                missing ? 0.0 : (start - current.builtNanos) / 1e6));
+                    }
+                    tollBuildNanos += took;
+                    tollBuiltNanos[cause] += took;
+                    if (cause == MOVED) {
+                        if (inBand(current.band, nearest)) {
+                            tollMovedUnsigned++;
+                        } else {
+                            tollMovedBand++;
+                        }
+                    }
+                    if (current != null) {
+                        release(current);
+                    }
+                    latest[slot] = fresh;
+                    current = fresh;
+                    crown(slot, chunk.wx, chunk.wy, unchanged && (cause == MOVED || cause == AGED));
+                }
+            }
+            current.users++;
+            // Terrain's records are kept under the builds' lock, by builds handed off as well.
+            synchronized (BuildThreads.SHARED) {
+                current.water = Terrain.holdsWater(chunk.wx, chunk.wy);
+            }
+            if (aside) {
+                builtAheadOf.add(current);
+            } else {
+                shown.add(current);
+                if (SightTrace.ON) {
+                    current.shownFrame = frames;
+                }
+                waterShown |= current.water;
+            }
+            ChunkMeshes crowned = latestCrowned[slot];
+            if (crowned != null && crowned.wx == chunk.wx && crowned.wy == chunk.wy) {
+                crowned.users++;
+                (aside ? builtAheadOf : shown).add(crowned);
+            }
+            // What grows on the chunk's ground is made again with the chunk, and by itself
+            // as the eye moves while any of it is near enough to be made by how far off it is.
+            ChunkMeshes grown = latestGrown[slot];
+            boolean ungrown = grown == null || grown.wx != chunk.wx || grown.wy != chunk.wy || grown.builtFrame < current.builtFrame;
+            // A lawn's blades shorten from half its reach to half a square's diagonal short of it, over three tiles at the least: made
+            // from half a tile off they are under a quarter out at most. From overhead a lawn is grown whatever its reach.
+            float grownFrom = grown == null ? 0f
+                    : Math.max(Math.max(Math.abs(grown.eyeX - pose.eyeX), Math.abs(grown.eyeY - pose.eyeY)), Math.abs(grown.eyeUp - pose.eyeUp));
+            float grownWithin = gamesView ? GROWN_WITHIN : Math.max(GROWN_WITHIN, lawnReach + CHUNK_REACH);
+            boolean regrown = !ungrown && !rehearsing && distance < grownWithin && frames - grown.checkedFrame >= every
+                    && grownFrom > Math.max(GROWN_HELD_WITHIN, heldWithin(pose, distance, middleX, middleY));
+            if (!current.grows && grown != null && grown.wx == chunk.wx && grown.wy == chunk.wy) {
+                release(grown);
+                latestGrown[slot] = null;
+                grown = null;
+            }
+            // What grows is made with its chunk. Made again only because the eye has moved, it waits for a frame with the time.
+            if (!handedNow && Own.plants(view.index) && current.grows && (ungrown || regrown && !late)) {
+                if (!missing && !due) {
+                    surround(map, chunk, gridX, gridY, side);
+                }
+                if (handing) {
+                    // Handed off, it lands with the builds at the start of the next frame, and until then what grew before stands.
+                    walk.handedNanos += handGrown(chunk, chunkX, chunkY, slot, current, pose);
+                } else {
+                    grown = growInWalk(chunk, chunkX, chunkY, slot, grown, current, pose);
+                }
+            }
+            if (grown != null && grown.wx == chunk.wx && grown.wy == chunk.wy) {
+                grown.users++;
+                (aside ? builtAheadOf : shown).add(grown);
+            }
+            followLight(walk, chunk, current, slot, marks - things, gridX, gridY, distance, faced && !aside, handedNow);
+            if (lightOnly && current.builtFrame == frames && cause == CHANGED) {
+                tollBuiltLit++;
+            }
+            if (replaced != null) {
+                surround(map, chunk, gridX, gridY, side);
+                auditAgedBuild(chunk, replaced, current, passAtStart);
+                release(replaced);
+            }
+            if (aside) {
+                tollAhead++;
+                tollAheadNanos += System.nanoTime() - aheadBegan;
+            }
+        }
+
+        /** What grows on a chunk, made in the walk. Takes the place of the chunk's build of it before, if it had one, and is returned. */
+        private ChunkMeshes growInWalk(IsoChunk chunk, int chunkX, int chunkY, int slot, ChunkMeshes grown, ChunkMeshes current, ViewCamera.Pose pose) {
+            ChunkMeshes fresh = spare.isEmpty() ? new ChunkMeshes(view.index) : spare.pop();
+            solid.clear();
+            laid.clear();
+            fresh.placed.clear();
+            fresh.lying.clear();
+            fresh.wx = chunk.wx;
+            fresh.wy = chunk.wy;
+            fresh.builtFrame = frames;
+            fresh.checkedFrame = frames;
+            fresh.eyeX = pose.eyeX;
+            fresh.eyeY = pose.eyeY;
+            fresh.eyeUp = pose.eyeUp;
+            fresh.grown = true;
+            fresh.users = 1;
+            placed = fresh.placed;
+            lying = fresh.lying;
+            building = current;
+            growing = true;
+            chunksGrown++;
+            long began = System.nanoTime();
+            addSquares(chunk, chunkX, chunkY, 0);
+            growing = false;
+            kerbBuilder.noKerb();
+            if (AUDIT_STALE) {
+                fresh.auditFloats = floatsOf(solid) * 31 + floatsOf(laid);
+            }
+            fresh.fill(solid, laid);
+            slowed(began);
+            tollGrown++;
+            tollGrownNanos += System.nanoTime() - began;
+            if (grown != null) {
+                release(grown);
+            }
+            latestGrown[slot] = fresh;
+            return fresh;
+        }
+
+        /** Has a chunk's page hold the light the frame shows it in. lit counts what has been marked of its light, and faced is whether the view takes it in. */
+        private void followLight(Walk walk, IsoChunk chunk, ChunkMeshes current, int slot, int lit, int gridX, int gridY, float distance, boolean faced, boolean handedNow) {
+            // A build made in this frame has its page from the light of now. One a sum kept in this frame has its
+            // page worked out again from the light the sum read and holds none of. Otherwise the page is refreshed
+            // once the light round the chunk has been marked since the page was last read, or the day it lights rooms
+            // by has moved a step: in view, nearest first, for so long a frame (REFRESH_NANOS_A_FRAME) and at least one a frame.
+            // One left for a later frame waits no longer than a changed build does: while the chunks by the eye are marked
+            // frame after frame they take the frame's time, and those further off would wait for their sweep (sweptEvery),
+            // seconds away for a far chunk. Of those that have waited so long one a frame is refreshed past the frame's time,
+            // as a step of the day leaves every page that holds a room stale in one frame and they come due together.
+            if (current.builtFrame == frames) {
+                current.pageMarks = lit;
+                current.pageDay = dayCode();
+                current.pageDaylit = readDaylit;
+                current.pageFrom = Math.max(walk.lowest, chunk.getMinLevel());
+                current.pageTo = chunk.getMaxLevel();
+                current.pageWaitsNanos = 0L;
+            }
+            boolean fromSum = !handedNow && current.checkedFrame == frames && current.builtFrame != frames;
+            boolean refreshes = !handedNow && walk.telling && faced && !rehearsing && current.builtFrame != frames;
+            boolean stale = current.pageMarks != lit || current.pageDaylit && current.pageDay != dayCode();
+            boolean refreshesLate = refreshesNow > 0 && refreshNanosNow > REFRESH_NANOS_A_FRAME / walk.sharing;
+            boolean pageWaited = current.pageWaitsNanos != 0L && walk.start - current.pageWaitsNanos >= CHANGED_WAITS_NANOS;
+            if (!fromSum && refreshes && stale && refreshesLate && (!pageWaited || waitedPastNow)) {
+                if (current.pageWaitsNanos == 0L) {
+                    current.pageWaitsNanos = walk.start;
+                }
+                tollRefreshPutOff++;
+            } else if (fromSum || refreshes && stale) {
+                long refreshing = System.nanoTime();
+                if (!fromSum) {
+                    surround(walk.map, chunk, gridX, gridY, walk.side);
+                }
+                int changed = refresh(chunk, current, slot, fromSum);
+                current.pageMarks = lit;
+                current.pageWaitsNanos = 0L;
+                long took = System.nanoTime() - refreshing;
+                refreshesNow++;
+                refreshNanosNow += took;
+                tollRefreshes++;
+                tollRefreshNanos += took;
+                if (fromSum) {
+                    tollRefreshesFromSums++;
+                    tollRefreshFromSumsNanos += took;
+                } else if (refreshesLate) {
+                    waitedPastNow = true;
+                    tollRefreshWaited++;
+                }
+                tollRefreshReadNanos += relitReadNanos;
+                tollRefreshAsks += relitAsks;
+                tollRefreshLevels += relitLevels;
+                tollRefreshUnworked += relitUnworked;
+                tollRefreshTold += relitUnworked > 0 ? 1 : 0;
+                tollRefreshChanged += changed;
+                tollRefreshNothing += changed == 0 ? 1 : 0;
+            } else if (AUDIT_PAGES && refreshes && (frames + slot) % AUDIT_PAGES_EVERY == 0) {
+                surround(walk.map, chunk, gridX, gridY, walk.side);
+                int away = distance < 16f ? 0 : distance < 32f ? 1 : distance < 64f ? 2 : 3;
+                tollUnmarkedRead[away]++;
+                tollUnmarkedChanged[away] += refresh(chunk, current, slot, false) > 0 ? 1 : 0;
             }
         }
 
