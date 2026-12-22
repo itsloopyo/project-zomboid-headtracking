@@ -207,8 +207,9 @@ enum Part {
                     + "whole view under the picture every frame."),
     SKINS_COMPOSED_WHILE_WAITING("Optimizations", "SkinsComposedWhileWaiting", true, true,
             "true: while the first person picture covers the game's view, what characters wear is built into their skins while\n"
-                    + "the render thread waits for the next frame. The skins look the same. false: the game builds them in the\n"
-                    + "middle of drawing the frame."),
+                    + "the render thread waits for the next frame, and when a crowd comes into sight at once, the skins of those well\n"
+                    + "off are spread over a few frames. The skins look the same. false: the game builds them all in the middle of\n"
+                    + "drawing the frame."),
     PICTURES_BETWEEN_FRAMES("Optimizations", "PicturesBetweenFrames", true, true,
             "true: in first person, while the game is still working out its next frame, the last one is drawn again from where\n"
                     + "you are by then, so moving stays smooth when the game is slow. The game itself runs just the same. false: the\n"

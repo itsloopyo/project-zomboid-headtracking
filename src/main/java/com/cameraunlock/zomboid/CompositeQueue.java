@@ -154,12 +154,21 @@ final class CompositeQueue<T> {
         return true;
     }
 
+    /** Render thread, holding the lock, as it ends the callback of its wait with some left to make: the next ask has to wake it. */
+    void leavingOff() {
+        calling = false;
+    }
+
     private boolean wanted() {
         return !handing && waking.get() == 0 && !asked.isEmpty();
     }
 
-    /** Render thread, holding the lock: makes what is asked, oldest first, until none is left or another thread wants the lock. */
-    void make() {
+    /**
+     * Render thread, holding the lock: makes what is asked, oldest first, until none is left,
+     * another thread wants the lock, or it is past a time (System.nanoTime). One is made however
+     * late it is, so that they are all made in the end.
+     */
+    void make(long until) {
         synchronized (making) {
             for (T composite; !handing && waking.get() == 0 && (composite = asked.poll()) != null; ) {
                 if (made.test(composite)) {
@@ -169,6 +178,9 @@ final class CompositeQueue<T> {
                 make.accept(composite);
                 tollMadeNanos.addAndGet(System.nanoTime() - began);
                 (made.test(composite) ? tollMade : tollUnready).incrementAndGet();
+                if (System.nanoTime() - until >= 0) {
+                    break;
+                }
             }
         }
         // How long the thread that came for the lock has waited for the one that was in hand.

@@ -27,6 +27,7 @@ final class CompositeQueueTests {
         Checks.run("oneWhosePicturesAreNotReadyIsLeftToTheDraw", CompositeQueueTests::oneWhosePicturesAreNotReadyIsLeftToTheDraw);
         Checks.run("noneIsMadeOnceTheGameLetsGoOfTheFramesDraws", CompositeQueueTests::noneIsMadeOnceTheGameLetsGoOfTheFramesDraws);
         Checks.run("theGameLetsGoOfAFramesDrawsOnlyOnceTheOneInHandIsMade", CompositeQueueTests::theGameLetsGoOfAFramesDrawsOnlyOnceTheOneInHandIsMade);
+        Checks.run("oneIsMadeHoweverLateItIs", CompositeQueueTests::oneIsMadeHoweverLateItIs);
         Checks.run("noneIsMadeOnceTheWaitEnds", CompositeQueueTests::noneIsMadeOnceTheWaitEnds);
     }
 
@@ -71,7 +72,7 @@ final class CompositeQueueTests {
                     check(false, "the callback, which the render thread runs holding the lock on the frames, ends once none is left to make or another thread wants the lock");
                     return;
                 }
-                queue.make();
+                queue.make(System.nanoTime() + 10_000_000_000L);
             }
         }
     }
@@ -91,6 +92,22 @@ final class CompositeQueueTests {
             }
             return empty;
         }
+    }
+
+    private static void oneIsMadeHoweverLateItIs() {
+        Game game = new Game();
+        game.queue.ask("a");
+        game.queue.ask("b");
+        game.queue.calling();
+        check(game.queue.toMake(true), "two are there to make");
+        game.queue.make(System.nanoTime() - 1);
+        check(game.order.equals(List.of("a")), "with a picture due already one is made, and the rest are left: " + game.order);
+        game.queue.leavingOff();
+        int before = game.wakes;
+        game.queue.ask("c");
+        check(game.wakes == before + 1, "having left off, the render thread is woken by the next ask");
+        game.callback(true);
+        check(game.order.equals(List.of("a", "b", "c")), "and makes the rest when it next looks: " + game.order);
     }
 
     private static void whatIsAskedIsMadeInTheWaitInTheOrderAsked() {

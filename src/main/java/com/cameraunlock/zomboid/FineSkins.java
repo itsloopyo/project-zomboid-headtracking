@@ -683,7 +683,7 @@ public final class FineSkins {
                 && (spentGiven < SPENT_A_FRAME || spentBytes > SPENT_MOST_BYTES); first = spent.peek()) {
             spent.poll();
             spentBytes -= first.bytes();
-            first.texture().destroy();
+            BetweenFrames.spare(first.texture());
             spentGiven++;
         }
         if (ranked != null && on()) {
@@ -1059,7 +1059,7 @@ public final class FineSkins {
         if (made != null) {
             worn.clear();
             fineBytes -= made.bytes;
-            made.texture.destroy();
+            BetweenFrames.spare(made.texture);
         }
     }
 

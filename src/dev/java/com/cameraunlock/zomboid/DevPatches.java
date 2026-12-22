@@ -44,9 +44,12 @@ final class DevPatches {
             Rewind.patched = true;
         }
         String lighting = "zombie/iso/LightingJNI$JNILighting";
-        patches.add(new Agent.Patch(lighting, "update checks the thread a square's light is read on", classBytes -> CallSite.insertAtStartOfInstanceMethod(classBytes,
-                new CallSite.Method(lighting, "update", "()V"),
-                code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/LightingThread", "update", "()V")))));
+        // The check is a good part of what a square's light costs to read, so a timing run leaves it out.
+        if (!"false".equals(System.getProperty("cameraunlock.zomboid.lightThreadCheck"))) {
+            patches.add(new Agent.Patch(lighting, "update checks the thread a square's light is read on", classBytes -> CallSite.insertAtStartOfInstanceMethod(classBytes,
+                    new CallSite.Method(lighting, "update", "()V"),
+                    code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/LightingThread", "update", "()V")))));
+        }
         if (Boolean.getBoolean("cameraunlock.zomboid.checkComposites")) {
             patches.addAll(compositeCheck());
         }

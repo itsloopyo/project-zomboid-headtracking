@@ -2006,7 +2006,15 @@ public final class Agent {
         CallSite.Method pushFrameDown = new CallSite.Method(renderer, "pushFrameDown", "()V");
         CallSite.Method notify = new CallSite.Method(renderer, "notifyRenderStateQueue", "()V");
         CallSite.Method callback = new CallSite.Method(thread, "waitForRenderStateCallback", "()Z");
+        String figure = "zombie/core/skinnedmodel/model/ModelSlotRenderData", creator = "zombie/core/skinnedmodel/model/ModelInstanceTextureCreator";
         return List.of(
+                new Patch(figure, "checkReady making a composite", classBytes -> CallSite.replaceEach(classBytes,
+                        new CallSite.Method(figure, "checkReady", "()Z"),
+                        new CallSite.Method(creator, "render", "()V"),
+                        code -> {
+                            code.aload(0);
+                            CallSite.invokeStatic(code, new CallSite.Method(composites, "inTheDraw", "(L" + creator + ";L" + figure + ";)V"));
+                        }, 1)),
                 new Patch(draw, "drawModel before its return", classBytes -> CallSite.insertBeforeReturns(classBytes,
                         new CallSite.Method(draw, "drawModel", "(L" + draw + ";Lzombie/core/skinnedmodel/ModelManager$ModelSlot;)V"),
                         code -> CallSite.passFirstStaticArgument(code, new CallSite.Method(composites, "readied", "(L" + draw + ";)V")))),
@@ -2041,7 +2049,11 @@ public final class Agent {
                         new CallSite.Method(thread, "queueInvokeOnRenderContext", "(Lzombie/core/opengl/RenderContextQueueItem;)V"),
                         code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "handed", "()V")))),
                 new Patch(texture, "destroy at its start", classBytes -> CallSite.insertAtStartOfInstanceMethod(classBytes, new CallSite.Method(texture, "destroy", "()V"),
-                        code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "letGo", "()V")))));
+                        code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "letGo", "()V")))),
+                new Patch(COMBINER, "releaseTexture letting go of one its pool has no room for", classBytes -> CallSite.replaceEach(classBytes,
+                        new CallSite.Method(COMBINER, "releaseTexture", "(" + TEXTURE + ")V"),
+                        new CallSite.Method("zombie/core/textures/Texture", "destroy", "()V"),
+                        new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "spare", "(" + TEXTURE + ")V"), 1)));
     }
 
     /** Apart: without it a vehicle's lamps are drawn as paint and the people the game draws itself keep their mouths shut, and nothing else is changed. See VehicleLamps and GameMouths. */

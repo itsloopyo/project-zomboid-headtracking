@@ -835,8 +835,9 @@ CachedGameLookups=true
 ; Takes effect at once. From the next start, off also stops the mod changing the game's own code for this.
 SkipCoveredGameDrawing=true
 ; true: while the first person picture covers the game's view, what characters wear is built into their skins while
-; the render thread waits for the next frame. The skins look the same. false: the game builds them in the
-; middle of drawing the frame.
+; the render thread waits for the next frame, and when a crowd comes into sight at once, the skins of those well
+; off are spread over a few frames. The skins look the same. false: the game builds them all in the middle of
+; drawing the frame.
 ; Takes effect at once. From the next start, off also stops the mod changing the game's own code for this.
 SkinsComposedWhileWaiting=true
 ; true: in first person, while the game is still working out its next frame, the last one is drawn again from where

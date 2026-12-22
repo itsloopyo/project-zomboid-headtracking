@@ -15,6 +15,7 @@ import zombie.core.SpriteRenderer;
 import zombie.core.sprite.GenericSpriteRenderState;
 import zombie.core.sprite.SpriteRenderState;
 import zombie.core.sprite.SpriteRendererStates;
+import zombie.core.textures.Texture;
 import zombie.core.textures.TextureDraw;
 
 /**
@@ -58,10 +59,12 @@ public final class BetweenFrames {
     /**
      * The game's drawers that may be run again for the frame they are in: each draws what it was
      * given and lets go of nothing until the frame is cleared. The rest are pieces of work done once,
-     * such as a picture made for an atlas or a save's thumbnail, and a frame with one is not repeated.
+     * such as a save's thumbnail, and a frame with one is not repeated.
      */
     private static final Set<String> REPEATABLE = Set.of("zombie.core.skinnedmodel.model.ModelSlotRenderData", "zombie.core.skinnedmodel.ModelCameraRenderData",
             "zombie.core.skinnedmodel.model.ModelOutlines$Drawer",
+            // The two that make a picture for an atlas, which do nothing once it is made.
+            "zombie.core.skinnedmodel.DeadBodyAtlas$RenderJob", "zombie.core.skinnedmodel.model.WorldItemAtlas$RenderJob",
             "zombie.core.skinnedmodel.DeadBodyAtlas$BodyTextureDrawer", "zombie.core.skinnedmodel.DeadBodyAtlas$BodyTextureDepthDrawer", "zombie.core.opengl.ShaderUniformSetter", "zombie.ui.UI3DModel$Drawer", "zombie.iso.sprite.ClockHands", "zombie.worldMap.WorldMapRenderer$Drawer",
             "zombie.iso.fboRenderChunk.FBORenderShadows$Drawer", "zombie.iso.fboRenderChunk.FBORenderWorldMarkers$Drawer",
             "zombie.iso.fboRenderChunk.FBORenderAreaHighlights$Drawer", "zombie.iso.fboRenderChunk.FBORenderTracerEffects$Drawer");
@@ -135,10 +138,30 @@ public final class BetweenFrames {
 
     /** Whether the game has let go of a picture since the frame was taken, which the frame may have in it. Render thread. */
     private static boolean pictureLetGo;
+    /** Whether the texture now let go of is one no frame has in it. Render thread. */
+    private static boolean spare;
 
     /** Called as the game lets go of a texture (TextureID.destroy). Render thread. */
     public static void letGo() {
-        pictureLetGo = true;
+        if (!spare) {
+            pictureLetGo = true;
+        }
+    }
+
+    /**
+     * Lets go of a texture that a frame drawn again has no need of. The skin combiner's come here
+     * as its pool has no room for them (TextureCombiner.releaseTexture): each is a skin's half
+     * made layer, or the skin of a figure that every frame it was in is done with
+     * (ModelInstance.renderRefCount). So do the finer skins' own, which are looked up as each
+     * picture is drawn (FineSkins).
+     */
+    public static void spare(Texture texture) {
+        spare = true;
+        try {
+            texture.destroy();
+        } finally {
+            spare = false;
+        }
     }
 
     /** In place of the render thread's own wait for the next frame (RenderThread.lockStepRenderStep). */
@@ -151,6 +174,7 @@ public final class BetweenFrames {
         }
         while (repeatable && !pictureLetGo && Part.PICTURES_BETWEEN_FRAMES.on()) {
             long due = shownAt + screen() - tookNanos;
+            WaitingComposites.pictureDue(due);
             if (!lateBy(renderer, goOn, due)) {
                 break;
             }
@@ -162,6 +186,7 @@ public final class BetweenFrames {
             }
             draw(renderer);
         }
+        WaitingComposites.noPictureDue();
         SpriteRenderState state = renderer.acquireStateForRendering(goOn);
         if (state != null) {
             moves = false;
