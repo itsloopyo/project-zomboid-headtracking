@@ -1,6 +1,7 @@
 package com.cameraunlock.zomboid;
 
 import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassHierarchyResolver;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.ClassTransform;
 import java.lang.classfile.CodeBuilder;
@@ -35,6 +36,14 @@ import java.util.function.Predicate;
 final class CallSite {
     /** A method named by internal class name, method name and descriptor. */
     record Method(String owner, String name, String descriptor) {}
+
+    /**
+     * What a rewritten method's types are to each other is read from their class files. By default Java
+     * loads the classes to find out, and a class loaded while another is being patched is never offered
+     * to the patches, so it goes without its own.
+     */
+    private static final ClassFile WRITER = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(
+            ClassHierarchyResolver.ofResourceParsing(CallSite.class.getClassLoader()).orElse(ClassHierarchyResolver.defaultResolver())));
 
     private CallSite() {}
 
@@ -355,7 +364,7 @@ final class CallSite {
      * by those names and no field.
      */
     static byte[] keepInField(byte[] classBytes, Method getter, String field, String parent, List<Method> changers) {
-        ClassFile classFile = ClassFile.of();
+        ClassFile classFile = WRITER;
         ClassModel model = classFile.parse(classBytes);
         ClassDesc owner = model.thisClass().asSymbol();
         MethodTypeDesc got = MethodTypeDesc.ofDescriptor(getter.descriptor());
@@ -778,7 +787,7 @@ final class CallSite {
     }
 
     private static byte[] transform(byte[] classBytes, Method within, CodeTransform transform) {
-        ClassFile classFile = ClassFile.of();
+        ClassFile classFile = WRITER;
         ClassModel model = classFile.parse(classBytes);
         MethodModel target = find(model, within);
         if (target == null) {

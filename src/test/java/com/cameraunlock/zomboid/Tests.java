@@ -107,6 +107,7 @@ public final class Tests {
         Checks.run("MeleeTests", MeleeTests::run);
         Checks.run("BufferTests", BufferTests::run);
         Checks.run("FrameThreadsTests", FrameThreadsTests::run);
+        Checks.run("PatchLoadsNothingTests", PatchLoadsNothingTests::run);
         Checks.run("LightSiteTests", LightSiteTests::run);
         Checks.run("DepthFightTests", DepthFightTests::run);
         Checks.run("PictureTests", PictureTests::run);
