@@ -23,6 +23,7 @@ import zombie.iso.sprite.IsoSpriteManager;
  * sprite's own dots, as a figured tile does (see WallTiles).
  */
 final class Papers {
+    private static final boolean TRACE = Boolean.getBoolean("cameraunlock.zomboid.trace");
     /** The fewest dots of wall a column has to hold for its colour to be taken, and how much of the wall's height below its top is left out, where the sprite shades it. */
     private static final int FEWEST = 8;
     private static final float BELOW_TOP = 0.06f;
@@ -207,7 +208,7 @@ final class Papers {
             }
         }
         Paper paper = striped(columns, told);
-        if (FirstPerson.TRACE) {
+        if (TRACE) {
             Log.info("paper " + texture.getName() + (wanted.north ? " north" : " west") + " off colour " + odd + " of " + all + (paper == null ? " is too little wall" : " stripes end at " + Arrays.toString(paper.ends)
                     + " in " + Arrays.toString(paper.colours)));
         }

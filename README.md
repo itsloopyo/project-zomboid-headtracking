@@ -892,8 +892,8 @@ BuildingFactsKept=true
 ; by a generator can come on a few seconds later. false: it works the light out again for every chunk near a
 ; mark, which takes time on a drive. Needs ChunkChangeCounts.
 UnchangedLightSkipped=true
-; true: what the first person view measures of the game's sprites as new ones come near is spread over a few
-; pictures. false: all that is waiting on one sheet of sprites is measured in one picture, which can stutter
+; true: what the first person view measures of the game's sprites as new ones come near is measured beside the
+; drawing. false: all that is waiting on one sheet of sprites is measured before a picture is drawn, which can stutter
 ; on a drive past buildings you have not seen yet.
 SpriteReadingSpread=true
 ; true: where the furniture and props in a picture stand is sent to the graphics card once for that picture, and

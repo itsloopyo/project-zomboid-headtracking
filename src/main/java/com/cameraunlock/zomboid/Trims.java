@@ -21,6 +21,7 @@ import zombie.core.textures.Texture;
  * top, built as a moulding of its own standing out over the board.
  */
 final class Trims {
+    private static final boolean TRACE = Boolean.getBoolean("cameraunlock.zomboid.trace");
     /** The tallest band built as a moulding, in levels: past it a band is a panel. */
     static final float TALLEST = 0.14f;
     /**
@@ -204,7 +205,7 @@ final class Trims {
             byte[] dots = Flats.stood(sheet, width, left, top, right, bottom, key.north, true, wanted.originU, wanted.originV, wanted.scale,
                     wanted.left, wanted.top, wanted.width, wanted.height);
             Band[] bands = dots == null ? NONE : bands(dots, Flats.WALL_LONG, Flats.WALL_HIGH, key.north ? 1f : 1f / WEST_SHADE);
-            if (FirstPerson.TRACE) {
+            if (TRACE) {
                 Log.info("trim " + texture.getName() + (key.north ? " north" : " west") + (bands.length == 0 ? " is left to its sprite" : " is " + Arrays.toString(bands)));
             }
             known.put(key, bands);

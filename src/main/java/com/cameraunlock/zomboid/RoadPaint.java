@@ -26,6 +26,7 @@ import zombie.core.textures.Texture;
  * whether the mod draws it: on, the sprite is drawn as the game has it.
  */
 final class RoadPaint {
+    private static final boolean TRACE = Boolean.getBoolean("cameraunlock.zomboid.trace");
     /** Dots to a side of a sprite laid flat to be read: the game's tile is this many dots across at its doubled scale. And how many dots past the square each way are read with it: a sprite may paint a little past its square. */
     static final int SIDE = 128, MARGIN = 16;
     /**
@@ -165,7 +166,7 @@ final class RoadPaint {
         }
         float[] corners = cover == null ? null : PaintFit.triangles(cover, SIDE, MARGIN);
         float agrees = corners == null ? 0f : PaintFit.agreement(cover, SIDE, MARGIN, corners);
-        if (FirstPerson.TRACE) {
+        if (TRACE) {
             Log.info("marking " + texture.getName() + (corners == null ? " has no shape that can be read and is drawn from its sprite"
                     : " is read as " + corners.length / (3 * PaintFit.CORNER) + " triangles that agree with it by " + agrees + (agrees < AGREES ? ", too little: it is drawn from its sprite" : "")));
         }
@@ -177,12 +178,15 @@ final class RoadPaint {
             return;
         }
         int key = Math.round(paint[0] * 255f) << 24 | Math.round(paint[1] * 255f) << 16 | Math.round(paint[2] * 255f) << 8 | Math.round(paint[3] * 255f);
-        Integer picture = pictures.get(key);
-        if (picture == null) {
-            picture = Flats.picture(new byte[] {(byte) (key >>> 24), (byte) (key >>> 16), (byte) (key >>> 8), (byte) key}, 1, 1);
-            pictures.put(key, picture);
-        }
-        known.put(texture, new Shape(picture, corners, texture.getName().startsWith(KERB_STRIP) ? STRIP : MATERIAL, wanted));
+        float[] read = corners;
+        SpriteColours.onDrawing(() -> {
+            Integer picture = pictures.get(key);
+            if (picture == null) {
+                picture = Flats.picture(new byte[] {(byte) (key >>> 24), (byte) (key >>> 16), (byte) (key >>> 8), (byte) key}, 1, 1);
+                pictures.put(key, picture);
+            }
+            known.put(texture, new Shape(picture, read, texture.getName().startsWith(KERB_STRIP) ? STRIP : MATERIAL, wanted));
+        });
     }
 
     /**

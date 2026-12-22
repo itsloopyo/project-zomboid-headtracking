@@ -1,12 +1,16 @@
 package com.cameraunlock.zomboid;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
@@ -27,6 +31,10 @@ import zombie.core.textures.Texture;
  * the scene is built on the game's own. So the build asks, and is told nothing until the next
  * frame drawn has read the sprite; it asks again every time it builds, and what it is told
  * then is kept for good.
+ *
+ * What is copied back from the graphics card is read on a thread of its own (Reader), so what
+ * reads a sprite (Windows.read and the rest) leaves to onDrawing what only the thread that
+ * draws may do.
  */
 final class SpriteColours {
     private static final int GL_OUT_OF_MEMORY = 0x0505;
@@ -126,13 +134,28 @@ final class SpriteColours {
     private static int copyFromX, copyFromY, copyAcross, copyDown, copyWidth, copyHeight;
     private static final ArrayList<Ask> copied = new ArrayList<>();
     /**
-     * How many of them have been read out of the page. Reading a sheet's worth took 5 ms of a
-     * picture on a drive past new houses, so a picture reads for this long at most, or for its share
-     * of the time since the last where that is more, one sprite at least, and the next takes it up
-     * (SpriteReadingSpread). At eight pictures a second a sheet would otherwise be read over half
-     * a second, and those behind it wait.
+     * The thread the copies are read on (SpriteReadingSpread). Read on the thread that draws, the first of a kind of tree
+     * held a picture for 42 ms as its wood was told from its leaves, and the first of a flower bed for 15.
      */
-    private static int readSoFar;
+    private static final class Reader extends Thread {
+        Reader(Runnable work) {
+            super(work, "CameraUnlock sprites");
+            setDaemon(true);
+        }
+    }
+
+    private static final ExecutorService reader = Executors.newSingleThreadExecutor(Reader::new);
+    /** Whether the reader has the page and what was copied: nothing else touches either, or what is left to draw, until it is done. */
+    private static boolean reading;
+    /** What stopped the reader, thrown by the next picture. */
+    private static Throwable readerFailed;
+    /** What the reader left to the thread that draws, in order: see onDrawing. */
+    private static final ArrayDeque<Runnable> left = new ArrayDeque<>();
+    /**
+     * A picture does what was left to it for this long at most, or for its share of the time since
+     * the last where that is more, one thing at least, and the next takes it up. At eight pictures
+     * a second a sheet's would otherwise be done over half a second, and those behind it wait.
+     */
     private static final long READS_A_PICTURE_NANOS = 2_000_000L, READS_SHARE = 8L;
     private static long lastRead, readsFor;
 
@@ -279,11 +302,18 @@ final class SpriteColours {
     /**
      * Frees the page. Called by the logic thread too, as first person is switched off and no
      * more frames are read for: a copy still being made is dropped by the next frame drawn,
-     * which is the thread that can let go of its fence, and so are the sprites of one partly read.
+     * which is the thread that can let go of its fence, and so are the sprites of one read in part. One
+     * the reader has is the reader's to free.
      */
     static synchronized void letGoOfThePage() {
         letGo = true;
         copyDropped = !copied.isEmpty();
+        if (!reading) {
+            freePage();
+        }
+    }
+
+    private static void freePage() {
         OffHeap.Block held = pageBlock;
         pageBlock = null;
         page = null;
@@ -321,8 +351,12 @@ final class SpriteColours {
         }
         if (!copied.isEmpty()) {
             pageUsedNanos = System.nanoTime();
-            readCopied();
-            return;
+            if (!reading) {
+                takeRead();
+            }
+            if (!copied.isEmpty()) {
+                return;
+            }
         }
         if (waiting.isEmpty()) {
             if (System.nanoTime() - pageUsedNanos > PAGE_KEPT_NANOS) {
@@ -636,64 +670,138 @@ final class SpriteColours {
         readCopied();
     }
 
-    /** Reads the sprites the copy was made for out of the page, or as many of them as a picture does: see readSoFar. */
+    /** Has the sprites the copy was made for read out of the page: on the reader, or here and now with SpriteReadingSpread off. */
     private static void readCopied() {
+        if (!Part.SPRITE_READING_SPREAD.on()) {
+            try {
+                readPage();
+            } finally {
+                countCopied();
+            }
+            return;
+        }
+        reading = true;
+        reader.execute(() -> {
+            Throwable failed = null;
+            try {
+                readPage();
+            } catch (Throwable thrown) {
+                failed = thrown;
+            }
+            readerDone(failed);
+        });
+    }
+
+    private static synchronized void readerDone(Throwable failed) {
+        reading = false;
+        readerFailed = failed;
         if (copyDropped) {
-            copyDropped = false;
-            waiting.addAll(copied.subList(readSoFar, copied.size()));
-            copied.subList(readSoFar, copied.size()).clear();
-            countCopied();
+            // The page was let go of meanwhile, and left for the reader to free.
+            dropCopied();
+            freePage();
+        }
+    }
+
+    /** Has what was copied wait to be copied again. */
+    private static void dropCopied() {
+        copyDropped = false;
+        left.clear();
+        waiting.addAll(copied);
+        copied.clear();
+    }
+
+    /**
+     * Does what a reading of a sprite leaves to the thread that draws, OpenGL's or that thread's own
+     * to change: at once where the sprite is read on it, else on the pictures that come after.
+     */
+    static void onDrawing(Runnable step) {
+        if (Thread.currentThread() instanceof Reader) {
+            left.add(step);
+        } else {
+            step.run();
+        }
+    }
+
+    /** Takes up what the reader is done with: does what it left, or as much of it as a picture does, and counts its sprites once all is done. */
+    private static void takeRead() {
+        if (copyDropped) {
+            dropCopied();
             return;
         }
         long began = System.nanoTime();
         boolean more = false;
-        int fromX = copyFromX, fromY = copyFromY, across = copyAcross, width = copyWidth, height = copyHeight;
         try {
-            for (boolean first = true; readSoFar < copied.size(); first = false) {
-                if (!first && Part.SPRITE_READING_SPREAD.on() && System.nanoTime() - began >= readsFor) {
+            while (!left.isEmpty()) {
+                left.poll().run();
+                if (System.nanoTime() - began >= readsFor && !left.isEmpty()) {
                     more = true;
                     return;
                 }
-                Texture texture = copied.get(readSoFar++).texture();
-                boolean covers = covering.contains(texture);
-                float[] colour = new float[covers ? WallSides.COVER + 4 : WallSides.MEAN + 3];
-                place(texture, width, height);
-                int left = placed[0] - fromX, top = placed[1] - fromY, right = placed[2] - fromX, bottom = placed[3] - fromY;
-                boolean painted = WallSides.usualColour(page, across, left, top, right, bottom, colour);
-                if (painted) {
-                    WallSides.meanColour(page, across, left, top, right, bottom, colour);
-                    if (covers) {
-                        // The sheet may hold the sprite smaller than its frame: a square's width in texels of the sheet.
-                        float square = texture.getWidthOrig() * (right - left) / (float) Math.max(texture.getWidth(), 1);
-                        WallSides.cover(page, across, left, top, right, bottom, square, colour);
-                    }
-                }
-                known.put(texture, painted ? colour : UNPAINTED);
-                Windows.read(texture, page, across, left, top, right, bottom);
-                Drapes.read(texture, page, across, left, top, right, bottom);
-                Doors.read(texture, page, across, left, top, right, bottom);
-                Casings.read(texture, page, across, left, top, right, bottom);
-                Papers.read(texture, page, across, left, top, right, bottom);
-                WallTiles.read(texture, page, across, left, top, right, bottom);
-                Tiles.read(texture, page, across, left, top, right, bottom);
-                Solids.read(texture, page, across, left, top, right, bottom);
-                SeeThrough.read(texture, page, across, left, top, right, bottom);
-                Flats.read(texture, page, across, left, top, right, bottom);
-                Rugs.read(texture, page, across, left, top, right, bottom);
-                Trims.read(texture, page, across, left, top, right, bottom);
-                RoadPaint.read(texture, page, across, left, top, right, bottom);
-                Masonry.read(texture, page, across, left, top, right, bottom);
-                HearthFacings.read(texture, page, across, left, top, right, bottom);
-                Battens.read(texture, page, across, left, top, right, bottom);
-                Stains.read(texture, page, across, left, top, right, bottom);
-                CrownWood.read(texture, page, across, left, top, right, bottom);
-                Flowerbeds.read(texture, page, across, left, top, right, bottom);
+            }
+            Throwable failed = readerFailed;
+            readerFailed = null;
+            // As it was thrown, so that each kind of fault is told in the log as its own.
+            if (failed instanceof Error error) {
+                throw error;
+            }
+            if (failed != null) {
+                throw (RuntimeException) failed;
             }
         } finally {
             if (!more) {
+                left.clear();
                 countCopied();
             }
         }
+    }
+
+    private static void readPage() {
+        int fromX = copyFromX, fromY = copyFromY, across = copyAcross, width = copyWidth, height = copyHeight;
+        // One asked for as several things waits here once for each, and is read as all of them the first time.
+        Set<Texture> done = new HashSet<>();
+        for (int i = 0; i < copied.size() && !dropped(); i++) {
+            Texture texture = copied.get(i).texture();
+            if (!done.add(texture)) {
+                continue;
+            }
+            boolean covers = covering.contains(texture);
+            float[] colour = new float[covers ? WallSides.COVER + 4 : WallSides.MEAN + 3];
+            place(texture, width, height);
+            int left = placed[0] - fromX, top = placed[1] - fromY, right = placed[2] - fromX, bottom = placed[3] - fromY;
+            boolean painted = WallSides.usualColour(page, across, left, top, right, bottom, colour);
+            if (painted) {
+                WallSides.meanColour(page, across, left, top, right, bottom, colour);
+                if (covers) {
+                    // The sheet may hold the sprite smaller than its frame: a square's width in texels of the sheet.
+                    float square = texture.getWidthOrig() * (right - left) / (float) Math.max(texture.getWidth(), 1);
+                    WallSides.cover(page, across, left, top, right, bottom, square, colour);
+                }
+            }
+            known.put(texture, painted ? colour : UNPAINTED);
+            Windows.read(texture, page, across, left, top, right, bottom);
+            Drapes.read(texture, page, across, left, top, right, bottom);
+            Doors.read(texture, page, across, left, top, right, bottom);
+            Casings.read(texture, page, across, left, top, right, bottom);
+            Papers.read(texture, page, across, left, top, right, bottom);
+            WallTiles.read(texture, page, across, left, top, right, bottom);
+            Tiles.read(texture, page, across, left, top, right, bottom);
+            Solids.read(texture, page, across, left, top, right, bottom);
+            SeeThrough.read(texture, page, across, left, top, right, bottom);
+            Flats.read(texture, page, across, left, top, right, bottom);
+            Rugs.read(texture, page, across, left, top, right, bottom);
+            Trims.read(texture, page, across, left, top, right, bottom);
+            RoadPaint.read(texture, page, across, left, top, right, bottom);
+            Masonry.read(texture, page, across, left, top, right, bottom);
+            HearthFacings.read(texture, page, across, left, top, right, bottom);
+            Battens.read(texture, page, across, left, top, right, bottom);
+            Stains.read(texture, page, across, left, top, right, bottom);
+            CrownWood.read(texture, page, across, left, top, right, bottom);
+            Flowerbeds.read(texture, page, across, left, top, right, bottom);
+        }
+    }
+
+    private static synchronized boolean dropped() {
+        return copyDropped;
     }
 
     /**
@@ -707,7 +815,6 @@ final class SpriteColours {
         }
         readings.incrementAndGet();
         copied.clear();
-        readSoFar = 0;
     }
 
     /** Where a sprite lies on its sheet, in texels: left, top, right and bottom, into placed. */
@@ -718,4 +825,30 @@ final class SpriteColours {
         placed[3] = Math.clamp(Math.round(Math.max(texture.getYStart(), texture.getYEnd()) * height), 0, height);
     }
     private static final int[] placed = new int[4];
+
+    /** Tests only: has the sprite, asked for so many times, read from the sheet given, wide texels across and high down, as one just copied. */
+    static synchronized void readForTests(Texture texture, int times, ByteBuffer sheet, int wide, int high) {
+        page = sheet;
+        for (int i = 0; i < times; i++) {
+            copied.add(new Ask(texture, 0, 0f, 0f));
+        }
+        copyFromX = copyFromY = 0;
+        copyAcross = copyWidth = wide;
+        copyDown = copyHeight = high;
+        readCopied();
+    }
+
+    /** Tests only: how many things the reader has left to the thread that draws, or -1 while it reads. */
+    static synchronized int leftForTests() {
+        return reading ? -1 : left.size();
+    }
+
+    /** Tests only: one picture's taking up of what was read. Whether any is still to be. */
+    static synchronized boolean pictureForTests(long forNanos) {
+        readsFor = forNanos;
+        if (!reading && !copied.isEmpty()) {
+            takeRead();
+        }
+        return !copied.isEmpty();
+    }
 }

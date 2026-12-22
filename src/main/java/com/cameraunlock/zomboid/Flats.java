@@ -42,6 +42,7 @@ import zombie.core.textures.Texture;
  * mode and has no row in [Content].
  */
 final class Flats {
+    private static final boolean TRACE = Boolean.getBoolean("cameraunlock.zomboid.trace");
     /** Dots to a side of a floor's flat picture: the diamond is 128 dots across at the game's doubled scale. */
     static final int SIDE = 128;
     /** How much of the square the sprite has to paint to be a square of floor. */
@@ -169,7 +170,7 @@ final class Flats {
         return Math.round(levels * PLANE_STEPS) / PLANE_STEPS;
     }
 
-    /** Reads the sprite as whatever it was asked for as, and makes its pictures: see Windows.read. On the thread that draws. */
+    /** Reads the sprite as whatever it was asked for as, and makes its pictures: see Windows.read. */
     static void read(Texture texture, ByteBuffer sheet, int width, int left, int top, int right, int bottom) {
         Set<Want> wants = asked.get(texture);
         if (wants == null) {
@@ -185,16 +186,19 @@ final class Flats {
                     want.high, want.climbA, want.climbB, as == ROOF)
                     : stood(sheet, width, left, top, right, bottom, as == NORTH || as == OVER_NORTH, as == NORTH || as == WEST,
                             want.originU, want.originV, want.scale, want.left, want.top, want.width, want.height);
-            if (FirstPerson.TRACE) {
+            if (TRACE) {
                 Log.info((as == FLOOR ? "floor " : as == ROOF ? "roof " : as == NORTH ? "north wall " : as == WEST ? "west wall " : as == OVER_NORTH ? "over a north wall " : "over a west wall ") + texture.getName()
                         + (dots == null ? " has no picture as one and is drawn from its sprite" : lies ? " is laid flat" : " is stood square"));
             }
-            int name = dots == null ? 0 : lies ? picture(rimmed(dots, as == FLOOR), WHOLE, WHOLE) : picture(wallRimmed(dots), WALL_WHOLE, WALL_HIGH);
+            byte[] whole = dots == null ? null : lies ? rimmed(dots, as == FLOOR) : wallRimmed(dots);
             Boards laid = as == FLOOR && dots != null ? boarded(dots) : null;
-            if (laid != null) {
-                boards.put(name, laid);
-            }
-            known.put(want, name);
+            SpriteColours.onDrawing(() -> {
+                int name = whole == null ? 0 : lies ? picture(whole, WHOLE, WHOLE) : picture(whole, WALL_WHOLE, WALL_HIGH);
+                if (laid != null) {
+                    boards.put(name, laid);
+                }
+                known.put(want, name);
+            });
         }
     }
 
@@ -607,7 +611,7 @@ final class Flats {
         rgbCover[3] = cover;
     }
 
-    /** Puts a picture with its rim on the graphics card, and gives its name. */
+    /** Puts a picture with its rim on the graphics card, and gives its name. On the thread that draws. */
     static int picture(byte[] whole, int wide, int high) {
         ByteBuffer bytes = ByteBuffer.allocateDirect(whole.length).order(ByteOrder.nativeOrder());
         bytes.put(whole).flip();

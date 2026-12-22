@@ -31,6 +31,7 @@ import zombie.core.textures.Texture;
  * the tiles.
  */
 final class Tiles {
+    private static final boolean TRACE = Boolean.getBoolean("cameraunlock.zomboid.trace");
     /** The numbers of tiles to a side that are tried. */
     private static final int[] COUNTS = {1, 2, 3, 4, 6, 8};
     /** How much of each tile, in from its edges, is left out of its colour: the joint and the soft dots beside it. */
@@ -294,7 +295,7 @@ final class Tiles {
             shape.count = 0;
             shape.speckled = speckled(dots, side);
         }
-        if (FirstPerson.TRACE) {
+        if (TRACE) {
             Log.info("floor " + texture.getName() + (shape == null ? " is not a square of floor"
                     : shape.blocks > 0 ? " is parquet, " + shape.blocks + " blocks a side of " + shape.slats + " slats"
                     : shape.courses ? " is " + shape.pavers.length / 7 + " stones in courses" + (shape.paleJoints ? ", pale joints" : "")

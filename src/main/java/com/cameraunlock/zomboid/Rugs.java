@@ -49,6 +49,7 @@ import zombie.core.textures.Texture;
  * was read as is kept, so its sharp picture can be made again without the sprite's sheet.
  */
 final class Rugs {
+    private static final boolean TRACE = Boolean.getBoolean("cameraunlock.zomboid.trace");
     /** Dots a tile is read at: as Flats lays a floor. */
     static final int SIDE = Flats.SIDE;
     /** How many dots past its square a square of rug is read: a fur rug's tufts go past it. */
@@ -286,13 +287,15 @@ final class Rugs {
                 squares.put(want, NONE);
                 continue;
             }
-            Square square = new Square(-1 - firstOfRound - numbered.size(), want.kind, read, texture.getName());
-            numbered.add(square);
-            squares.put(want, square);
-            make(square, false);
-            if (FirstPerson.TRACE) {
-                Log.info("rugs: " + square.name + " read as square " + square.number);
-            }
+            SpriteColours.onDrawing(() -> {
+                Square square = new Square(-1 - firstOfRound - numbered.size(), want.kind, read, texture.getName());
+                numbered.add(square);
+                squares.put(want, square);
+                make(square, false);
+                if (TRACE) {
+                    Log.info("rugs: " + square.name + " read as square " + square.number);
+                }
+            });
         }
     }
 
@@ -394,7 +397,7 @@ final class Rugs {
             square.drawing = false;
             square.sharpSmaller = smaller;
             square.sharp = name;
-            if (FirstPerson.TRACE) {
+            if (TRACE) {
                 Log.info("rugs: square " + square.number + " drawn sharp, " + sharpOrDrawing + " sharp or being drawn");
             }
         }
@@ -453,7 +456,7 @@ final class Rugs {
             make(square, true);
         }
         if (gave > 0) {
-            if (FirstPerson.TRACE) {
+            if (TRACE) {
                 Log.info("rugs: " + gave + " sharp pictures given back");
             }
         }

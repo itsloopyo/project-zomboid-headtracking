@@ -140,7 +140,8 @@ final class Flowerbeds {
             }
             byte[] dots = Flats.laid(earthen, across, 0, 0, across, down, want.originU, want.originV, want.scale, want.left, want.top, want.width, want.height,
                     0f, 0f, 0f, false);
-            earthKnown.put(want, dots == null ? 0 : Flats.picture(Flats.rimmed(dots, false), Flats.WHOLE, Flats.WHOLE));
+            byte[] whole = dots == null ? null : Flats.rimmed(dots, false);
+            SpriteColours.onDrawing(() -> earthKnown.put(want, whole == null ? 0 : Flats.picture(whole, Flats.WHOLE, Flats.WHOLE)));
         }
     }
 

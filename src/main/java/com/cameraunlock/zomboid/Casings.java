@@ -15,6 +15,7 @@ import zombie.core.textures.Texture;
  * picture builds the casing from those, as boards with a moulded edge, in the sprite's colour.
  */
 final class Casings {
+    private static final boolean TRACE = Boolean.getBoolean("cameraunlock.zomboid.trace");
     /** How high up the sprite its posts are looked for, in levels. */
     private static final float POSTS_AT = 0.3f;
     /** A post is at least this many dots wide, and a run of dots wider than a share of the wall this is no post. */
@@ -65,7 +66,7 @@ final class Casings {
         byte[] dots = Windows.laid(sheet, width, left, top, right, bottom, wanted.north, false, wanted.originU, wanted.originV, wanted.scale,
                 wanted.left, wanted.top, wanted.width, wanted.height, margin, at);
         Windows.Shape shape = measure(dots, across, margin, high);
-        if (FirstPerson.TRACE) {
+        if (TRACE) {
             Log.info("casing " + texture.getName() + (wanted.north ? " north" : " west") + (shape == null ? " is no casing"
                     : " posts " + shape.start + "+" + shape.startWide + " .. " + shape.end + "-" + shape.endWide + " foot " + shape.foot + " head " + shape.head + "-" + shape.headHigh));
         }

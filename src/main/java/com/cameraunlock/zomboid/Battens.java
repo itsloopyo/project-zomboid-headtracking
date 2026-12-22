@@ -21,6 +21,7 @@ import zombie.core.textures.Texture;
  * battens are at heights of a wall a level high, which a gable is not.
  */
 final class Battens {
+    private static final boolean TRACE = Boolean.getBoolean("cameraunlock.zomboid.trace");
     private static final int PAINTED = 128;
     private static final int STRIP = 24;
     private static final float FULL_ROW = 0.75f;
@@ -57,7 +58,7 @@ final class Battens {
     /** Reads the sprite: the rectangle from (left, top) to before (right, bottom) of a sheet width dots wide, held as bytes of red, green, blue and cover. */
     static void read(Texture texture, ByteBuffer sheet, int width, int left, int top, int right, int bottom) {
         float[] battens = measure(sheet, width, left, top, right, bottom, texture.getHeightOrig());
-        if (FirstPerson.TRACE && battens.length > 0) {
+        if (TRACE && battens.length > 0) {
             Log.info("wall " + texture.getName() + " has " + battens.length / 2 + " battens, " + Arrays.toString(battens));
         }
         known.put(texture, battens);

@@ -258,8 +258,8 @@ enum Part {
                     + "by a generator can come on a few seconds later. false: it works the light out again for every chunk near a\n"
                     + "mark, which takes time on a drive. Needs ChunkChangeCounts."),
     SPRITE_READING_SPREAD("Optimizations", "SpriteReadingSpread", true, false,
-            "true: what the first person view measures of the game's sprites as new ones come near is spread over a few\n"
-                    + "pictures. false: all that is waiting on one sheet of sprites is measured in one picture, which can stutter\n"
+            "true: what the first person view measures of the game's sprites as new ones come near is measured beside the\n"
+                    + "drawing. false: all that is waiting on one sheet of sprites is measured before a picture is drawn, which can stutter\n"
                     + "on a drive past buildings you have not seen yet."),
     FURNITURE_SENT_ONCE("Optimizations", "FurnitureSentOnce", true, false,
             "true: where the furniture and props in a picture stand is sent to the graphics card once for that picture, and\n"
