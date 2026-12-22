@@ -117,6 +117,7 @@ final class Microphones {
             this.player = player;
             this.asked = Objects.requireNonNull(asked);
             thread = new Thread(this, "CameraUnlock microphone " + (player + 1));
+            thread.setPriority(Thread.NORM_PRIORITY);
             thread.setDaemon(true);
             thread.start();
         }

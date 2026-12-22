@@ -165,6 +165,7 @@ final class Rugs {
     private static int eyesSinceRanked;
     private static final ExecutorService drawer = Executors.newSingleThreadExecutor(work -> {
         Thread thread = new Thread(work, "CameraUnlock rugs");
+        thread.setPriority(Thread.NORM_PRIORITY);
         thread.setDaemon(true);
         return thread;
     });

@@ -264,7 +264,16 @@ enum Part {
     FURNITURE_SENT_ONCE("Optimizations", "FurnitureSentOnce", true, false,
             "true: where the furniture and props in a picture stand is sent to the graphics card once for that picture, and\n"
                     + "pieces of one model are drawn together. The picture is the same. false: it is sent a second time for the\n"
-                    + "second pass over them, which costs processor time where there are many.");
+                    + "second pass over them, which costs processor time where there are many."),
+    FRAME_THREADS_KEEP_CORES("Optimizations", "FrameThreadsKeepCores", true, true,
+            "true: while you play, the game's logic and drawing threads go straight on from one frame to the next, and with a\n"
+                    + "frame rate limit the logic thread rests between them. false: as the game has it, each offers its processor\n"
+                    + "core to other programs once a frame, and when the processor is busy can get it back too late for the next\n"
+                    + "picture."),
+    FRAME_THREADS_FIRST("Optimizations", "FrameThreadsFirst", true, false,
+            "true: while you play, Windows runs the game's logic and drawing threads before other programs' ordinary ones, so\n"
+                    + "something busy in the background does not hold up the picture. false: they take turns with everything else.\n"
+                    + "Made for Windows. Needs FrameThreadsKeepCores.");
 
     final String section, key, comment;
     /** Whether the row is taken while the game runs, and whether it is read at the start to leave patches out. */

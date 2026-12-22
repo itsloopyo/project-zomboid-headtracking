@@ -152,6 +152,7 @@ final class Decor {
             }
         }, "CameraUnlock pictures");
         reader.setDaemon(true);
+        reader.setPriority(Thread.NORM_PRIORITY);
         reader.start();
     }
     /** Whether each picture's texture was made at half size. */

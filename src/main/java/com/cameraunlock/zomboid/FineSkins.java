@@ -410,12 +410,14 @@ public final class FineSkins {
     private static final ExecutorService reader = Executors.newSingleThreadExecutor(work -> {
         Thread thread = new Thread(work, "CameraUnlock skins");
         thread.setDaemon(true);
+        thread.setPriority(Thread.NORM_PRIORITY);
         return thread;
     });
     /** Tailor's work has a thread of its own: a crowd wears hundreds of pictures, and the bodies' skins do not wait behind them. */
     private static final ExecutorService tailor = Executors.newSingleThreadExecutor(work -> {
         Thread thread = new Thread(work, "CameraUnlock tailor");
         thread.setDaemon(true);
+        thread.setPriority(Thread.NORM_PRIORITY);
         return thread;
     });
     /** The paths the jar has no picture at, and each texture name's key in own for what Tailor makes of it: asked of every part of every frame. */

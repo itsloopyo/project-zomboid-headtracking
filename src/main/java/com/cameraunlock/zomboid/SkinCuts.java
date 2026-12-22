@@ -76,6 +76,7 @@ final class SkinCuts {
             return made;
         }, work -> {
             Thread thread = new Thread(work, "CameraUnlock skin cuts");
+            thread.setPriority(Thread.NORM_PRIORITY);
             thread.setDaemon(true);
             thread.start();
         });

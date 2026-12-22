@@ -677,6 +677,7 @@ public final class Agent {
                 new PatchSet("split screen", splitScreen, splitScreenOff),
                 new PatchSet("waiting composites", waitingComposites, offNow(Part.FIRST_PERSON, Part.SKINS_COMPOSED_WHILE_WAITING)),
                 new PatchSet("between frames", new PatchTransformer(betweenFramesPatches()), offNow(Part.FIRST_PERSON, Part.PICTURES_BETWEEN_FRAMES)),
+                new PatchSet("frame threads", new PatchTransformer(frameThreadPatches()), offNow(Part.FRAME_THREADS_KEEP_CORES)),
                 new PatchSet("spotting", spotting, offNow(Part.FIRST_PERSON, Part.SKIP_COVERED_GAME_DRAWING, Part.SPOT_BY_SIGHT)),
                 new PatchSet("quick loot", quickLoot, offNow(Part.FIRST_PERSON, Part.QUICK_LOOT)),
                 new PatchSet("held map", new PatchTransformer(heldMapPatches()), offNow(Part.FIRST_PERSON, Part.HELD_MAP)),
@@ -2057,6 +2058,21 @@ public final class Agent {
                         new CallSite.Method(COMBINER, "releaseTexture", "(" + TEXTURE + ")V"),
                         new CallSite.Method("zombie/core/textures/Texture", "destroy", "()V"),
                         new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "spare", "(" + TEXTURE + ")V"), 1)));
+    }
+
+    /** Apart: without them each of the two threads ends a turn of its loop as the game has it. See FrameThreads. */
+    private static List<Patch> frameThreadPatches() {
+        String logic = "zombie/MainThread", render = "zombie/core/opengl/RenderThread", threads = "com/cameraunlock/zomboid/FrameThreads";
+        String window = "zombie/GameWindow";
+        CallSite.Method yield = new CallSite.Method("java/lang/Thread", "yield", "()V");
+        return List.of(
+                new Patch(window, "frameStep at its start", classBytes -> CallSite.insertAtStartOfStaticMethod(classBytes,
+                        new CallSite.Method(window, "frameStep", "()V"),
+                        code -> CallSite.invokeStatic(code, new CallSite.Method(threads, "frameBegins", "()V")))),
+                new Patch(logic, "mainLoop ending a turn", classBytes -> CallSite.replaceEach(classBytes,
+                        new CallSite.Method(logic, "mainLoop", "()V"), yield, new CallSite.Method(threads, "logicTurnOver", "()V"), 1)),
+                new Patch(render, "renderLoop ending a turn", classBytes -> CallSite.replaceEach(classBytes,
+                        new CallSite.Method(render, "renderLoop", "()V"), yield, new CallSite.Method(threads, "renderTurnOver", "()V"), 1)));
     }
 
     /** Apart: without it a vehicle's lamps are drawn as paint and the people the game draws itself keep their mouths shut, and nothing else is changed. See VehicleLamps and GameMouths. */

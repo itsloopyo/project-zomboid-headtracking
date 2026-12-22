@@ -39,6 +39,7 @@ final class Stall {
         inSave = true;
         if (watcher == null) {
             watcher = new Thread(Stall::watch, "CameraUnlock stall watch");
+            watcher.setPriority(Thread.NORM_PRIORITY);
             watcher.setDaemon(true);
             watcher.start();
         }

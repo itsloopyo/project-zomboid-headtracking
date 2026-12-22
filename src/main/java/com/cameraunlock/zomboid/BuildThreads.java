@@ -213,6 +213,7 @@ final class BuildThreads {
     private static Runnable ended(Runnable work, End end) {
         return () -> {
             try {
+                FrameThreads.prioritise();
                 work.run();
             } finally {
                 asked.add(end);
