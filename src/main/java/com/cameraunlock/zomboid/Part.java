@@ -212,8 +212,8 @@ enum Part {
                     + "drawing the frame."),
     PICTURES_BETWEEN_FRAMES("Optimizations", "PicturesBetweenFrames", true, true,
             "true: in first person, while the game is still working out its next frame, the last one is drawn again from where\n"
-                    + "you are by then, so moving stays smooth when the game is slow. The game itself runs just the same. false: the\n"
-                    + "picture waits for the game."),
+                    + "you are by then, so moving keeps to the screen's rate as far as your PC can, whatever the game's own rate or limit.\n"
+                    + "The game itself runs just the same. false: the picture waits for the game."),
     CHUNK_CHANGE_COUNTS("Optimizations", "ChunkChangeCounts", false, true,
             "true: the game's changes to each chunk are counted as it makes them, so the first person view rebuilds only the\n"
                     + "chunks that changed. What you see is the same. false: the view checks every chunk it draws for changes."),
@@ -269,7 +269,7 @@ enum Part {
             "true: while you play, the game's logic and drawing threads go straight on from one frame to the next, and with a\n"
                     + "frame rate limit the logic thread rests between them. false: as the game has it, each offers its processor\n"
                     + "core to other programs once a frame, and when the processor is busy can get it back too late for the next\n"
-                    + "picture."),
+                    + "picture. Switched on in a running game, it waits for the next start."),
     FRAME_THREADS_FIRST("Optimizations", "FrameThreadsFirst", true, false,
             "true: while you play, Windows runs the game's logic and drawing threads before other programs' ordinary ones, so\n"
                     + "something busy in the background does not hold up the picture. false: they take turns with everything else.\n"

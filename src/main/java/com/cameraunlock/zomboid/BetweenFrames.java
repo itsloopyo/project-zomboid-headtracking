@@ -5,12 +5,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import org.lwjgl.PointerBuffer;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
+import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL32;
+import org.lwjgl.opengl.GL33;
 import org.lwjglx.opengl.Display;
 import zombie.core.Core;
-import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.opengl.RenderContextQueueItem;
 import zombie.core.sprite.GenericSpriteRenderState;
@@ -31,7 +33,11 @@ import zombie.core.textures.TextureDraw;
  * no fewer times, and no input is read for it.
  *
  * One is begun only when the next would be late for the screen, and only once the graphics card is
- * done with everything given it before, so a card that is the slow part draws none.
+ * done with all but the last picture given it, or with that too where it is longer over one than the
+ * screen shows it, so that a card that is the slow part is not given more to fall behind with. It is the
+ * screen's own rate they keep to, whatever limit the game's frames have: kept to a limit of 60, one
+ * was due just as the game's next frame was, and got in before some and not others, so pictures
+ * came 8 and 17 ms apart by turns.
  */
 public final class BetweenFrames {
     private BetweenFrames() {}
@@ -51,7 +57,18 @@ public final class BetweenFrames {
     private static boolean moves, turnsWithMouse;
     /** Where the mouse was for the picture on the screen. */
     private static int drawnAtX, drawnAtY;
-    private static long shownAt, tookNanos, fence;
+    private static long fence, fenceBefore;
+    static final PicturePace pace = new PicturePace();
+    /** When the picture being drawn comes up on the screen, or 0 until it is asked. */
+    private static long comesUp;
+
+    /** When the picture being drawn comes up on the screen, the same for every view in it. Render thread. */
+    static long comesUp() {
+        if (comesUp == 0) {
+            comesUp = pace.comesUp(System.nanoTime(), screen(), Core.getInstance().getOptionVSync());
+        }
+        return comesUp;
+    }
     private static long screenNanos, screenAskedAt;
 
     /** A drawer of the mod's own that draws the same however often it is run for one frame. */
@@ -194,7 +211,7 @@ public final class BetweenFrames {
             repeatable = repeats(shown) && repeats(shown.stateUi);
         }
         while (repeatable && !pictureLetGo && Part.PICTURES_BETWEEN_FRAMES.on()) {
-            long due = shownAt + screen() - tookNanos;
+            long due = pace.due(screen());
             WaitingComposites.pictureDue(due);
             if (!lateBy(renderer, goOn, due)) {
                 break;
@@ -214,6 +231,7 @@ public final class BetweenFrames {
             turnsWithMouse = false;
             pictureLetGo = false;
             begunAt = System.nanoTime();
+            comesUp = 0;
         }
         return state;
     }
@@ -248,7 +266,7 @@ public final class BetweenFrames {
         if (begunAt == 0) {
             return;
         }
-        shownAt = System.nanoTime();
+        pace.gameDrew(System.nanoTime() - begunAt);
         begunAt = 0;
         if (moves || turnsWithMouse) {
             fence();
@@ -280,7 +298,9 @@ public final class BetweenFrames {
 
     private static void draw(SpriteRenderer renderer) {
         long began = System.nanoTime();
+        boolean timed = timeCard();
         again = true;
+        comesUp = 0;
         View.drawnAgain();
         boolean whole = false;
         try {
@@ -293,45 +313,97 @@ public final class BetweenFrames {
                 turnsWithMouse = false;
             }
         }
+        // The beat it was for is gone, whether or not anything in it asked when that was.
+        comesUp();
         fence();
-        tookNanos += (Math.min(System.nanoTime() - began, 30_000_000L) - tookNanos) / 8;
+        if (timed) {
+            GL33.glQueryCounter(cardEnded, GL_TIMESTAMP);
+            cardTimed = true;
+        }
+        pace.drew(System.nanoTime() - began);
         GLFW.glfwSwapBuffers(Display.getWindow());
-        shownAt = System.nanoTime();
     }
 
+    /** Marks the end of a picture in what the graphics card is given. The one before it is what the next waits for. */
     private static void fence() {
-        if (fence != 0) {
-            GL32.glDeleteSync(fence);
+        if (fenceBefore != 0) {
+            GL32.glDeleteSync(fenceBefore);
         }
+        fenceBefore = fence;
         fence = GL32.glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     }
 
+    /** Whether the graphics card can be given another picture: done with every one but the last, and with that too where it is slow. */
     private static boolean cardDone() {
-        if (fence == 0) {
+        if (!pace.cardKeepsUp(screen()) && fence != 0) {
+            if (GL32.glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0L) == GL_TIMEOUT_EXPIRED) {
+                return false;
+            }
+        }
+        if (fenceBefore == 0) {
             return true;
         }
-        int told = GL32.glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0L);
+        int told = GL32.glClientWaitSync(fenceBefore, GL_SYNC_FLUSH_COMMANDS_BIT, 0L);
         if (told == GL_TIMEOUT_EXPIRED) {
             return false;
         }
-        GL32.glDeleteSync(fence);
-        fence = 0;
+        GL32.glDeleteSync(fenceBefore);
+        fenceBefore = 0;
         return true;
     }
 
-    /** How long one picture is on the screen, nanoseconds: by the monitor, and by the player's own limit on the frame rate where that is slower. */
+    private static final int GL_TIMESTAMP = 0x8E28, GL_QUERY_RESULT = 0x8866, GL_QUERY_RESULT_AVAILABLE = 0x8867;
+    /** The graphics card's own clock as it began one picture of ours and as it was done, asked of one at a time. */
+    private static int cardBegan, cardEnded;
+    private static boolean cardTimed;
+
+    /** @return whether this picture is the one to be timed: the last one asked of has been told */
+    private static boolean timeCard() {
+        if (cardBegan == 0) {
+            cardBegan = GL15.glGenQueries();
+            cardEnded = GL15.glGenQueries();
+        }
+        if (cardTimed) {
+            if (GL15.glGetQueryObjecti(cardEnded, GL_QUERY_RESULT_AVAILABLE) == 0) {
+                return false;
+            }
+            pace.cardTook(GL33.glGetQueryObjecti64(cardEnded, GL_QUERY_RESULT) - GL33.glGetQueryObjecti64(cardBegan, GL_QUERY_RESULT));
+        }
+        GL33.glQueryCounter(cardBegan, GL_TIMESTAMP);
+        cardTimed = false;
+        return true;
+    }
+
+    /** How long one picture is on the screen, nanoseconds. */
     private static long screen() {
         long now = System.nanoTime();
         if (screenNanos == 0 || now - screenAskedAt > 2_000_000_000L) {
             screenAskedAt = now;
-            long monitor = GLFW.glfwGetWindowMonitor(Display.getWindow());
-            GLFWVidMode mode = GLFW.glfwGetVideoMode(monitor != 0 ? monitor : GLFW.glfwGetPrimaryMonitor());
+            GLFWVidMode mode = GLFW.glfwGetVideoMode(monitor(Display.getWindow()));
             int rate = mode == null || mode.refreshRate() <= 0 ? 60 : mode.refreshRate();
-            if (!PerformanceSettings.instance.isFramerateUncapped()) {
-                rate = Math.min(rate, Math.max(PerformanceSettings.getLockFPS(), 1));
-            }
             screenNanos = 1_000_000_000L / rate;
         }
         return screenNanos;
+    }
+
+    /** The monitor a window is full screen on, or that the middle of it is on, or the first. */
+    private static long monitor(long window) {
+        long full = GLFW.glfwGetWindowMonitor(window);
+        if (full != 0) {
+            return full;
+        }
+        int[] x = new int[1], y = new int[1], width = new int[1], height = new int[1];
+        GLFW.glfwGetWindowPos(window, x, y);
+        GLFW.glfwGetWindowSize(window, width, height);
+        int middleX = x[0] + width[0] / 2, middleY = y[0] + height[0] / 2;
+        PointerBuffer all = GLFW.glfwGetMonitors();
+        for (int i = 0; all != null && i < all.limit(); i++) {
+            GLFWVidMode mode = GLFW.glfwGetVideoMode(all.get(i));
+            GLFW.glfwGetMonitorPos(all.get(i), x, y);
+            if (mode != null && middleX >= x[0] && middleX < x[0] + mode.width() && middleY >= y[0] && middleY < y[0] + mode.height()) {
+                return all.get(i);
+            }
+        }
+        return GLFW.glfwGetPrimaryMonitor();
     }
 }

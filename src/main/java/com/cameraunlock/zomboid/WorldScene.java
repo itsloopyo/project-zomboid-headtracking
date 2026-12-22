@@ -11497,7 +11497,7 @@ final class WorldScene {
             view.pipeline.aimShown.set(aim);
             boolean carried = !viewerShown && Part.PICTURES_BETWEEN_FRAMES.on();
             if (carried) {
-                long now = System.nanoTime();
+                long now = BetweenFrames.comesUp();
                 if (!BetweenFrames.again) {
                     place.look.firstDrawn = now;
                 }

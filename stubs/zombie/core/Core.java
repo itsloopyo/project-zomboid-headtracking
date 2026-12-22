@@ -8,6 +8,7 @@ public final class Core {
     public final zombie.core.opengl.MatrixStack projectionMatrixStack = null;
     public final zombie.core.opengl.MatrixStack modelViewMatrixStack = null;
 
+    public boolean getOptionVSync() { throw new UnsupportedOperationException("reference stub"); }
     public static Core getInstance() { throw new UnsupportedOperationException("reference stub"); }
     public boolean isOption3DGroundItem() { throw new UnsupportedOperationException("reference stub"); }
     public int getScreenWidth() { throw new UnsupportedOperationException("reference stub"); }
