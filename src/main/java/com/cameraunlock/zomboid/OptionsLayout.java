@@ -196,6 +196,7 @@ final class OptionsLayout {
             Map.entry(Part.REBUILD_FOR_OWN_SPRITES.key, "Rebuild chunks only when needed"),
             Map.entry(Part.HIDDEN_WALL_READS_KEPT.key, "Cache hidden wall reads"),
             Map.entry(Part.BUILDING_FACTS_KEPT.key, "Cache building facts"),
+            Map.entry(Part.SPRITE_READING_SPREAD.key, "Spread out sprite reading"),
             Map.entry("SplitScreen", "Split screen layout"),
             Map.entry(Config.TALKING_MOUTHS, "Talking mouths"));
 

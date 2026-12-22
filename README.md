@@ -887,6 +887,10 @@ HiddenWallReadsKept=true
 ; each picture shows are worked out once and kept. The rooms and their pictures come out the same.
 ; false: they are worked out again for each room, which can hitch in a tall building.
 BuildingFactsKept=true
+; true: what the first person view measures of the game's sprites as new ones come near is spread over a few
+; pictures. false: all that is waiting on one sheet of sprites is measured in one picture, which can stutter
+; on a drive past buildings you have not seen yet.
+SpriteReadingSpread=true
 
 [Content]
 ; true: the game's own weapons, with no picture through the scope. false: the mod's models of the pump shotgun and

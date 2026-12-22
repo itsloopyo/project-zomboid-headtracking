@@ -125,6 +125,21 @@ final class SpriteColours {
     private static long copyFence;
     private static int copyFromX, copyFromY, copyAcross, copyDown, copyWidth, copyHeight;
     private static final ArrayList<Ask> copied = new ArrayList<>();
+    /**
+     * How many of them have been read out of the page. Reading a sheet's worth took 5 ms of a
+     * picture on a drive past new houses, so a picture reads for this long at most, or for its share
+     * of the time since the last where that is more, one sprite at least, and the next takes it up
+     * (SpriteReadingSpread). At eight pictures a second a sheet would otherwise be read over half
+     * a second, and those behind it wait.
+     */
+    private static int readSoFar;
+    private static final long READS_A_PICTURE_NANOS = 2_000_000L, READS_SHARE = 8L;
+    private static long lastRead, readsFor;
+
+    /** How long a picture that comes so long after the last may read for. */
+    static long readsFor(long sinceLast) {
+        return Math.max(READS_A_PICTURE_NANOS, sinceLast / READS_SHARE);
+    }
     /** The buffer copies are made into, kept while sprites go on being asked for as the page is, and its size. Render thread. */
     private static int copyBuffer, copyBufferBytes;
     /** What the part of the sheet is drawn into before it is copied, kept as the buffer is while what is read fits it, and its size. Render thread. */
@@ -264,11 +279,11 @@ final class SpriteColours {
     /**
      * Frees the page. Called by the logic thread too, as first person is switched off and no
      * more frames are read for: a copy still being made is dropped by the next frame drawn,
-     * which is the thread that can let go of its fence.
+     * which is the thread that can let go of its fence, and so are the sprites of one partly read.
      */
     static synchronized void letGoOfThePage() {
         letGo = true;
-        copyDropped = copying;
+        copyDropped = !copied.isEmpty();
         OffHeap.Block held = pageBlock;
         pageBlock = null;
         page = null;
@@ -293,12 +308,20 @@ final class SpriteColours {
         eyes[view * 2] = eyeX;
         eyes[view * 2 + 1] = eyeY;
         letGo = false;
+        long now = System.nanoTime();
+        readsFor = readsFor(now - lastRead);
+        lastRead = now;
         for (Ask ask = asked.poll(); ask != null; ask = asked.poll()) {
             waiting.add(ask);
         }
         if (copying) {
             pageUsedNanos = System.nanoTime();
             takeCopy();
+            return;
+        }
+        if (!copied.isEmpty()) {
+            pageUsedNanos = System.nanoTime();
+            readCopied();
             return;
         }
         if (waiting.isEmpty()) {
@@ -613,12 +636,25 @@ final class SpriteColours {
         readCopied();
     }
 
-    /** Reads every sprite the copy was made for out of the page. */
+    /** Reads the sprites the copy was made for out of the page, or as many of them as a picture does: see readSoFar. */
     private static void readCopied() {
+        if (copyDropped) {
+            copyDropped = false;
+            waiting.addAll(copied.subList(readSoFar, copied.size()));
+            copied.subList(readSoFar, copied.size()).clear();
+            countCopied();
+            return;
+        }
+        long began = System.nanoTime();
+        boolean more = false;
         int fromX = copyFromX, fromY = copyFromY, across = copyAcross, width = copyWidth, height = copyHeight;
         try {
-            for (int i = 0; i < copied.size(); i++) {
-                Texture texture = copied.get(i).texture();
+            for (boolean first = true; readSoFar < copied.size(); first = false) {
+                if (!first && Part.SPRITE_READING_SPREAD.on() && System.nanoTime() - began >= readsFor) {
+                    more = true;
+                    return;
+                }
+                Texture texture = copied.get(readSoFar++).texture();
                 boolean covers = covering.contains(texture);
                 float[] colour = new float[covers ? WallSides.COVER + 4 : WallSides.MEAN + 3];
                 place(texture, width, height);
@@ -654,15 +690,24 @@ final class SpriteColours {
                 Flowerbeds.read(texture, page, across, left, top, right, bottom);
             }
         } finally {
-            // Counted once every sprite of the copy has been read: a build that found one unread began before this count.
-            // Each is marked before the count is made, as answered(Object) marks one.
-            Integer counted = readings.get() + 1;
-            for (int i = 0; i < copied.size(); i++) {
-                answeredAt.put(copied.get(i).texture(), counted);
+            if (!more) {
+                countCopied();
             }
-            readings.incrementAndGet();
-            copied.clear();
         }
+    }
+
+    /**
+     * Counts the copy's sprites as answered, once every one has been read: a build that found one unread began before this count.
+     * Each is marked before the count is made, as answered(Object) marks one.
+     */
+    private static void countCopied() {
+        Integer counted = readings.get() + 1;
+        for (int i = 0; i < copied.size(); i++) {
+            answeredAt.put(copied.get(i).texture(), counted);
+        }
+        readings.incrementAndGet();
+        copied.clear();
+        readSoFar = 0;
     }
 
     /** Where a sprite lies on its sheet, in texels: left, top, right and bottom, into placed. */

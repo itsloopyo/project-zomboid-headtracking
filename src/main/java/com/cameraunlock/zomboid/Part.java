@@ -251,7 +251,11 @@ enum Part {
     BUILDING_FACTS_KEPT("Optimizations", "BuildingFactsKept", true, false,
             "true: what a building's room names say, what kind of place each room is, whether the building is a home and what\n"
                     + "each picture shows are worked out once and kept. The rooms and their pictures come out the same.\n"
-                    + "false: they are worked out again for each room, which can hitch in a tall building.");
+                    + "false: they are worked out again for each room, which can hitch in a tall building."),
+    SPRITE_READING_SPREAD("Optimizations", "SpriteReadingSpread", true, false,
+            "true: what the first person view measures of the game's sprites as new ones come near is spread over a few\n"
+                    + "pictures. false: all that is waiting on one sheet of sprites is measured in one picture, which can stutter\n"
+                    + "on a drive past buildings you have not seen yet.");
 
     final String section, key, comment;
     /** Whether the row is taken while the game runs, and whether it is read at the start to leave patches out. */

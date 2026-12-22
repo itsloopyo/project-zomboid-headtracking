@@ -15,6 +15,7 @@ final class SpriteColourTests {
         Checks.run("spritesAskedAsNearAreReadAsTheyWereAsked", SpriteColourTests::spritesAskedAsNearAreReadAsTheyWereAsked);
         Checks.run("aSpriteAskedFromNoPlaceIsReadFirst", SpriteColourTests::aSpriteAskedFromNoPlaceIsReadFirst);
         Checks.run("aSheetNotOnTheCardYetWaitsBehindEveryOther", SpriteColourTests::aSheetNotOnTheCardYetWaitsBehindEveryOther);
+        Checks.run("aSlowPictureReadsForLonger", SpriteColourTests::aSlowPictureReadsForLonger);
         Checks.run("eachViewsSpritesGoByItsOwnEye", SpriteColourTests::eachViewsSpritesGoByItsOwnEye);
     }
 
@@ -27,6 +28,11 @@ final class SpriteColourTests {
 
     private static SpriteColours.Ask ask(int sheet, int view, float x, float y) {
         return new SpriteColours.Ask(new Texture(sheet, 64, 128), view, x, y);
+    }
+
+    private static void aSlowPictureReadsForLonger() {
+        check(SpriteColours.readsFor(8_000_000L) == 2_000_000L, "a picture 8 ms after the last reads for 2 ms");
+        check(SpriteColours.readsFor(120_000_000L) == 15_000_000L, "one 120 ms after it for 15, or the sheets behind wait seconds");
     }
 
     /** The clinic's wainscot, asked for as the eye came into the clinic, behind the sheets of the street the eye had left. */
