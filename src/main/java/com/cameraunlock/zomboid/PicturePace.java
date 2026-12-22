@@ -1,5 +1,7 @@
 package com.cameraunlock.zomboid;
 
+import java.util.Arrays;
+
 /**
  * The time each picture is of: when it comes up on the screen, and not when its drawing began.
  *
@@ -74,13 +76,50 @@ final class PicturePace {
         return card < beat * 5 / 4;
     }
 
+    /** How far apart the game's last frames came, nanoseconds, in the order they came round. */
+    private final long[] framesApart = new long[8];
+    private int framesCome;
+    private long cameAt;
+
+    /** A frame of the game's came. */
+    void gameCame(long now) {
+        if (cameAt != 0) {
+            framesApart[framesCome++ % framesApart.length] = now - cameAt;
+        }
+        cameAt = now;
+    }
+
+    /** When the game's next frame is to be looked for, by the middle of its last few, or 0 before there are any to go by. */
+    private long gameComes() {
+        if (framesCome < framesApart.length) {
+            return 0;
+        }
+        long[] sorted = framesApart.clone();
+        Arrays.sort(sorted);
+        return cameAt + sorted[sorted.length / 2];
+    }
+
+    /** A picture that takes no more beats than this is drawn for every beat, and misses one now and then. */
+    private static final double NEARLY_A_BEAT = 1.25;
+
     /**
-     * When a picture of our own is to be begun for the first beat none is drawn for. Where the thread
-     * is longer than a beat over one, only every second beat or so can have one, and the game's own
-     * next frame is given longer to come.
+     * When a picture of our own is to be begun for the first beat one can be ready for. Where the
+     * thread is longer than a beat over one, and one begun now would hold the game's next frame up,
+     * that frame is waited for, but for half a beat at most: to wait longer would hold it up less and
+     * leave the pictures two and four beats apart by turns.
      */
-    long due(long beat) {
+    long due(long now, long beat) {
         long beats = Math.max(1, Math.ceilDiv(draws, beat));
-        return last + beats * beat - takes(beat) + (beats > 1 ? beat / 2 : 0);
+        long latest = last + beats * beat - takes(beat);
+        if (beats == 1) {
+            return latest;
+        }
+        long due = draws <= NEARLY_A_BEAT * beat ? last + beat - takes(beat) : latest;
+        long begun = Math.max(now, due), comes = gameComes();
+        if (comes == 0 || begun + draws > comes && begun < comes + beat) {
+            long waited = latest + beat / 2;
+            return Math.max(due, comes == 0 ? waited : Math.min(comes + beat / 2, waited));
+        }
+        return due;
     }
 }

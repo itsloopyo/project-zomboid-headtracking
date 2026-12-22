@@ -211,7 +211,7 @@ public final class BetweenFrames {
             repeatable = repeats(shown) && repeats(shown.stateUi);
         }
         while (repeatable && !pictureLetGo && Part.PICTURES_BETWEEN_FRAMES.on()) {
-            long due = pace.due(screen());
+            long due = pace.due(System.nanoTime(), screen());
             WaitingComposites.pictureDue(due);
             if (!lateBy(renderer, goOn, due)) {
                 break;
@@ -231,6 +231,7 @@ public final class BetweenFrames {
             turnsWithMouse = false;
             pictureLetGo = false;
             begunAt = System.nanoTime();
+            pace.gameCame(begunAt);
             comesUp = 0;
         }
         return state;

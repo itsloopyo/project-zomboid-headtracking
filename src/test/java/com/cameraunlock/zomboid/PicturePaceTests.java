@@ -11,6 +11,8 @@ final class PicturePaceTests {
     static void run() {
         Checks.run("everyBeatHasAPictureAtAnyFrameRate", PicturePaceTests::everyBeatHasAPictureAtAnyFrameRate);
         Checks.run("aPictureThatMissesABeatIsOfTheNext", PicturePaceTests::aPictureThatMissesABeatIsOfTheNext);
+        Checks.run("aPictureALittleOverABeatDoesNotWaitForAGameThatIsFarOff", PicturePaceTests::aPictureALittleOverABeatDoesNotWaitForAGameThatIsFarOff);
+        Checks.run("aPictureOverABeatLeavesTheGamesNextFrameItsPlace", PicturePaceTests::aPictureOverABeatLeavesTheGamesNextFrameItsPlace);
         Checks.run("picturesComeBackAfterASlowStretch", PicturePaceTests::picturesComeBackAfterASlowStretch);
         Checks.run("aSlowCardIsGivenOneAtATime", PicturePaceTests::aSlowCardIsGivenOneAtATime);
         Checks.run("timeNeverGoesBack", PicturePaceTests::timeNeverGoesBack);
@@ -27,7 +29,7 @@ final class PicturePaceTests {
             int uneven = 0, pictures = 0;
             long screenHas = 0;
             for (int i = 0; now < 11_000_000_000L; i++) {
-                long due = i == 0 ? now : Math.max(now, pace.due(BEAT));
+                long due = i == 0 ? now : Math.max(now, pace.due(now, BEAT));
                 if (frame <= due) {
                     now = Math.max(now, frame);
                     frame = 1_000_000_000L + (long) ((Math.floor((frame - 1_000_000_000L) * rate / 1e9 + 0.5) + 1) * 1e9 / rate) + (long) ((random.nextDouble() - 0.5) * 4_000_000);
@@ -71,14 +73,72 @@ final class PicturePaceTests {
         Checks.check(after > hitch && after < hitch + 2 * BEAT, "after a long stop the beat is taken up where the clock is");
     }
 
+    /** What a thread that takes so long over every picture shows in a minute: pictures so many beats on from the last, by how many, and how long the game's frames were held up. */
+    private record Shown(int[] beats, int pictures, int games, double heldMillis) {}
+
+    private static Shown shown(long draws, double apartMillis, double unevenMillis) {
+        PicturePace pace = drawing(draws);
+        Random random = new Random(3);
+        int[] beats = new int[6];
+        int pictures = 0, games = 0;
+        double held = 0;
+        long now = 1_000_000_000L, before = 0, game = now;
+        while (now < 61_000_000_000L) {
+            long due = before == 0 ? now : Math.max(now, pace.due(now, BEAT));
+            if (game <= due) {
+                now = Math.max(now, game);
+                held += (now - game) / 1e6;
+                games++;
+                pace.gameCame(now);
+                game += (long) ((apartMillis + random.nextGaussian() * unevenMillis) * 1e6);
+            } else {
+                now = due;
+            }
+            long at = pace.comesUp(now, BEAT, true);
+            if (before != 0) {
+                beats[Math.min(5, (int) Math.round((at - before) / (double) BEAT))]++;
+                pictures++;
+            }
+            before = at;
+            now += draws;
+        }
+        return new Shown(beats, pictures, games, held);
+    }
+
+    /**
+     * In a full street a picture takes 9 ms and the game's frames come 30 ms and more apart. Each was
+     * begun two and a half beats on from the last, and came up two or three on by turns.
+     */
+    private static void aPictureALittleOverABeatDoesNotWaitForAGameThatIsFarOff() {
+        for (double apart : new double[] {28, 33, 40, 50}) {
+            Shown shown = shown(9_000_000L, apart, 3);
+            Checks.check(shown.beats[1] * 100 > shown.pictures * 60, "with the game's frames " + apart + " ms apart most pictures are a beat on, was " + shown.beats[1] + " of " + shown.pictures);
+            Checks.check((shown.beats[3] + shown.beats[4] + shown.beats[5]) * 100 < shown.pictures * 2, "and next to none is three or more on, was " + (shown.beats[3] + shown.beats[4] + shown.beats[5]) + " of " + shown.pictures);
+            Checks.check(shown.heldMillis < shown.games * 2.5, "and the game's frames are held up for a quarter of a picture at most, was " + shown.heldMillis / shown.games + " ms a frame");
+        }
+        for (double apart : new double[] {25, 40}) {
+            Shown shown = shown(12_000_000L, apart, 3);
+            Checks.check((shown.beats[4] + shown.beats[5]) * 100 < shown.pictures, "at 12 ms a picture none is four beats on, was " + (shown.beats[4] + shown.beats[5]) + " of " + shown.pictures);
+            Checks.check(shown.heldMillis < shown.games * 7, "and the game's frames are held up for about half a picture at most, was " + shown.heldMillis / shown.games + " ms a frame");
+        }
+    }
+
+    private static void aPictureOverABeatLeavesTheGamesNextFrameItsPlace() {
+        for (long draws : new long[] {9_000_000L, 10_000_000L, 12_000_000L}) {
+            Shown shown = shown(draws, 16.667, 0.8);
+            Checks.check(shown.beats[2] * 100 > shown.pictures * 95, "with the game at 60 and " + draws / 1e6 + " ms to a picture, every one is two beats on, was " + shown.beats[2] + " of " + shown.pictures);
+            Checks.check(shown.heldMillis < shown.games * 0.5, "and none of ours holds the game's up, was " + shown.heldMillis / shown.games + " ms a frame");
+        }
+    }
+
     /** Drawn slowly for a while, a scene gets its pictures back once it is light: the game's frames alone say so. */
     private static void picturesComeBackAfterASlowStretch() {
         PicturePace pace = drawing(9_000_000L);
         long now = 1_000_000_000L, frame = 16_666_667L;
         long shown = pace.comesUp(now, BEAT, true);
-        Checks.check(pace.due(BEAT) > now + frame, "over a beat to draw, none is due before the game's next frame");
+        Checks.check(pace.due(now, BEAT) > now + frame, "over a beat to draw, none is due before the game's next frame");
         int frames = 0;
-        while (pace.due(BEAT) > now + frame / 2 + 2_000_000 && frames < 60) {
+        while (pace.due(now, BEAT) > now + frame / 2 + 2_000_000 && frames < 60) {
             pace.gameDrew(4_000_000L);
             now += frame;
             shown = pace.comesUp(now, BEAT, true);
@@ -87,9 +147,9 @@ final class PicturePaceTests {
         Checks.check(frames < 10, "they are back within a few of the game's frames, was " + frames);
         PicturePace steady = drawing(4_000_000L);
         steady.comesUp(now, BEAT, true);
-        long due = steady.due(BEAT);
+        long due = steady.due(now, BEAT);
         steady.gameDrew(8_300_000L);
-        Checks.check(steady.due(BEAT) == due, "a frame of the game's held up at the screen says nothing of how long ours take");
+        Checks.check(steady.due(now, BEAT) == due, "a frame of the game's held up at the screen says nothing of how long ours take");
     }
 
     private static void aSlowCardIsGivenOneAtATime() {
