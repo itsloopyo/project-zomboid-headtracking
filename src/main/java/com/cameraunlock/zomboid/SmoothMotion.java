@@ -61,17 +61,143 @@ final class SmoothMotion {
         boolean mouse;
         int cursorX, cursorY;
         float perPixel;
+        /**
+         * How much further than TURN_MOST the frame is built to be turned by the mouse or the stick, and by
+         * the head: the way each is turning, signed. The world is built wider that way to match (WorldScene.cosDrawnCone).
+         */
+        float roomYaw, roomPitch, headRoomYaw, headRoomPitch;
+
+        /** Whether the frame is built to be turned further than any frame may be. */
+        boolean hasRoom() {
+            return roomYaw != 0f || roomPitch != 0f || headRoomYaw != 0f || headRoomPitch != 0f;
+        }
+
+        /** The furthest the frame may be drawn turned to the left of its own view, 0 or less, and to the right, 0 or more, less what any frame may be. */
+        float yawFrom() {
+            return Math.min(roomYaw, 0f) + Math.min(headRoomYaw, 0f);
+        }
+
+        float yawTo() {
+            return Math.max(roomYaw, 0f) + Math.max(headRoomYaw, 0f);
+        }
+
+        /** The same, down and up. */
+        float pitchFrom() {
+            return Math.min(roomPitch, 0f) + Math.min(headRoomPitch, 0f);
+        }
+
+        float pitchTo() {
+            return Math.max(roomPitch, 0f) + Math.max(headRoomPitch, 0f);
+        }
         /** When the frame's picture was first drawn. Render thread. */
         long firstDrawn;
     }
 
     /** A turn goes on at its own rate for about this long past the frame that had it, slowing: a head or a stick may have stopped since. */
     private static final double TURNS_ON_SECONDS = 0.05;
-    /** The furthest a view is drawn turned from the frame's own. The world is built for a cone 8 degrees wider than the picture. */
+    /** The furthest a view is drawn turned from the frame's own with no room asked for. The world is always built for a cone 8 degrees wider than the picture. */
     static final float TURN_MOST = (float) Math.toRadians(6);
     /** A turn faster than this between two frames is the view being put somewhere, radians a second. */
     private static final float TURN_RATE_MOST = (float) Math.toRadians(900);
 
+    /**
+     * How many times the last frame's turn a frame is built to be turned further. Its last picture is
+     * drawn two frames and more after the mouse was read for it: held to TURN_MOST, a turn of 300
+     * degrees a second stood still for a quarter of its pictures and then leapt.
+     */
+    private static final float TURNS_AHEAD = 3f;
+    /** The most room a frame is built with, by the mouse and by the head each. */
+    static final float ROOM_MOST = (float) Math.toRadians(40);
+    /** How much of the room the last frame had is kept as a turn slows. */
+    private static final float ROOM_KEPT = 0.7f;
+
+    /** How far the frame about to be built is to be built to turn, its angles being set and rates not yet called for it. Logic thread. */
+    void room(Look look, float vehicleHeading, long nanos) {
+        float seconds = (nanos - turnedAt) / 1e9f;
+        boolean goesOn = haveTurned && seconds > 0f && seconds < 0.5f;
+        roomYaw = look.roomYaw = room(goesOn, look.yaw - vehicleHeading, turned[0], roomYaw);
+        roomPitch = look.roomPitch = room(goesOn, look.pitch, turned[1], roomPitch);
+        headRoomYaw = look.headRoomYaw = room(goesOn, look.headYaw, turned[2], headRoomYaw);
+        headRoomPitch = look.headRoomPitch = room(goesOn, look.headPitch, turned[3], headRoomPitch);
+    }
+
+    private static float room(boolean goesOn, float now, float before, float had) {
+        if (!goesOn) {
+            return 0f;
+        }
+        float room = Math.clamp((float) Math.IEEEremainder(now - before, 2 * Math.PI) * TURNS_AHEAD, -ROOM_MOST, ROOM_MOST);
+        float kept = had * ROOM_KEPT;
+        if (Math.abs(room) < Math.abs(kept) && !(room * kept < 0f && Math.abs(room) > TURN_MOST)) {
+            room = kept;
+        }
+        return Math.abs(room) <= TURN_MOST ? 0f : room;
+    }
+
+    /** The widest and tallest half of a picture that takes in others, as a tangent: 85 degrees. */
+    private static final float WIDEST_TAN = 11.43f;
+    /** What a room too wide to be taken in is tried again at, and how often before it is given up. */
+    private static final float ROOM_TRIED_AT = 0.7f;
+    private static final int ROOM_TRIES = 6;
+
+    /**
+     * One picture that takes in every one the frame may be drawn turned to. A screen of 32 by 9 is most
+     * of the way to the widest there is with no turn at all, so the frame's room is made less until one does.
+     *
+     * @param frame the frame's own view
+     * @param tans  the tangents of half its width and half its height, which become those of the one that takes in all
+     */
+    static void takingIn(ViewCamera.Pose frame, Look look, float[] tans, ViewCamera.Pose out) {
+        for (int i = 0; i < ROOM_TRIES && look.hasRoom(); i++) {
+            if (takenIn(frame, look, tans, out)) {
+                return;
+            }
+            look.roomYaw *= ROOM_TRIED_AT;
+            look.roomPitch *= ROOM_TRIED_AT;
+            look.headRoomYaw *= ROOM_TRIED_AT;
+            look.headRoomPitch *= ROOM_TRIED_AT;
+        }
+        look.roomYaw = look.roomPitch = look.headRoomYaw = look.headRoomPitch = 0f;
+        out.set(frame);
+    }
+
+    private static boolean takenIn(ViewCamera.Pose frame, Look look, float[] tans, ViewCamera.Pose out) {
+        float[] yaws = {Math.min(look.yawFrom(), -TURN_MOST), 0f, Math.max(look.yawTo(), TURN_MOST)};
+        float[] pitches = {Math.min(look.pitchFrom(), -TURN_MOST), 0f, Math.max(look.pitchTo(), TURN_MOST)};
+        out.set(frame);
+        ViewCamera.turn(out, (yaws[0] + yaws[2]) / 2f, (pitches[0] + pitches[2]) / 2f, 0f, true);
+        ViewCamera.Pose view = new ViewCamera.Pose();
+        float across = tans[0], up = tans[1];
+        for (float yaw : yaws) {
+            for (float pitch : pitches) {
+                view.set(frame);
+                ViewCamera.turn(view, yaw, pitch, 0f, true);
+                for (int corner = 0; corner < 4; corner++) {
+                    float a = (corner & 1) == 0 ? -tans[0] : tans[0], u = (corner & 2) == 0 ? -tans[1] : tans[1];
+                    float x = view.forwardX + view.rightX * a + view.upX * u, y = view.forwardY + view.rightY * a + view.upY * u,
+                            z = view.forwardUp + view.rightUp * a + view.upUp * u;
+                    float ahead = x * out.forwardX + y * out.forwardY + z * out.forwardUp;
+                    if (ahead <= 0f) {
+                        return false;
+                    }
+                    across = Math.max(across, Math.abs(x * out.rightX + y * out.rightY + z * out.rightUp) / ahead);
+                    up = Math.max(up, Math.abs(x * out.upX + y * out.upY + z * out.upUp) / ahead);
+                }
+            }
+        }
+        if (across > WIDEST_TAN || up > WIDEST_TAN) {
+            return false;
+        }
+        tans[0] = across;
+        tans[1] = up;
+        return true;
+    }
+
+    /** A turn held to what the frame is built for. */
+    private static float held(float turn, float room) {
+        return Math.clamp(turn, Math.min(-TURN_MOST, room), Math.max(TURN_MOST, room));
+    }
+
+    private float roomYaw, roomPitch, headRoomYaw, headRoomPitch;
     private final float[] turned = new float[5];
     private boolean haveTurned;
     private long turnedAt;
@@ -113,8 +239,8 @@ final class SmoothMotion {
         float on = (float) (TURNS_ON_SECONDS * (1 - Math.exp(-since / TURNS_ON_SECONDS)));
         float yaw = look.mouse ? (cursorX - look.cursorX) * look.perPixel : look.yawRate * on;
         float pitch = look.mouse ? -(cursorY - look.cursorY) * look.perPixel : look.pitchRate * on;
-        yaw = Math.clamp(yaw, -TURN_MOST, TURN_MOST);
-        pitch = Math.clamp(look.pitch + Math.clamp(pitch, -TURN_MOST, TURN_MOST), -pitchMost, pitchMost) - look.pitch;
+        yaw = held(yaw, look.roomYaw);
+        pitch = Math.clamp(look.pitch + held(pitch, look.roomPitch), -pitchMost, pitchMost) - look.pitch;
         face(look, yaw, pitch, on, world);
         // The hands and the weapon on foot turn with the mouse, and the vehicle's cabin stays as it is.
         face(look, look.riding ? yaw : 0f, look.riding ? pitch : 0f, on, own);
@@ -128,12 +254,8 @@ final class SmoothMotion {
         if (look.riding) {
             ViewCamera.tilt(pose, look.tilt);
         }
-        ViewCamera.turn(pose, look.headYaw + turnOn(look.headYawRate, on), look.headPitch + turnOn(look.headPitchRate, on),
-                look.headRoll + turnOn(look.headRollRate, on), look.headAboutUp);
-    }
-
-    private static float turnOn(float rate, float on) {
-        return Math.clamp(rate * on, -TURN_MOST, TURN_MOST);
+        ViewCamera.turn(pose, look.headYaw + held(look.headYawRate * on, look.headRoomYaw), look.headPitch + held(look.headPitchRate * on, look.headRoomPitch),
+                look.headRoll + held(look.headRollRate * on, 0f), look.headAboutUp);
     }
 
     /** No picture is drawn further ahead of the game's own place than this, seconds. */

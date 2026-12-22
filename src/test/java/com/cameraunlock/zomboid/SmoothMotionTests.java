@@ -15,6 +15,8 @@ final class SmoothMotionTests {
         Checks.run("aLightCarriedGoesWithTheEye", SmoothMotionTests::aLightCarriedGoesWithTheEye);
         Checks.run("whatIsHitchedKeepsItsPlaceBehindTheEye", SmoothMotionTests::whatIsHitchedKeepsItsPlaceBehindTheEye);
         Checks.run("theViewTurnsOnWithTheMouseAndTheHead", SmoothMotionTests::theViewTurnsOnWithTheMouseAndTheHead);
+        Checks.run("aQuickTurnOfTheMouseIsFollowedToTheFramesLastPicture", SmoothMotionTests::aQuickTurnOfTheMouseIsFollowedToTheFramesLastPicture);
+        Checks.run("aFrameIsBuiltForEveryPictureItMayBeDrawnTurnedTo", SmoothMotionTests::aFrameIsBuiltForEveryPictureItMayBeDrawnTurnedTo);
         Checks.run("onlyWorkAnotherThreadWaitsForHoldsAPictureUp", SmoothMotionTests::onlyWorkAnotherThreadWaitsForHoldsAPictureUp);
     }
 
@@ -243,6 +245,81 @@ final class SmoothMotionTests {
         same(own, built(look, look.yaw + 0.04f, look.headYaw + on), "in a seat the cabin stays, and the mouse turns the view of it");
         SmoothMotion.look(look, 0.01, look.cursorX + 4000, look.cursorY, 1.5f, world, own, aim);
         same(world, built(look, look.yaw + SmoothMotion.TURN_MOST, look.headYaw + on), "never past what the world is built for");
+    }
+
+    /**
+     * Looked about with the mouse at the wheel at 43 frames a second, a frame's last picture is some
+     * 46 ms from the reading of the mouse it was built with. Held to six degrees, the view stood still and leapt.
+     */
+    private static void aQuickTurnOfTheMouseIsFollowedToTheFramesLastPicture() {
+        for (int way = -1; way <= 1; way += 2) {
+            SmoothMotion motion = new SmoothMotion();
+            SmoothMotion.Look look = new SmoothMotion.Look();
+            look.known = look.mouse = true;
+            look.perPixel = 0.0025f;
+            float speed = way * (float) Math.toRadians(300);
+            long frame = 23_000_000L, now = 1_000_000_000L;
+            for (int i = 0; i < 4; i++, now += frame) {
+                look.yaw = speed * now / 1e9f;
+                motion.room(look, 0f, now);
+                motion.rates(look, 0f, now);
+            }
+            ViewCamera.Pose world = built(look, look.yaw, look.headYaw), own = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
+            own.set(world);
+            aim.set(world);
+            int pixels = Math.round(speed * 0.046f / look.perPixel);
+            SmoothMotion.look(look, 0, look.cursorX + pixels, look.cursorY, 1.5f, world, own, aim);
+            same(world, built(look, look.yaw + pixels * look.perPixel, look.headYaw), "300 degrees a second is followed for two frames");
+            SmoothMotion.look(look, 0, look.cursorX - pixels, look.cursorY, 1.5f, world, own, aim);
+            same(world, built(look, look.yaw - way * SmoothMotion.TURN_MOST, look.headYaw), "the other way only as far as the world is always built");
+            for (int i = 0; i < 20; i++, now += frame) {
+                motion.room(look, 0f, now);
+                motion.rates(look, 0f, now);
+            }
+            Checks.check(look.roomYaw == 0f, "a view that has stopped turning asks for no room: " + look.roomYaw);
+        }
+    }
+
+    /** The rooms are looked for in one picture that takes in the rest: turned but no taller, it lost the top and bottom of the frame's own. */
+    private static void aFrameIsBuiltForEveryPictureItMayBeDrawnTurnedTo() {
+        float[] rooms = {(float) Math.toRadians(-40), 0f, (float) Math.toRadians(12), (float) Math.toRadians(40)};
+        ViewCamera.Pose frame = new ViewCamera.Pose(), wide = new ViewCamera.Pose(), view = new ViewCamera.Pose();
+        SmoothMotion.Look look = new SmoothMotion.Look();
+        float missed = 0f;
+        for (float wideTan : new float[] {1.245f, 2.49f}) {
+            for (float pitch : new float[] {-0.6f, 0f, 0.4f}) {
+                for (float yawRoom : rooms) {
+                    for (float pitchRoom : rooms) {
+                        ViewCamera.clean(frame, 10, 20, 1.6, 0.7f, pitch);
+                        look.roomYaw = look.headRoomYaw = yawRoom;
+                        look.headRoomPitch = pitchRoom;
+                        float[] tans = {wideTan, 0.7f};
+                        SmoothMotion.takingIn(frame, look, tans, wide);
+                        float turns = look.roomYaw + look.headRoomYaw, tips = look.headRoomPitch;
+                        for (int i = 0; i <= 8; i++) {
+                            for (int j = 0; j <= 8; j++) {
+                                view.set(frame);
+                                ViewCamera.turn(view, turns * i / 8f, tips * j / 8f, 0f, true);
+                                for (int k = 0; k < 81; k++) {
+                                    float a = wideTan * (k % 9 - 4) / 4f, u = 0.7f * (k / 9 - 4) / 4f;
+                                    float x = view.forwardX + view.rightX * a + view.upX * u, y = view.forwardY + view.rightY * a + view.upY * u,
+                                            z = view.forwardUp + view.rightUp * a + view.upUp * u;
+                                    float ahead = x * wide.forwardX + y * wide.forwardY + z * wide.forwardUp;
+                                    missed = Math.max(missed, Math.abs(x * wide.rightX + y * wide.rightY + z * wide.rightUp) / ahead - tans[0]);
+                                    missed = Math.max(missed, Math.abs(x * wide.upX + y * wide.upY + z * wide.upUp) / ahead - tans[1]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        look.roomYaw = (float) Math.toRadians(25);
+        look.headRoomYaw = look.headRoomPitch = 0f;
+        ViewCamera.clean(frame, 10, 20, 1.6, 0.7f, 0f);
+        SmoothMotion.takingIn(frame, look, new float[] {1.245f, 0.7f}, wide);
+        Checks.check(look.roomYaw == (float) Math.toRadians(25), "on a 16 by 9 screen a quick turn has all the room it asks for");
+        Checks.check(missed < 1e-3f, "nothing of any picture is outside the one that takes them in, but by " + missed);
     }
 
     /** Each layer of a skin made in the wait was counted as handed over, and with a crowd's to make no picture was drawn until all were done. */

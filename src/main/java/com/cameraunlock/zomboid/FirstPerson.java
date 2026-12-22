@@ -1372,14 +1372,23 @@ public final class FirstPerson {
         held = true;
         rehearsed = true;
         WorldScene.Frame scene = view.worldScene.next();
+        SmoothMotion.Look turning = scene.place.look;
+        turning.roomYaw = turning.roomPitch = turning.headRoomYaw = turning.headRoomPitch = 0f;
         if (landed) {
             if (pictureBehind) {
                 buildBehind(player, scene, behindView, view.fieldOfView.tanHalfVertical(), FieldOfView.behindScale(thirdPerson.share()));
             } else {
+                if (Part.PICTURES_BETWEEN_FRAMES.on()) {
+                    turning.yaw = yaw;
+                    turning.pitch = pitch;
+                    view.headTracking.turned(turning);
+                    view.smooth.room(turning, headingOf(vehicle), System.nanoTime());
+                }
                 scene.build(player, trackedView, aimView, eyeFromAim, view.fieldOfView.tanHalfVertical(), FieldOfView.setTanHalfVertical(), null, false);
             }
             noteMotion(player, vehicle, scene, sinceLastFrame);
-            if (spotsBySight()) {
+            // A frame built for where the view may turn to has more in it than the eye has seen.
+            if (spotsBySight() && !turning.hasRoom()) {
                 view.spotting.look(view.worldScene, scene, player, now);
             }
             view.hearing.face(trackedView, 0f, 1f);
@@ -3137,6 +3146,11 @@ public final class FirstPerson {
     /** The physics' own count of the frames it has moved vehicles in, at the last frame built. */
     private int steppedBefore;
 
+    /** The way the vehicle under the viewer faces, radians, or 0 on foot. */
+    private float headingOf(BaseVehicle vehicle) {
+        return vehicle == null ? 0f : (float) Math.atan2(view.ride.aheadY, view.ride.aheadX);
+    }
+
     /** Notes where the frame has the eye and how long the movement there took, for the picture to be drawn from where it is by then. */
     private void noteMotion(IsoPlayer player, BaseVehicle vehicle, WorldScene.Frame scene, float sinceLastFrame) {
         if (pictureBehind || GameTime.isGamePaused() || player.isDead() || vehicle != null && !view.ride.driving && Online.joined()) {
@@ -3158,7 +3172,7 @@ public final class FirstPerson {
             steppedBefore = stepped;
         }
         // The eye of the picture, less the lean and the head's own turn, which are the player's and not the movement's.
-        float heading = vehicle == null ? 0f : (float) Math.atan2(view.ride.aheadY, view.ride.aheadX);
+        float heading = headingOf(vehicle);
         view.smooth.note(eye[0], eye[1], eye[2], heading, seconds, sinceLastFrame, vehicle != null, scene.place);
         scene.place.beams = view.headlights.beams;
         scene.place.beamsAlong = vehicle != null ? view.headlights.along : null;

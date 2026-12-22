@@ -1702,13 +1702,15 @@ final class WorldScene {
      * picture leaves them out by them: see figuresLeftOut. Logic thread.
      */
     private final RoomSight.Kept roomsShown = new RoomSight.Kept(SHOWN_KEEP_NANOS);
+    /** Those of them the frame's own view saw into, and not only where it might turn to: what spotting goes by. */
+    private final RoomSight.Kept roomsSpotted = new RoomSight.Kept(SHOWN_KEEP_NANOS);
     private final RoomSight.Seen roomsShownChanged = new RoomSight.Seen();
     private final FigureRooms figuresShown = new FigureRooms();
     private static final long SHOWN_KEEP_NANOS = 500_000_000L;
 
     /** Adds the rooms the eye's picture saw into in the last half second to a set. Logic thread. */
     void roomsShownTo(RoomSight.Seen into) {
-        roomsShown.copyTo(into);
+        roomsSpotted.copyTo(into);
     }
 
     /**
@@ -4649,12 +4651,19 @@ final class WorldScene {
             if (!fromOutside || !view.flight.home()) {
                 farLand.tend(view.index, pose.eyeX, pose.eyeY);
             }
-            float cosCone = fromOutside ? -1f : cosDrawnCone(pose, flat);
+            float yawFrom = place.look.yawFrom(), yawTo = place.look.yawTo(), midway = (yawFrom + yawTo) / 2f;
+            float cosCone = fromOutside ? -1f : cosDrawnCone(pose, flat, (yawTo - yawFrom) / 2f, place.look.pitchFrom(), place.look.pitchTo());
             // A driver's mirror shows a narrow cone straight behind the vehicle, and what is in it is drawn as well.
             boolean mirrored = !fromOutside && seated && Quality.reflections(view.index) && Cabins.wheel(view.ride) != null;
             boolean glassShown = !fromOutside && !seated && view.pipeline.lookingGlassShown();
             // Looking straight up or down the view faces no way along the ground, and nothing is left out.
             float forwardX = cosCone > -1f ? pose.forwardX / flat : 0f, forwardY = cosCone > -1f ? pose.forwardY / flat : 0f;
+            if (midway != 0f) {
+                // Built for where the view turns to before the next frame as well as for where it is: from the one to the other.
+                float cos = (float) Math.cos(midway), sin = (float) Math.sin(midway), x = forwardX;
+                forwardX = x * cos - forwardY * sin;
+                forwardY = x * sin + forwardY * cos;
+            }
             aim(pose.eyeX, pose.eyeY, forwardX, forwardY, cosCone, mirrored, -view.ride.aheadX, -view.ride.aheadY);
 
             mapWx = Math.floorDiv(map.getWorldXMinTiles(), CHUNK_TILES);
@@ -5593,6 +5602,10 @@ final class WorldScene {
             return list.length() == 0 ? " none" : list.toString();
         }
 
+        /** One picture that takes in every one the frame may be drawn turned to: see SmoothMotion.takingIn. */
+        private final ViewCamera.Pose turnsTo = new ViewCamera.Pose();
+        private final float[] turnsToTans = new float[2];
+
         /**
          * Works out which rooms the eye sees into, from the openings of every chunk the picture
          * can reach, and which rooms it could see into soon, whose contents are built: see
@@ -5691,10 +5704,13 @@ final class WorldScene {
             int eyeLevel = RoomSight.levelOf(roomMap, eyeX, eyeY, level, camera.eyeUp);
             roomsSeenKept.clear();
             long eyeRegion = roomMap.region(eyeX, eyeY, eyeLevel), eyeBuilding = roomMap.building(eyeX, eyeY, eyeLevel);
-            roomWalk.walk(roomMap, openingsInReach, blocksInReach, camera, tanHalfFieldOfView * aspect, tanHalfFieldOfView, eyeRegion, eyeBuilding, roomsSeenKept);
+            turnsToTans[0] = tanHalfFieldOfView * aspect;
+            turnsToTans[1] = tanHalfFieldOfView;
+            SmoothMotion.takingIn(camera, place.look, turnsToTans, turnsTo);
+            roomWalk.walk(roomMap, openingsInReach, blocksInReach, turnsTo, turnsToTans[0], turnsToTans[1], eyeRegion, eyeBuilding, roomsSeenKept);
             if (CHECK_ROOMS) {
                 roomsSeenPlain.clear();
-                roomWalkPlain.walk(roomMap, openingsInReach, blocksInReach, camera, tanHalfFieldOfView * aspect, tanHalfFieldOfView, eyeRegion, eyeBuilding, roomsSeenPlain);
+                roomWalkPlain.walk(roomMap, openingsInReach, blocksInReach, turnsTo, turnsToTans[0], turnsToTans[1], eyeRegion, eyeBuilding, roomsSeenPlain);
                 RoomSight.Seen.check("the picture's walk", roomsSeenKept, roomsSeenPlain);
             }
             roomsSeen = roomsSeenKept;
@@ -5803,6 +5819,10 @@ final class WorldScene {
             roomsShownChanged.clear();
             roomsShown.found(roomsSeenKept, now, roomsShownChanged);
             roomsShown.expire(now, roomsShownChanged);
+            if (!place.look.hasRoom()) {
+                roomsSpotted.found(roomsSeenKept, now, null);
+            }
+            roomsSpotted.expire(now, null);
             figuresShown.fill(roomsShown, openingsInReach);
             modelRooms.fill(roomsMayShow, openingsInReach);
             if (unread && !roomsUnread) {
@@ -7484,26 +7504,42 @@ final class WorldScene {
          * anything in the picture: the angle to the picture's corners, which a pitched or rolled
          * view swings out sideways, and a margin. -1, which leaves nothing out, when the view
          * looks so far up or down that a corner points behind it or the picture has no shape yet.
+         *
+         * @param wider how much wider still each way, radians
+         * @param pitchFrom how much further down the view may be turned as well, radians, 0 or less, and pitchTo up
          */
-        private float cosDrawnCone(ViewCamera.Pose pose, float flat) {
+        private float cosDrawnCone(ViewCamera.Pose pose, float flat, float wider, float pitchFrom, float pitchTo) {
             float aspect = drawnAspect;
             if (aspect == 0f || flat <= 1e-3f) {
                 return -1f;
             }
             float widest = 0f;
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 12; i++) {
+                float pitched = i < 4 ? 0f : i < 8 ? pitchFrom : pitchTo;
+                if (i >= 4 && pitched == 0f) {
+                    continue;
+                }
                 float across = ((i & 1) == 0 ? -1f : 1f) * tanHalfFieldOfView * aspect;
-                float along = (i < 2 ? -1f : 1f) * tanHalfFieldOfView;
-                float x = pose.forwardX + pose.rightX * across + pose.upX * along;
-                float y = pose.forwardY + pose.rightY * across + pose.upY * along;
+                float along = ((i & 2) == 0 ? -1f : 1f) * tanHalfFieldOfView, ahead = 1f;
+                if (i >= 4) {
+                    float cosPitched = (float) Math.cos(pitched), sinPitched = (float) Math.sin(pitched);
+                    ahead = cosPitched - along * sinPitched;
+                    along = sinPitched + along * cosPitched;
+                }
+                float x = pose.forwardX * ahead + pose.rightX * across + pose.upX * along;
+                float y = pose.forwardY * ahead + pose.rightY * across + pose.upY * along;
                 float length = (float) Math.sqrt(x * x + y * y);
                 float cos = (x * pose.forwardX + y * pose.forwardY) / (length * flat);
                 if (length < 1e-3f || cos <= 0f) {
-                    return -1f;
+                    if (i < 4) {
+                        return -1f;
+                    }
+                    // Turned on so far, a corner of the picture is behind the eye: seen to a right angle, which spares a flick downwards the whole round.
+                    cos = 0f;
                 }
                 widest = Math.max(widest, (float) Math.acos(Math.min(1f, cos)));
             }
-            widest += CONE_MARGIN;
+            widest += CONE_MARGIN + wider;
             return widest >= Math.PI ? -1f : (float) Math.cos(widest);
         }
 
