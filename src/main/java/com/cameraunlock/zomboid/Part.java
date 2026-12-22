@@ -1,5 +1,7 @@
 package com.cameraunlock.zomboid;
 
+import java.util.Set;
+
 /**
  * The parts of the mod a row of CameraUnlock.ini switches off, each on until the player unticks
  * it. A part made of patches of the game's code is read as the game starts: off then, its patches
@@ -377,24 +379,19 @@ enum Part {
         }
     }
 
-    /** Each part's bit in what Config reads: the part's ordinal. */
-    long bit() {
-        return 1L << ordinal();
-    }
-
-    /** Every part as the file holds it at the start, by its bit, once firstPersonInVehicles has been told the file. */
-    static void start(long bits) {
+    /** Every part as the file holds it at the start, by those it has on, once firstPersonInVehicles has been told the file. */
+    static void start(Set<Part> filesOn) {
         for (Part part : values()) {
-            part.on = (bits & part.bit()) != 0;
+            part.on = filesOn.contains(part);
             part.atStart = part.patched = part.on();
         }
     }
 
-    /** The parts taken while the game runs as the file holds them now, by their bits. The rest stay as the start found them. */
-    static void take(long bits, long changed) {
+    /** The parts taken while the game runs as the file holds them now, where that is not as it held them before. The rest stay as the start found them. */
+    static void take(Set<Part> filesOn, Set<Part> before) {
         for (Part part : values()) {
-            if (part.live && (changed & part.bit()) != 0) {
-                part.on = (bits & part.bit()) != 0;
+            if (part.live && filesOn.contains(part) != before.contains(part)) {
+                part.on = filesOn.contains(part);
             }
         }
     }

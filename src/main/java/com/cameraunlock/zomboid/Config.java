@@ -3,10 +3,12 @@ package com.cameraunlock.zomboid;
 import com.cameraunlock.core.CameraUnlock;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.DoubleConsumer;
 
 /**
@@ -69,7 +71,7 @@ final class Config {
      * and each player's microphone.
      */
     record Live(float fieldOfView, float thirdPersonFieldOfView, float mouseLookSpeed, float stickLookSpeed, int own, int rules, int[] quality, int[] overheadQuality, int[] style, boolean spreadLightUpdates, int firstPerson, int thirdPerson, int firstPersonInVehicles, float hillHeight, boolean muzzleFlash, boolean crosshair, boolean regrip, int splitScreen,
-            Quality.Picture custom, boolean talkingMouths, List<String> microphones, long parts) {}
+            Quality.Picture custom, boolean talkingMouths, List<String> microphones, Set<Part> parts) {}
 
     /** The keys of [Content], in the order of Own's bits. */
     static final String[] VANILLA_KEYS = {"VanillaWeapons", "VanillaFurniture", "VanillaPictures", "VanillaPlants", "VanillaTextures", "VanillaBuildings",
@@ -785,9 +787,11 @@ final class Config {
             thirdPersons |= core.configGetInt(thirdPerson[player]) << player;
             inVehicles |= core.configGetInt(firstPersonInVehicles[player]) << player;
         }
-        long partsOn = 0;
+        Set<Part> partsOn = EnumSet.noneOf(Part.class);
         for (Part part : Part.values()) {
-            partsOn |= core.configGetInt(parts[part.ordinal()]) != 0 ? part.bit() : 0;
+            if (core.configGetInt(parts[part.ordinal()]) != 0) {
+                partsOn.add(part);
+            }
         }
         return new Live(core.configGetFloat(fieldOfView), core.configGetFloat(thirdPersonFieldOfView), core.configGetFloat(mouseLookSpeed), core.configGetFloat(stickLookSpeed), rows, changed, qualities, overheadQualities, styles, core.configGetInt(spreadLightUpdates) != 0, firstPersons, thirdPersons, inVehicles, core.configGetFloat(hillHeight), core.configGetInt(muzzleFlash) != 0, core.configGetInt(crosshair) != 0, core.configGetInt(regrip) != 0, core.configGetInt(splitScreen), picture(custom),
                 core.configGetInt(talkingMouths) != 0, List.of(microphones()), partsOn);
