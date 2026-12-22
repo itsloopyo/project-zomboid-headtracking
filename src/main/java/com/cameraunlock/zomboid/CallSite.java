@@ -43,7 +43,7 @@ final class CallSite {
      * to the patches, so it goes without its own.
      */
     private static final ClassFile WRITER = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(
-            ClassHierarchyResolver.ofResourceParsing(CallSite.class.getClassLoader()).orElse(ClassHierarchyResolver.defaultResolver())));
+            ClassHierarchyResolver.ofResourceParsing(CallSite.class.getClassLoader())));
 
     private CallSite() {}
 
