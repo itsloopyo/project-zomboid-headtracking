@@ -11,4 +11,5 @@ public final class AnimationPlayer {
     public int getSkinningBoneIndex(String name, int fallback) { throw new UnsupportedOperationException("reference stub"); }
     public org.lwjgl.util.vector.Matrix4f getModelTransformAt(int bone) { throw new UnsupportedOperationException("reference stub"); }
     public AnimatorsBoneTransform getBoneTransformAt(int bone) { throw new UnsupportedOperationException("reference stub"); }
+    public boolean isBoneTransformsNeedFirstFrame() { throw new UnsupportedOperationException("reference stub"); }
 }

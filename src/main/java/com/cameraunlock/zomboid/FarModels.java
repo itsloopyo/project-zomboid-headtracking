@@ -150,6 +150,10 @@ public final class FarModels {
         if (!(character instanceof IsoZombie zombie) || !view.firstPerson.coversTheGamesView()) {
             return alpha;
         }
+        if (zombie.hasAnimationPlayer() && zombie.getAnimationPlayer().isBoneTransformsNeedFirstFrame()) {
+            // Made a moment ago and never posed: drawn before its turn came round, it was a heap of clothes on the ground.
+            return alpha;
+        }
         IsoPlayer viewer = view.player();
         float toX = zombie.getX() - viewer.getX(), toY = zombie.getY() - viewer.getY(), up = (zombie.getZ() - viewer.getZ()) * TILES_A_LEVEL;
         float apart = toX * toX + toY * toY + up * up;
