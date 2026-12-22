@@ -1,5 +1,6 @@
 package com.cameraunlock.zomboid;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -30,9 +31,12 @@ import zombie.iso.RoomDef;
  * tall, has the openings of that room's level as well, round the room's own walls. A room with
  * none keeps the game's light alone, and is dark.
  *
- * Shares are worked out on the logic thread, from the map as RoomSight reads it: again at once
- * when the game marks a chunk the room is on (a door, a window, a curtain, a barricade), and
- * every REFRESH_NANOS otherwise, each room at its own moment. Where a room's shares change, the
+ * Shares are worked out on the logic thread, from the map as RoomSight reads it: again
+ * when the game marks a chunk the room is on (a door, a window, a curtain, a barricade, a chunk
+ * loaded beside it), and every REFRESH_NANOS otherwise, each room at its own moment. A row of
+ * chunks loading marks dozens of rooms at once, so with light updates spread out (PendingLights)
+ * a frame works out what fits in FRAME_NANOS, and a room past that keeps the shares it has until
+ * its turn. Once one has waited LATE_NANOS a frame spends LATE_FRAME_NANOS. Where a room's shares change, the
  * light of its chunks is marked (ChunkMarks.markLight), and their builds' pages are worked out
  * again: the share is in their light and nothing else. Each is written whole before it is put
  * in the table, the render thread reads what is there (sharedAt) and works out nothing, and a
@@ -48,6 +52,9 @@ final class RoomDaylight {
     static final int LEVELS_OPEN_OVER = 2;
     /** How often a room's shares are worked out again when the game has marked nothing on its chunks. */
     private static final long REFRESH_NANOS = 2_000_000_000L;
+    /** What a frame spends on rooms that have shares already, and the same while one of them has waited LATE_NANOS. */
+    private static final long FRAME_NANOS = 700_000L, LATE_FRAME_NANOS = 2_000_000L;
+    static final long LATE_NANOS = 250_000_000L;
 
     /** The map as the shares read it: RoomSight's, and how much of the day each edge lets through. */
     interface Edges extends RoomSight.Ground {
@@ -71,6 +78,9 @@ final class RoomDaylight {
         /** The openings the shares were worked out from, as Openings holds them, and the squares of the room in the box, as Openings.members has them. */
         private float[] from = new float[0];
         private long members;
+        /** The level of the room, and when it came to wait for its turn to be worked out again, 0 while it does not. */
+        private int level;
+        private long waitsSince;
 
         Shares(int fromX, int fromY, int width, int height) {
             this.fromX = fromX;
@@ -84,6 +94,11 @@ final class RoomDaylight {
         float at(int x, int y) {
             int i = x - fromX, j = y - fromY;
             return i < 0 || j < 0 || i >= width || j >= height ? 0f : share[j * width + i];
+        }
+
+        /** Whether any of its box is on the loaded map. */
+        boolean within(Loaded loaded) {
+            return fromX + width > loaded.fromX && fromY + height > loaded.fromY && fromX <= loaded.toX && fromY <= loaded.toY;
         }
 
         boolean sameAs(Shares other) {
@@ -308,6 +323,10 @@ final class RoomDaylight {
         RoomDef def = IsoWorld.instance.getMetaGrid().getRoomDefByID(room);
         box[0] = box[1] = Integer.MAX_VALUE;
         box[2] = box[3] = Integer.MIN_VALUE;
+        if (def == null) {
+            // The map's rooms were changed while this one waited its turn (begin).
+            return;
+        }
         for (RoomDef.RoomRect rect : def.rects) {
             box[0] = Math.min(box[0], rect.x);
             box[1] = Math.min(box[1], rect.y);
@@ -316,6 +335,9 @@ final class RoomDaylight {
         }
     };
     private final Rooms boxes;
+    /** The rooms waiting for their turn, the longest first, and what the frame may still spend on rooms that have shares. */
+    private final ArrayDeque<Long> waiting = new ArrayDeque<>();
+    private long left = Long.MAX_VALUE;
     /** Dev only: rooms worked out since the last asking, the time it took, and the longest one with its box's squares. */
     private long tollRooms, tollNanos, tollLongestNanos, tollLongestSquares;
 
@@ -329,8 +351,44 @@ final class RoomDaylight {
     }
 
     /**
+     * Begins a frame: with spread, the rooms waiting are worked out again while the frame's time
+     * for it lasts, one at least. Without it, all of them are, and no room waits. One that has
+     * left the loaded map meanwhile keeps the shares it has. The map is given as to share.
+     */
+    void begin(Edges map, int loadedFromX, int loadedFromY, int side, long now, boolean spread) {
+        begin(map, loadedFromX, loadedFromY, side, now, spread ? FRAME_NANOS : Long.MAX_VALUE);
+    }
+
+    void begin(Edges map, int loadedFromX, int loadedFromY, int side, long now, long nanos) {
+        synchronized (BuildThreads.SHARED) {
+            Loaded loaded = new Loaded(loadedFromX, loadedFromY, loadedFromX + side - 1, loadedFromY + side - 1);
+            left = nanos;
+            boolean any = false;
+            while (!waiting.isEmpty()) {
+                long id = waiting.peekFirst();
+                Shares shares = rooms.get(id);
+                if (shares != null && shares.waitsSince != 0L) {
+                    long over = now - shares.waitsSince < LATE_NANOS ? 0L : FRAME_NANOS - LATE_FRAME_NANOS;
+                    if (any && left <= over) {
+                        break;
+                    }
+                    if (shares.within(loaded)) {
+                        waiting.removeFirst();
+                        workOut(map, id, shares.level, loaded, now, shares).looked = now;
+                        any = true;
+                        continue;
+                    }
+                    shares.waitsSince = 0L;
+                }
+                waiting.removeFirst();
+            }
+        }
+    }
+
+    /**
      * The share of the open ground's light for a square in a room, worked out
-     * again when the game has marked the room's chunks since, or it is due. The loaded map is
+     * again when the game has marked the room's chunks since, or it is due, unless the frame has
+     * no time left for it: it then waits its turn and the share is what it was. The loaded map is
      * the square of tiles from (loadedFromX, loadedFromY), side tiles wide.
      */
     float share(Edges map, IsoGridSquare square, int loadedFromX, int loadedFromY, int side, long now) {
@@ -343,28 +401,46 @@ final class RoomDaylight {
             if (shares != null && shares.looked == now) {
                 return shares.at(square.getX(), square.getY());
             }
-            if (shares == null || shares.marks != marksOn(shares) || now >= shares.due) {
-                long began = System.nanoTime();
-                Shares made = of(map, boxes, id, square.getZ(), new Loaded(loadedFromX, loadedFromY, loadedFromX + side - 1, loadedFromY + side - 1), scratch, shares);
-                made.marks = marksOn(made);
-                // Each room at its own moment of the period, so that the rooms in sight are not all worked out on one frame.
-                made.due = now + REFRESH_NANOS + (shares == null ? Math.floorMod(id * 0x9E3779B97F4A7C15L, REFRESH_NANOS) : 0L);
-                if (shares != null && !made.sameAs(shares)) {
-                    BuildThreads.later(() -> markLight(made));
-                }
-                rooms.put(id, made);
-                shares = made;
-                long took = System.nanoTime() - began;
-                tollRooms++;
-                tollNanos += took;
-                if (took > tollLongestNanos) {
-                    tollLongestNanos = took;
-                    tollLongestSquares = (long) made.width * made.height;
+            if (shares == null) {
+                shares = workOut(map, id, square.getZ(), new Loaded(loadedFromX, loadedFromY, loadedFromX + side - 1, loadedFromY + side - 1), now, null);
+            } else if (shares.waitsSince == 0L && (shares.marks != marksOn(shares) || now >= shares.due)) {
+                if (left > 0L) {
+                    shares = workOut(map, id, square.getZ(), new Loaded(loadedFromX, loadedFromY, loadedFromX + side - 1, loadedFromY + side - 1), now, shares);
+                } else {
+                    shares.waitsSince = now;
+                    shares.level = square.getZ();
+                    waiting.addLast(id);
                 }
             }
             shares.looked = now;
             return shares.at(square.getX(), square.getY());
         }
+    }
+
+    /** Works out a room's shares, from the ones it has where it has any, and keeps them. */
+    private Shares workOut(Edges map, long id, int level, Loaded loaded, long now, Shares was) {
+        long began = System.nanoTime();
+        Shares made = of(map, boxes, id, level, loaded, scratch, was);
+        made.level = level;
+        made.waitsSince = 0L;
+        made.marks = marksOn(made);
+        // Each room at its own moment of the period, so that the rooms in sight are not all worked out on one frame.
+        made.due = now + REFRESH_NANOS + (was == null ? Math.floorMod(id * 0x9E3779B97F4A7C15L, REFRESH_NANOS) : 0L);
+        if (was != null && !made.sameAs(was)) {
+            BuildThreads.later(() -> markLight(made));
+        }
+        rooms.put(id, made);
+        long took = System.nanoTime() - began;
+        if (was != null) {
+            left -= took;
+        }
+        tollRooms++;
+        tollNanos += took;
+        if (took > tollLongestNanos) {
+            tollLongestNanos = took;
+            tollLongestSquares = (long) made.width * made.height;
+        }
+        return made;
     }
 
     /** The marks on the chunks a room's box is on and the ring round it, which hold the walls of its south and east edges. */
@@ -402,6 +478,7 @@ final class RoomDaylight {
     /** Lets go of every room: the map they are of is gone. */
     void forget() {
         rooms.clear();
+        waiting.clear();
     }
 
     /** Dev only: the rooms worked out since the last asking and what they cost. */

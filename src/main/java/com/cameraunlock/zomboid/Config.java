@@ -362,7 +362,8 @@ final class Config {
         spreadLightUpdates = localBool("Optimizations", "SpreadLightUpdates",
                 "true: when the game relights many places at once, the first person view takes in their new light over the next few\n"
                         + "frames, nearest first, so driving past lights stutters less. false: all of it in the frame the game relights it,\n"
-                        + "so a far light change can show about a tenth of a second sooner, in longer frames.",
+                        + "so a far light change can show about a tenth of a second sooner, in longer frames. The daylight that comes\n"
+                        + "into rooms is worked out again the same way, a few rooms a frame or all at once.",
                 writable | live, true);
         describeParts("Optimizations");
 

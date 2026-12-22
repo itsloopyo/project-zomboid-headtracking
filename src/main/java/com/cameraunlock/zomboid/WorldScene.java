@@ -4658,6 +4658,7 @@ final class WorldScene {
             mapWx = Math.floorDiv(map.getWorldXMinTiles(), CHUNK_TILES);
             mapWy = Math.floorDiv(map.getWorldYMinTiles(), CHUNK_TILES);
             mapSide = IsoChunkMap.chunkGridWidth;
+            roomDaylight.begin(roomMap, mapWx * CHUNK_TILES, mapWy * CHUNK_TILES, mapSide * CHUNK_TILES, start, PendingLights.spread());
             // Before the chunks are built, so that a room the eye has just come to see is built in this frame.
             seeRooms(map, level, fromOutside, start);
             if (frames % FORGET_EVERY_FRAMES == 0) {

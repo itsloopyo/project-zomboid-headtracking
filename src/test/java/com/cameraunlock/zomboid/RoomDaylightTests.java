@@ -18,6 +18,8 @@ final class RoomDaylightTests {
         Checks.run("thereIsNoDaylightAtNight", RoomDaylightTests::thereIsNoDaylightAtNight);
         Checks.run("sharesWorkedOutAgainFromTheSameOpeningsAreKept", RoomDaylightTests::sharesWorkedOutAgainFromTheSameOpeningsAreKept);
         Checks.run("aShareChangeMarksTheLightOfTheRoomsChunksAndTellsNone", RoomDaylightTests::aShareChangeMarksTheLightOfTheRoomsChunksAndTellsNone);
+        Checks.run("aRoomPastTheFramesTimeKeepsItsSharesUntilItsTurn", RoomDaylightTests::aRoomPastTheFramesTimeKeepsItsSharesUntilItsTurn);
+        Checks.run("roomsWaitInTurnAndOnesOffTheMapKeepTheirShares", RoomDaylightTests::roomsWaitInTurnAndOnesOffTheMapKeepTheirShares);
         Checks.run("aLowSunTurnsARoomsDaylightGold", RoomDaylightTests::aLowSunTurnsARoomsDaylightGold);
         Checks.run("aScratchKeptFromRoomToRoomReadsTheMapAfresh", RoomDaylightTests::aScratchKeptFromRoomToRoomReadsTheMapAfresh);
     }
@@ -124,6 +126,97 @@ final class RoomDaylightTests {
         check(boarded < first, "a window letting in less gives the room less: " + first + " then " + boarded);
         check(lightMarksRoundTheRoom() == lit + 2, "and marks the light of the room's two chunks: " + (lightMarksRoundTheRoom() - lit));
         check(ChunkMarks.told(0, 0) + ChunkMarks.told(1, 0) == told, "and tells neither, as nothing but the light of their builds is otherwise");
+    }
+
+    private static void aRoomPastTheFramesTimeKeepsItsSharesUntilItsTurn() {
+        RoomSightTests.Plan plan = house().opening(4, 1, 0, true, RoomSight.SEE);
+        Lit bare = new Lit(plan), boarded = new Lit(plan).passing(4, 1, 0, true, 0.3f);
+        RoomDaylight daylight = new RoomDaylight((room, box) -> System.arraycopy(BOXES.get(room), 0, box, 0, 4));
+        zombie.iso.IsoGridSquare square = new zombie.iso.IsoCell().square(4, 3, 0);
+        square.setRoomID(ROOM);
+        long due = 10_000_000_000L, frame = 16_000_000L;
+        daylight.begin(bare, -FAR, -FAR, 2 * FAR, 1L, 0L);
+        float first = daylight.share(bare, square, -FAR, -FAR, 2 * FAR, 1L);
+        check(first > 0f, "a room with no shares is worked out whatever the frame has left: " + first);
+        daylight.begin(boarded, -FAR, -FAR, 2 * FAR, due, 0L);
+        float kept = daylight.share(boarded, square, -FAR, -FAR, 2 * FAR, due);
+        check(kept == first, "with no time left it keeps the shares it has: " + kept);
+        // Nothing need ask for it again.
+        int lit = lightMarksRoundTheRoom();
+        daylight.begin(boarded, -FAR, -FAR, 2 * FAR, due + frame, 0L);
+        check(lightMarksRoundTheRoom() == lit + 2, "the next frame works it out unasked and marks the light of its chunks: " + (lightMarksRoundTheRoom() - lit));
+        float after = daylight.share(boarded, square, -FAR, -FAR, 2 * FAR, due + frame);
+        check(after < first, "and it has its new share: " + after);
+        daylight.begin(bare, -FAR, -FAR, 2 * FAR, 2 * due, Long.MAX_VALUE);
+        check(daylight.share(bare, square, -FAR, -FAR, 2 * FAR, 2 * due) == first, "with light updates not spread out it is worked out in the frame it is due in");
+    }
+
+    /** Twenty rooms of one square each in a row, ids 1 to 20, open to the day by as much as given. */
+    private static RoomDaylight.Edges row(float through) {
+        return new RoomDaylight.Edges() {
+            @Override
+            public float through(int x, int y, int z, boolean north) {
+                return north && y == 0 ? through : 0f;
+            }
+
+            @Override
+            public long region(int x, int y, int z) {
+                return y == 0 && z == 0 && x >= 1 && x <= 20 ? x : RoomSight.OUTSIDE;
+            }
+
+            @Override
+            public int edge(int x, int y, int z, boolean north) {
+                return RoomSight.SHUT;
+            }
+
+            @Override
+            public boolean floored(int x, int y, int z) {
+                return true;
+            }
+
+            @Override
+            public float floorUp(float x, float y, int z) {
+                return 0f;
+            }
+
+            @Override
+            public long building(int x, int y, int z) {
+                return region(x, y, z);
+            }
+        };
+    }
+
+    private static void roomsWaitInTurnAndOnesOffTheMapKeepTheirShares() {
+        RoomDaylight daylight = new RoomDaylight((room, box) -> {
+            box[0] = box[2] = (int) room;
+            box[1] = box[3] = 0;
+        });
+        RoomDaylight.Edges bare = row(1f), boarded = row(0.2f);
+        zombie.iso.IsoCell cell = new zombie.iso.IsoCell();
+        zombie.iso.IsoGridSquare[] squares = new zombie.iso.IsoGridSquare[21];
+        long due = 10_000_000_000L, frame = 16_000_000L;
+        daylight.begin(bare, -FAR, -FAR, 2 * FAR, 1L, 0L);
+        for (int room = 1; room <= 20; room++) {
+            squares[room] = cell.square(room, 0, 0);
+            squares[room].setRoomID(room);
+            daylight.share(bare, squares[room], -FAR, -FAR, 2 * FAR, 1L);
+        }
+        float first = daylight.sharedAt(squares[1]);
+        daylight.begin(boarded, -FAR, -FAR, 2 * FAR, due, 0L);
+        for (int room = 1; room <= 20; room++) {
+            daylight.share(boarded, squares[room], -FAR, -FAR, 2 * FAR, due);
+        }
+        for (int turn = 1; turn <= 10; turn++) {
+            daylight.begin(boarded, -FAR, -FAR, 2 * FAR, due + turn * frame, 0L);
+            for (int room = 1; room <= 20; room++) {
+                check(daylight.sharedAt(squares[room]) < first == room <= turn, "with no time to spare one room a frame has its turn, in order: room " + room + " after " + turn);
+            }
+        }
+        // The map has moved on: rooms 11 to 15 are off it.
+        daylight.begin(boarded, 16, -FAR, 2 * FAR, due + 11 * frame, Long.MAX_VALUE);
+        for (int room = 11; room <= 20; room++) {
+            check(daylight.sharedAt(squares[room]) < first == room >= 16, "a room off the loaded map keeps its shares, and one on it has its turn: room " + room);
+        }
     }
 
     /** The light marks round the chunk at 0, 0, which ROOM's box (1 to 8 across, 1 to 6 down) shares with the chunk at 1, 0. */
