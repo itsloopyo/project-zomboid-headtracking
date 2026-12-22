@@ -252,6 +252,11 @@ enum Part {
             "true: what a building's room names say, what kind of place each room is, whether the building is a home and what\n"
                     + "each picture shows are worked out once and kept. The rooms and their pictures come out the same.\n"
                     + "false: they are worked out again for each room, which can hitch in a tall building."),
+    UNCHANGED_LIGHT_SKIPPED("Optimizations", "UnchangedLightSkipped", true, false,
+            "true: when the game marks the light of part of the map as changed, the first person view first checks whether\n"
+                    + "what it shows there is any different, and leaves alone what is not. The light is the same, though a canopy lit\n"
+                    + "by a generator can come on a few seconds later. false: it works the light out again for every chunk near a\n"
+                    + "mark, which takes time on a drive. Needs ChunkChangeCounts."),
     SPRITE_READING_SPREAD("Optimizations", "SpriteReadingSpread", true, false,
             "true: what the first person view measures of the game's sprites as new ones come near is spread over a few\n"
                     + "pictures. false: all that is waiting on one sheet of sprites is measured in one picture, which can stutter\n"

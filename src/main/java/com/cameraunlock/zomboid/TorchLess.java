@@ -481,7 +481,7 @@ final class TorchLess {
                     if (wx != markedWx || wy != markedWy) {
                         markedWx = wx;
                         markedWy = wy;
-                        BuildThreads.later(() -> ChunkMarks.markLight(wx, wy));
+                        BuildThreads.later(() -> ChunkMarks.markLight(wx, wy, of.level));
                     }
                 }
             }

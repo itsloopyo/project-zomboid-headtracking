@@ -49,13 +49,15 @@ public final class ChunkMarks {
     private static final AtomicIntegerArray things = new AtomicIntegerArray(SIDE * SIDE), lights = new AtomicIntegerArray(SIDE * SIDE),
             structures = new AtomicIntegerArray(SIDE * SIDE);
     /** The levels an object may be marked on by its level: the game's map has none lower or higher. */
-    private static final int LEVELS = 64, LOWEST_LEVEL = -32;
+    static final int LEVELS = 64, LOWEST_LEVEL = -32;
     /**
      * The marks for an object by the level they were on, and those that came with no level or
      * one outside the levels counted. A vine growing on the ground had every level of a tower
      * the chunk is part of read again for the finish of its walls.
      */
     private static final AtomicIntegerArray builtLevels = new AtomicIntegerArray(SIDE * SIDE * LEVELS), builtLoose = new AtomicIntegerArray(SIDE * SIDE);
+    /** The marks for light in the same way, those with no level among them the ones for the day a room lets in: see LightChanges. */
+    private static final AtomicIntegerArray lightLevels = new AtomicIntegerArray(SIDE * SIDE * LEVELS), lightLoose = new AtomicIntegerArray(SIDE * SIDE);
     /**
      * Raised by the mod itself, on the logic thread alone, for a chunk whose builds were told
      * something that is now otherwise and that no reading of the chunk would show: how a roof
@@ -109,11 +111,11 @@ public final class ChunkMarks {
 
     /**
      * Called by the game where it marks a level of a chunk's texture as to be drawn again: see
-     * Agent.chunkMarkPatches. The light is counted for the chunk, whatever level it was marked on.
+     * Agent.chunkMarkPatches.
      */
     public static void lit(FBORenderLevels levels, int level, long flags) {
         if ((flags & LIGHTING) != 0L) {
-            marked(levels.getChunk(), LIGHTING, LOWEST_LEVEL - 1);
+            marked(levels.getChunk(), LIGHTING, level);
         }
     }
 
@@ -173,7 +175,7 @@ public final class ChunkMarks {
             built(slot, level);
         }
         if ((flags & LIGHTING) != 0L) {
-            lights.getAndIncrement(slot);
+            light(slot, level);
         }
         if (COUNTED) {
             for (int bit = 0; bit < 16; bit++) {
@@ -226,15 +228,15 @@ public final class ChunkMarks {
      * otherwise, though the game has marked nothing there (TorchLess, RoomDaylight). Counted as
      * the game's light marks are, so the pages of the builds round the chunk are worked out again.
      */
-    static void markLight(int wx, int wy) {
-        lights.getAndIncrement(slot(wx, wy));
+    static void markLight(int wx, int wy, int level) {
+        light(slot(wx, wy), level);
     }
 
-    /** The same for every chunk from (minWx, minWy) to (maxWx, maxWy). */
+    /** The same on every level of every chunk from (minWx, minWy) to (maxWx, maxWy). */
     static void markLight(int minWx, int minWy, int maxWx, int maxWy) {
         for (int wx = minWx; wx <= maxWx; wx++) {
             for (int wy = minWy; wy <= maxWy; wy++) {
-                lights.getAndIncrement(slot(wx, wy));
+                light(slot(wx, wy), LOWEST_LEVEL - 1);
             }
         }
     }
@@ -315,6 +317,31 @@ public final class ChunkMarks {
      */
     public static void bodyGone(int x, int y) {
         things.getAndIncrement(slot(Math.floorDiv(x, WorldScene.CHUNK_TILES), Math.floorDiv(y, WorldScene.CHUNK_TILES)));
+    }
+
+    /** The level's count goes up before the whole: who has read the whole then finds each level it counts. */
+    private static void light(int slot, int level) {
+        if (level >= LOWEST_LEVEL && level < LOWEST_LEVEL + LEVELS) {
+            lightLevels.getAndIncrement(slot * LEVELS + level - LOWEST_LEVEL);
+        } else {
+            lightLoose.getAndIncrement(slot);
+        }
+        lights.getAndIncrement(slot);
+    }
+
+    /** The marks for light at a place of the table. */
+    static int lights(int slot) {
+        return lights.get(slot);
+    }
+
+    /** Those of them made on a level, by its place from LOWEST_LEVEL. */
+    static int lightsOn(int slot, int level) {
+        return lightLevels.get(slot * LEVELS + level);
+    }
+
+    /** Those made with no level. */
+    static int lightsLoose(int slot) {
+        return lightLoose.get(slot);
     }
 
     private static void built(int slot, int level) {

@@ -310,6 +310,7 @@ public final class Tests {
         Checks.run("GameFixTests", GameFixTests::run);
         Checks.run("MarkTests", MarkTests::run);
         Checks.run("PendingLightsTests", PendingLightsTests::run);
+        Checks.run("LightChangesTests", LightChangesTests::run);
         Checks.run("BesideTests", BesideTests::run);
         Checks.run("SpottingTests", SpottingTests::run);
         Checks.run("FarLandTests", FarLandTests::run);

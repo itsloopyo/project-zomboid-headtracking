@@ -156,6 +156,8 @@ final class WorldScene {
     final FarLand farLand = new FarLand();
     /** The game's light of each square the builds read, by its lighting engine's pass. Logic thread. */
     private final SquareLights squareLights = new SquareLights();
+    /** Which chunks' pages the game's light marks change anything for. Logic thread. */
+    private final LightChanges lightChanges = new LightChanges();
     /** The squares the characters of the last frames stood on, whose light each frame gathers: see FigureLights. Logic thread. */
     private final FigureLights.Stood figuresStood = new FigureLights.Stood();
     /**
@@ -462,6 +464,10 @@ final class WorldScene {
          * holds a square of a room lit as the game has it, whose light is at least the day it lets in.
          */
         int pageMarks;
+        /** When what the page reads had last changed as it was last worked out (LightChanges.changedRound), or NEVER for one not set against it. */
+        long pageLight;
+        /** The storeys held (Frame.heldRound) and the lamps burning (Frame.lampsRound) as it was: neither is marked when it changes. */
+        long pageHeld, pageLamps;
         long pageDay;
         boolean pageDaylit;
         /** The levels of the chunk the page was read from, which a refresh reads again but for those of the viewer's building held (Frame.relightPage). */
@@ -1929,10 +1935,11 @@ final class WorldScene {
      * of the game, the levels read, the records that came out changed and those that could not be
      * worked out again, with the refreshes that told their chunk so, the refreshes left for a
      * later frame, those made over the frame's time for having waited theirs, and those that
-     * changed nothing.
+     * changed nothing. And the refreshes spared for nothing the page reads having changed
+     * (LightChanges), and of them, with AUDIT_PAGES, those that would have changed something.
      */
     private long tollRefreshes, tollRefreshNanos, tollRefreshesFromSums, tollRefreshFromSumsNanos, tollRefreshReadNanos, tollRefreshAsks, tollRefreshLevels, tollRefreshChanged,
-            tollRefreshUnworked, tollRefreshTold, tollRefreshPutOff, tollRefreshWaited, tollRefreshNothing;
+            tollRefreshUnworked, tollRefreshTold, tollRefreshPutOff, tollRefreshWaited, tollRefreshNothing, tollRefreshSpared, tollSparedNanos, tollSparedWrongly, tollRefreshUnset, tollRefreshDay;
     /**
      * Dev only: of the frames since tolls was last asked, how many made each count of refreshes,
      * and how many spent each step of REFRESH_TOLL_STEP_NANOS on them, the last of each for that
@@ -1980,6 +1987,9 @@ final class WorldScene {
                 tollRefreshMostNanos / 1e6, tollRefreshReadNanos / 1e6, tollRefreshReadNanos / 1e6 / perFrame, tollRefreshAsks, (double) tollRefreshAsks / perFrame,
                 tollRefreshLevels, tollRefreshChanged, tollRefreshUnworked, tollRefreshTold, tollRefreshNothing, tollRefreshPutOff, tollRefreshWaited);
         told += String.format(Locale.ROOT, ", builds found changed with nothing but light marked %d", tollBuiltLit);
+        told += String.format(Locale.ROOT, ", refreshes spared %d in %.1f ms (wrongly %s), levels read for it %d, refreshed with nothing to set against %d, for the day %d, stamped for %s", tollRefreshSpared, tollSparedNanos / 1e6, AUDIT_PAGES ? Long.toString(tollSparedWrongly) : "not audited",
+                lightChanges.levelsRead, tollRefreshUnset, tollRefreshDay, lightChanges.why());
+        tollRefreshSpared = tollSparedNanos = tollSparedWrongly = tollRefreshUnset = tollRefreshDay = lightChanges.levelsRead = 0;
         tollRefreshes = tollRefreshNanos = tollRefreshesFromSums = tollRefreshFromSumsNanos = tollRefreshReadNanos = tollRefreshAsks = tollRefreshLevels = tollRefreshChanged = tollRefreshUnworked
                 = tollRefreshTold = tollRefreshPutOff = tollRefreshWaited = tollRefreshNothing = 0;
         Arrays.fill(tollRefreshCounts, 0L);
@@ -2153,6 +2163,7 @@ final class WorldScene {
             }
         }
         squareLights.forget();
+        lightChanges.forget();
         roomDaylight.forget();
         figuresStood.forget();
         leafTrees.setDown();
@@ -2697,6 +2708,7 @@ final class WorldScene {
             }
         }
         squareLights.forgetOutside(mapWx, mapWy, mapSide);
+        lightChanges.forgetOutside(mapWx, mapWy, mapSide);
         roomDaylight.forgetOutside(mapWx, mapWy, mapSide);
         // On the map and a step off it, as ChunkBuffers.kept keeps builds.
         ChunkMarks.keepTellings(view.index, mapWx - 1, mapWy - 1, mapSide + 2);
@@ -4325,6 +4337,7 @@ final class WorldScene {
                 // Another save, loaded without leaving the game: every build is of the world before.
                 builtIn = new WeakReference<>(cell);
                 squareLights.forget();
+                lightChanges.forget();
                 roomDaylight.forget();
                 for (Frame scene : scenes) {
                     scene.lampsBurning.clear();
@@ -4816,8 +4829,8 @@ final class WorldScene {
             boolean held = !missing && still && trusted;
             boolean waited = missing || (every > 1 ? since >= every * NANOS_A_FRAME_COUNTED * (held ? 2 : 1)
                     : held ? since >= UNCHANGED_READ_EVERY_NANOS : !stands || since >= CHANGING_BUILT_EVERY_NANOS);
-            // Dev only: the lighting engine's pass before anything of the chunk's light is read, for auditAgedBuild.
-            int passAtStart = AUDIT_PAGES ? LightingJNI.getUpdateCounter(playerIndex) : 0;
+            // The lighting engine's pass before anything of the chunk's light is read: see lightChangedSince.
+            int passAtStart = LightingJNI.getUpdateCounter(playerIndex);
             // With the game telling of its changes, a chunk nothing has been said of is not read:
             // not marked by the game but for its light, which its page follows, nor told of by the
             // mod, nor waiting on the map to load round it, with its heights and what every build
@@ -5101,7 +5114,7 @@ final class WorldScene {
                         }
                     }
                     walk.handedNanos += handOff(chunk, chunkX, chunkY, lowest, fresh, toldSoFar, slot, cause, unchanged && (cause == MOVED || cause == AGED), current,
-                            marks - things, pose);
+                            marks - things, passAtStart, pose);
                     if (missing) {
                         return;
                     }
@@ -5236,7 +5249,7 @@ final class WorldScene {
                 grown.users++;
                 (aside ? builtAheadOf : shown).add(grown);
             }
-            followLight(walk, chunk, current, slot, marks - things, gridX, gridY, distance, faced && !aside, handedNow);
+            followLight(walk, chunk, current, slot, marks - things, gridX, gridY, distance, faced && !aside, handedNow, passAtStart);
             if (lightOnly && current.builtFrame == frames && cause == CHANGED) {
                 tollBuiltLit++;
             }
@@ -5291,7 +5304,7 @@ final class WorldScene {
         }
 
         /** Has a chunk's page hold the light the frame shows it in. lit counts what has been marked of its light, and faced is whether the view takes it in. */
-        private void followLight(Walk walk, IsoChunk chunk, ChunkMeshes current, int slot, int lit, int gridX, int gridY, float distance, boolean faced, boolean handedNow) {
+        private void followLight(Walk walk, IsoChunk chunk, ChunkMeshes current, int slot, int lit, int gridX, int gridY, float distance, boolean faced, boolean handedNow, int passAtStart) {
             // A build made in this frame has its page from the light of now. One a sum kept in this frame has its
             // page worked out again from the light the sum read and holds none of. Otherwise the page is refreshed
             // once the light round the chunk has been marked since the page was last read, or the day it lights rooms
@@ -5302,15 +5315,18 @@ final class WorldScene {
             // as a step of the day leaves every page that holds a room stale in one frame and they come due together.
             if (current.builtFrame == frames) {
                 current.pageMarks = lit;
+                current.pageLight = lightChangedSince(chunk, passAtStart);
+                current.pageHeld = heldRound(chunk);
                 current.pageDay = dayCode();
                 current.pageDaylit = readDaylit;
                 current.pageFrom = Math.max(walk.lowest, chunk.getMinLevel());
                 current.pageTo = chunk.getMaxLevel();
+                current.pageLamps = lampsLit(chunk, current.pageFrom, current.pageTo);
                 current.pageWaitsNanos = 0L;
             }
             boolean fromSum = !handedNow && current.checkedFrame == frames && current.builtFrame != frames;
             boolean refreshes = !handedNow && walk.telling && faced && !rehearsing && current.builtFrame != frames;
-            boolean stale = current.pageMarks != lit || current.pageDaylit && current.pageDay != dayCode();
+            boolean dayMoved = current.pageDaylit && current.pageDay != dayCode(), stale = current.pageMarks != lit || dayMoved;
             boolean refreshesLate = refreshesNow > 0 && refreshNanosNow > REFRESH_NANOS_A_FRAME / walk.sharing;
             boolean pageWaited = current.pageWaitsNanos != 0L && walk.start - current.pageWaitsNanos >= CHANGED_WAITS_NANOS;
             if (!fromSum && refreshes && stale && refreshesLate && (!pageWaited || waitedPastNow)) {
@@ -5323,8 +5339,28 @@ final class WorldScene {
                 if (!fromSum) {
                     surround(walk.map, chunk, gridX, gridY, walk.side);
                 }
+                long changedAt = lightChangedSince(chunk, passAtStart), heldNow = heldRound(chunk), lampsNow = lampsLit(chunk, current.pageFrom, current.pageTo);
+                if (!fromSum && changedAt != LightChanges.NEVER && changedAt <= current.pageLight && !dayMoved && heldNow == current.pageHeld && lampsNow == current.pageLamps) {
+                    current.pageMarks = lit;
+                    current.pageWaitsNanos = 0L;
+                    long spared = System.nanoTime() - refreshing;
+                    refreshNanosNow += spared;
+                    tollSparedNanos += spared;
+                    tollRefreshSpared++;
+                    if (AUDIT_PAGES && refresh(chunk, current, slot, false) > 0) {
+                        tollSparedWrongly++;
+                    }
+                    return;
+                }
+                if (!fromSum) {
+                    tollRefreshUnset += current.pageLight == LightChanges.NEVER ? 1 : 0;
+                    tollRefreshDay += dayMoved ? 1 : 0;
+                }
                 int changed = refresh(chunk, current, slot, fromSum);
                 current.pageMarks = lit;
+                current.pageLight = changedAt;
+                current.pageHeld = heldNow;
+                current.pageLamps = lampsNow;
                 current.pageWaitsNanos = 0L;
                 long took = System.nanoTime() - refreshing;
                 refreshesNow++;
@@ -5351,6 +5387,120 @@ final class WorldScene {
                 tollUnmarkedRead[away]++;
                 tollUnmarkedChanged[away] += refresh(chunk, current, slot, false) > 0 ? 1 : 0;
             }
+        }
+
+        /**
+         * When what the chunk's page reads of the light last changed, for a page worked out since
+         * the lighting engine's pass given was asked, or about to be: the chunk is to have been
+         * surrounded (surround). NEVER once the engine has gone on to another pass, as the page
+         * may then be of the light before, and with UnchangedLightSkipped off.
+         */
+        private long lightChangedSince(IsoChunk chunk, int passGiven) {
+            int pass = LightingJNI.getUpdateCounter(playerIndex);
+            if (pass != passGiven || !Part.UNCHANGED_LIGHT_SKIPPED.on()) {
+                return LightChanges.NEVER;
+            }
+            lightPass = pass;
+            synchronized (BuildThreads.SHARED) {
+                for (IsoChunk each : around) {
+                    if (each == null) {
+                        continue;
+                    }
+                    settling = each;
+                    lightChanges.settle(each.wx, each.wy, each.getMinLevel(), each.getMaxLevel(), settled);
+                }
+                settling = null;
+            }
+            return lightChanges.changedRound(chunk.wx, chunk.wy);
+        }
+
+        /** The chunk being settled. */
+        private IsoChunk settling;
+        private final LightChanges.Squares settled = new LightChanges.Squares() {
+            private long roomTold;
+            private int roomToldAt = -1;
+
+            @Override
+            public byte read(int x, int y, int z, float[] lights, int at) {
+                IsoGridSquare square = settling.getGridSquare(x, y, z);
+                if (square == null) {
+                    return 0;
+                }
+                // As readLights reads it: a square neither seen nor of a room seen is lit by none of its colour, and on a
+                // drive those are most of what the game marks.
+                IsoGridSquare hallFloor = z == 0 && square.getFloor() != null ? null : TallHalls.floorOf(cell, square);
+                IsoGridSquare lighting = hallFloor != null ? hallFloor : square;
+                boolean inRoom = square.getRoomID() != -1L, litInRoom = lighting.getRoomID() != -1L, seen = square.isSeen(playerIndex);
+                if (seen || (litInRoom ? asTheGameShows || gamesView || roomSeen(lighting.getRoomID()) : z < 0)) {
+                    ColorInfo asLit = squareLights.of(square, playerIndex, lightPass);
+                    // With the torch and the headlights in it, as lamplit asks.
+                    lights[at + 4] = seen && inRoom && Math.max(asLit.r, Math.max(asLit.g, asLit.b)) > LAMPLIT ? 1f : 0f;
+                    ColorInfo light = view.torchLess.light(square, asLit, torchless);
+                    lights[at] = light.r;
+                    lights[at + 1] = light.g;
+                    lights[at + 2] = light.b;
+                } else {
+                    lights[at] = LightChanges.UNREAD;
+                }
+                lights[at + 3] = litInRoom ? dayShare(lighting) : 0f;
+                return (byte) (LightChanges.THERE | (seen ? LightChanges.SEEN : 0) | (inRoom ? LightChanges.ROOM : 0)
+                        | (inRoom && square.isCanSee(playerIndex) ? LightChanges.IN_SIGHT : 0));
+            }
+
+            @Override
+            public void roomMoved(int x, int y, int z) {
+                IsoGridSquare square = settling.getGridSquare(x, y, z);
+                long room = square == null ? -1L : square.getRoomID();
+                int moves = lightChanges.seenMoves();
+                // Squares side by side are mostly of one room, whose chunks are stamped once for them.
+                if (room == -1L || room == roomTold && moves == roomToldAt) {
+                    return;
+                }
+                for (RoomDef.RoomRect rect : IsoWorld.instance.getMetaGrid().getRoomDefByID(room).rects) {
+                    for (int wx = Math.floorDiv(rect.x, CHUNK_TILES); wx <= Math.floorDiv(rect.x + rect.w - 1, CHUNK_TILES); wx++) {
+                        for (int wy = Math.floorDiv(rect.y, CHUNK_TILES); wy <= Math.floorDiv(rect.y + rect.h - 1, CHUNK_TILES); wy++) {
+                            lightChanges.stampWhole(wx, wy);
+                        }
+                    }
+                }
+                roomTold = room;
+                roomToldAt = lightChanges.seenMoves();
+            }
+        };
+
+        /** The storeys of the viewer's building a refresh of the chunk's page keeps the records of, as one number: 0 for a chunk not of it. */
+        private long heldRound(IsoChunk chunk) {
+            return heldStorey(chunk) == Integer.MAX_VALUE ? 0L : (long) heldFrom << 32 | heldUnder & 0xffffffffL;
+        }
+
+        /**
+         * The lamps that light the rooms on a chunk and the ring of squares round it on the levels
+         * given, as one number: which burn near it, and which of its rooms have their lights on.
+         * The game switches both with nothing marked, and by day with no square's light changed.
+         * The chunk is to have been surrounded (surround).
+         */
+        private long lampsLit(IsoChunk chunk, int from, int to) {
+            int chunkX = chunk.wx * CHUNK_TILES, chunkY = chunk.wy * CHUNK_TILES;
+            lampsRound(chunkX, chunkY);
+            long sum = SUM_FROM;
+            for (int i = 0; i < lampsNear.size(); i++) {
+                IsoLightSource lamp = lampsNear.get(i);
+                sum = sum(sum(sum(sum(sum, lamp.x), lamp.y), lamp.z), lamp.radius);
+            }
+            IsoRoom last = null;
+            for (int z = from; z <= to; z++) {
+                for (int x = chunkX - 1; x <= chunkX + CHUNK_TILES; x++) {
+                    for (int y = chunkY - 1; y <= chunkY + CHUNK_TILES; y++) {
+                        IsoGridSquare square = squareAt(chunkX, chunkY, x, y, z);
+                        IsoRoom room = square == null ? null : square.getRoom();
+                        if (room != null && room != last) {
+                            last = room;
+                            sum = sum(sum, roomLightsOn(room) ? 1 : 0);
+                        }
+                    }
+                }
+            }
+            return sum;
         }
 
         /**
@@ -6214,7 +6364,7 @@ final class WorldScene {
          * took, or what builds take.
          */
         private long handOff(IsoChunk chunk, int chunkX, int chunkY, int lowest, ChunkMeshes fresh, int toldSoFar, int slot, int cause, boolean mayWait,
-                ChunkMeshes current, int lit, ViewCamera.Pose pose) {
+                ChunkMeshes current, int lit, int passAtStart, ViewCamera.Pose pose) {
             Handed job = spareHanded.isEmpty() ? new Handed() : spareHanded.pop();
             job.taken.takeFrom(this);
             job.chunk = chunk;
@@ -6236,9 +6386,13 @@ final class WorldScene {
                 job.head.headFrom(fresh);
             }
             fresh.pageMarks = lit;
+            // Before the build is handed to its thread: light it reads later is newer than this, and has its page worked out again at worst.
+            fresh.pageLight = lightChangedSince(chunk, passAtStart);
             fresh.pageDay = dayCode();
             fresh.pageFrom = Math.max(lowest, chunk.getMinLevel());
             fresh.pageTo = chunk.getMaxLevel();
+            fresh.pageHeld = heldRound(chunk);
+            fresh.pageLamps = lampsLit(chunk, fresh.pageFrom, fresh.pageTo);
             fresh.pageWaitsNanos = 0L;
             hand(job);
             return current != null && current.tookNanos > 0L ? current.tookNanos : handedMeanNanos;
@@ -6630,10 +6784,10 @@ final class WorldScene {
             // into, a chunk on the map would have another's. The frame and pass roomsSeenInReading was filled in stay with
             // the frame's own table, which is not taken: taken, they would pass off another frame's answers as this one's.
             // What a page is refreshed into is written whole before it is read (relightLevel), and as long as the largest
-            // page: taken, every build handed off would hold a copy of it until its frame is handed off again. The vehicle
-            // hitched is nothing to a build, which would hold a map let go of by it.
+            // page: taken, every build handed off would hold a copy of it until its frame is handed off again. The chunk
+            // being settled and the vehicle hitched are nothing to a build, which would hold a map let go of by them.
             Set<String> kept = Set.of("crownsRead", "placed", "lying", "building", "shown", "builtAheadOf", "kerbs", "waterCorners", "kerbUnderKerb",
-                    "roomsSeenFrame", "roomsSeenPass", "refreshed", "refreshedGrown", "hitched");
+                    "roomsSeenFrame", "roomsSeenPass", "roomsSeenMoves", "refreshed", "refreshedGrown", "settling", "hitched");
             ArrayList<Field> taken = new ArrayList<>();
             for (Field field : Frame.class.getDeclaredFields()) {
                 int modifiers = field.getModifiers();
@@ -7498,17 +7652,20 @@ final class WorldScene {
         /**
          * Whether each room met in the frame's readings of lights is seen: see roomSeen. A square's seen
          * mark is taken from the lighting engine only when its pass moves on, and squares load only
-         * between frames, so the answer holds for the frame and the pass it was found in.
+         * between frames, so the answer holds for the frame and the pass it was found in, until a
+         * square asked later in the frame is found seen since (LightChanges.seenMoves).
          */
         private final LongTable<Boolean> roomsSeenInReading = new LongTable<>();
-        private int roomsSeenFrame = -1, roomsSeenPass = -1;
+        private int roomsSeenFrame = -1, roomsSeenPass = -1, roomsSeenMoves;
 
         /** Whether the player has seen a room, as RoomsSeen takes it from its squares on its own level. */
         private boolean roomSeen(long room) {
-            if (roomsSeenFrame != frames || roomsSeenPass != lightPass) {
+            int moves = lightChanges.seenMoves();
+            if (roomsSeenFrame != frames || roomsSeenPass != lightPass || roomsSeenMoves != moves) {
                 roomsSeenInReading.clear();
                 roomsSeenFrame = frames;
                 roomsSeenPass = lightPass;
+                roomsSeenMoves = moves;
             }
             Boolean known = roomsSeenInReading.get(room);
             if (known == null) {
