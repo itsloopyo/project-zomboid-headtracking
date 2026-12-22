@@ -123,7 +123,7 @@ final class FigureLights {
     private final LongPredicate roomSeen = room -> {
         Boolean known = roomsSeen.get(room);
         if (known == null) {
-            known = WorldScene.roomSeen(cell, room, playerIndex);
+            known = scene.roomSeen(cell, room, playerIndex);
             roomsSeen.put(room, known);
         }
         return known;

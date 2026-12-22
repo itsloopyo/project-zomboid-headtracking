@@ -3239,24 +3239,57 @@ final class WorldScene {
      */
     static final Known<Texture, float[]> doorSpans = new Known<>();
 
-    /** Whether a player has seen a room, as RoomsSeen takes it from the room's squares on its own level. Logic thread, where the game's light is read (FigureLights). */
-    static boolean roomSeen(IsoCell cell, long room, int playerIndex) {
+    /** Whether a room is seen, and LightChanges.seenMoves as that was last known to hold. */
+    private static final class RoomSeen {
+        boolean seen;
+        int moves;
+    }
+
+    /**
+     * Each room asked after in the lighting engine's pass, with the map loaded as it is. The engine's
+     * passes are 10 to 15 a second, and counted again by everything that asked on every frame the
+     * rooms took 1.3 ms of a frame on a drive, for a call into the engine for each of their squares.
+     */
+    private final LongTable<RoomSeen> roomsSeen = new LongTable<>();
+    private int roomsSeenPass = -1, roomsSeenLoaded;
+
+    /** Whether the player has seen a room, as RoomsSeen takes it from the room's squares on its own level. Where the game's light may be read (BuildThreads.SHARED). */
+    boolean roomSeen(IsoCell cell, long room, int playerIndex) {
         synchronized (BuildThreads.SHARED) {
-            RoomDef def = IsoWorld.instance.getMetaGrid().getRoomDefByID(room);
-            int[] rects = new int[def.rects.size() * 4];
-            for (int i = 0; i < def.rects.size(); i++) {
-                RoomDef.RoomRect rect = def.rects.get(i);
-                rects[i * 4] = rect.x;
-                rects[i * 4 + 1] = rect.y;
-                rects[i * 4 + 2] = rect.w;
-                rects[i * 4 + 3] = rect.h;
+            int pass = LightingJNI.getUpdateCounter(playerIndex), moves = lightChanges.seenMoves();
+            if (pass != roomsSeenPass || loadedNow != roomsSeenLoaded) {
+                roomsSeen.clear();
+                roomsSeenPass = pass;
+                roomsSeenLoaded = loadedNow;
             }
-            int level = def.level;
-            return RoomsSeen.most(rects, (x, y) -> {
-                IsoGridSquare square = cell.getGridSquare(x, y, level);
-                return square == null ? RoomsSeen.NONE : square.isSeen(playerIndex) ? RoomsSeen.SEEN : RoomsSeen.UNSEEN;
-            });
+            RoomSeen known = roomsSeen.get(room);
+            if (known == null) {
+                known = new RoomSeen();
+                known.seen = countSeen(cell, room, playerIndex);
+                roomsSeen.put(room, known);
+            } else if (known.moves != moves && lightChanges.roomMovedSince(room, known.moves)) {
+                known.seen = countSeen(cell, room, playerIndex);
+            }
+            known.moves = moves;
+            return known.seen;
         }
+    }
+
+    private static boolean countSeen(IsoCell cell, long room, int playerIndex) {
+        RoomDef def = IsoWorld.instance.getMetaGrid().getRoomDefByID(room);
+        int[] rects = new int[def.rects.size() * 4];
+        for (int i = 0; i < def.rects.size(); i++) {
+            RoomDef.RoomRect rect = def.rects.get(i);
+            rects[i * 4] = rect.x;
+            rects[i * 4 + 1] = rect.y;
+            rects[i * 4 + 2] = rect.w;
+            rects[i * 4 + 3] = rect.h;
+        }
+        int level = def.level;
+        return RoomsSeen.most(rects, (x, y) -> {
+            IsoGridSquare square = cell.getGridSquare(x, y, level);
+            return square == null ? RoomsSeen.NONE : square.isSeen(playerIndex) ? RoomsSeen.SEEN : RoomsSeen.UNSEEN;
+        });
     }
 
     /**
@@ -5456,6 +5489,7 @@ final class WorldScene {
                 if (room == -1L || room == roomTold && moves == roomToldAt) {
                     return;
                 }
+                lightChanges.roomMoved(room);
                 for (RoomDef.RoomRect rect : IsoWorld.instance.getMetaGrid().getRoomDefByID(room).rects) {
                     for (int wx = Math.floorDiv(rect.x, CHUNK_TILES); wx <= Math.floorDiv(rect.x + rect.w - 1, CHUNK_TILES); wx++) {
                         for (int wy = Math.floorDiv(rect.y, CHUNK_TILES); wy <= Math.floorDiv(rect.y + rect.h - 1, CHUNK_TILES); wy++) {
@@ -6787,7 +6821,7 @@ final class WorldScene {
             // page: taken, every build handed off would hold a copy of it until its frame is handed off again. The chunk
             // being settled and the vehicle hitched are nothing to a build, which would hold a map let go of by them.
             Set<String> kept = Set.of("crownsRead", "placed", "lying", "building", "shown", "builtAheadOf", "kerbs", "waterCorners", "kerbUnderKerb",
-                    "roomsSeenFrame", "roomsSeenPass", "roomsSeenMoves", "refreshed", "refreshedGrown", "settling", "hitched");
+                    "roomsSeenFrame", "roomsSeenPass", "refreshed", "refreshedGrown", "settling", "hitched");
             ArrayList<Field> taken = new ArrayList<>();
             for (Field field : Frame.class.getDeclaredFields()) {
                 int modifiers = field.getModifiers();
@@ -7653,26 +7687,29 @@ final class WorldScene {
          * Whether each room met in the frame's readings of lights is seen: see roomSeen. A square's seen
          * mark is taken from the lighting engine only when its pass moves on, and squares load only
          * between frames, so the answer holds for the frame and the pass it was found in, until a
-         * square asked later in the frame is found seen since (LightChanges.seenMoves).
+         * square of the room asked later in the frame is found seen since (LightChanges.roomMovedSince).
          */
-        private final LongTable<Boolean> roomsSeenInReading = new LongTable<>();
-        private int roomsSeenFrame = -1, roomsSeenPass = -1, roomsSeenMoves;
+        private final LongTable<RoomSeen> roomsSeenInReading = new LongTable<>();
+        private int roomsSeenFrame = -1, roomsSeenPass = -1;
 
         /** Whether the player has seen a room, as RoomsSeen takes it from its squares on its own level. */
         private boolean roomSeen(long room) {
             int moves = lightChanges.seenMoves();
-            if (roomsSeenFrame != frames || roomsSeenPass != lightPass || roomsSeenMoves != moves) {
+            if (roomsSeenFrame != frames || roomsSeenPass != lightPass) {
                 roomsSeenInReading.clear();
                 roomsSeenFrame = frames;
                 roomsSeenPass = lightPass;
-                roomsSeenMoves = moves;
             }
-            Boolean known = roomsSeenInReading.get(room);
+            RoomSeen known = roomsSeenInReading.get(room);
             if (known == null) {
-                known = WorldScene.roomSeen(cell, room, playerIndex);
+                known = new RoomSeen();
+                known.seen = WorldScene.this.roomSeen(cell, room, playerIndex);
                 roomsSeenInReading.put(room, known);
+            } else if (known.moves != moves && lightChanges.roomMovedSince(room, known.moves)) {
+                known.seen = WorldScene.this.roomSeen(cell, room, playerIndex);
             }
-            return known;
+            known.moves = moves;
+            return known.seen;
         }
 
         private final ColorInfo hallLight = new ColorInfo();

@@ -16,6 +16,7 @@ final class LightChangesTests {
         Checks.run("eachSquaresColourChangesThePagesThatReadIt", LightChangesTests::eachSquaresColourChangesThePagesThatReadIt);
         Checks.run("aSquareGoneDarkIsToldFromOneNotRead", LightChangesTests::aSquareGoneDarkIsToldFromOneNotRead);
         Checks.run("aRoomsSquareSeenChangesEveryPageItsRoomIsOn", LightChangesTests::aRoomsSquareSeenChangesEveryPageItsRoomIsOn);
+        Checks.run("aRoomIsAskedAgainForItsOwnSquaresAlone", LightChangesTests::aRoomIsAskedAgainForItsOwnSquaresAlone);
         Checks.run("aSquareSeenOutOfDoorsChangesThePagesThatReadIt", LightChangesTests::aSquareSeenOutOfDoorsChangesThePagesThatReadIt);
         Checks.run("aSquareComeIntoSightChangesItsOwnPageAlone", LightChangesTests::aSquareComeIntoSightChangesItsOwnPageAlone);
         Checks.run("aMarkWithNoLevelHasEveryLevelRead", LightChangesTests::aMarkWithNoLevelHasEveryLevelRead);
@@ -143,6 +144,40 @@ final class LightChangesTests {
         check(changed.equals("xxxxxxxxx"), "a square seen may have its whole room seen: " + changed);
         check(lit.changes.changedRound(WX + 3, WY) > far, "on the page beside the room's far end, three chunks off, too");
         check(lit.changes.changedRound(WX + 4, WY) == beyond, "and on none further");
+    }
+
+    /** A room's answer was let go of for a square moved in any room, and on a drive every room was counted again many times a frame. */
+    private static void aRoomIsAskedAgainForItsOwnSquaresAlone() {
+        LightChanges changes = new LightChanges();
+        int before = changes.seenMoves();
+        changes.roomMoved(7L);
+        check(changes.roomMovedSince(7L, before), "a room told of has moved since before it was");
+        check(!changes.roomMovedSince(8L, before), "and another has not");
+        check(!changes.roomMovedSince(7L, changes.seenMoves()), "nor has it since it was told of");
+        int then = changes.seenMoves();
+        changes.stampWhole(WX, WY);
+        check(changes.seenMoves() != then && !changes.roomMovedSince(7L, then), "a chunk stamped is no room moved");
+        LightChanges.Squares none = new LightChanges.Squares() {
+            @Override
+            public byte read(int x, int y, int z, float[] lights, int at) {
+                return 0;
+            }
+
+            @Override
+            public void roomMoved(int x, int y, int z) {}
+        };
+        changes.settle(WX, WY, 0, 5, none);
+        check(!changes.roomMovedSince(8L, then), "a chunk first met with every level of it read moves no room but those it tells of");
+        changes.settle(WX + 1, WY, 0, 6, none);
+        check(changes.roomMovedSince(8L, then), "one with a level left unread may have moved any");
+        then = changes.seenMoves();
+        for (long room = 0; room < 5000; room++) {
+            changes.roomMoved(room);
+        }
+        check(changes.roomMovedSince(1L, then) && changes.roomMovedSince(4999L, then), "a room let go of with the rest is taken for moved");
+        then = changes.seenMoves();
+        changes.forget();
+        check(changes.roomMovedSince(8L, then), "with the map gone every room is");
     }
 
     private static void aSquareSeenOutOfDoorsChangesThePagesThatReadIt() {

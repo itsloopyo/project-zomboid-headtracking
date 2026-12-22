@@ -121,7 +121,7 @@ final class TooDark {
         LongPredicate roomSeen = room -> {
             Boolean known = roomsSeen.get(room);
             if (known == null) {
-                known = WorldScene.roomSeen(cell, room, view.index);
+                known = scene.roomSeen(cell, room, view.index);
                 roomsSeen.put(room, known);
             }
             return known;

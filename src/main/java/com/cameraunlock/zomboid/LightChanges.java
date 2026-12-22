@@ -1,6 +1,8 @@
 package com.cameraunlock.zomboid;
 
 import java.util.Arrays;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Which chunks' light pages the game's light marks change anything for. The game marks a chunk
@@ -57,6 +59,11 @@ final class LightChanges {
     private long clock = NEVER;
     /** How many times a square has been found seen that had not been, or the other way round: any thread may ask. */
     private volatile int seenMoves;
+    /** What seenMoves went to as each room was last told of, by the room's id, and as any room may have moved. Written before seenMoves is. */
+    private final Map<Long, Integer> movedAt = new ConcurrentHashMap<>();
+    private volatile int allMovedAt;
+    /** The most rooms held in movedAt before all are let go of, and taken for moved. */
+    private static final int ROOMS_HELD = 4096;
     /** Dev only: chunks first met, marks with no level, and of the levels read those first read, with a room seen otherwise, with light changed, with sight alone and with nothing. */
     private final long[] why = new long[7];
 
@@ -72,6 +79,33 @@ final class LightChanges {
     /** Another number once a square may have been seen that had not been, or the other way round. */
     int seenMoves() {
         return seenMoves;
+    }
+
+    /**
+     * Whether a room may be seen that was not, or the other way round, since seenMoves was what is
+     * given: read before the room's squares were asked. Any thread.
+     */
+    boolean roomMovedSince(long room, int moves) {
+        // The room first: movedAt is let go of only once allMovedAt has moved. By difference, as the count goes round.
+        Integer at = movedAt.get(room);
+        return at != null && at - moves > 0 || allMovedAt - moves > 0;
+    }
+
+    /** A square of the room has moved: see Squares.roomMoved. Logic thread. */
+    void roomMoved(long room) {
+        if (movedAt.size() >= ROOMS_HELD) {
+            allRoomsMoved();
+            movedAt.clear();
+        }
+        int next = seenMoves + 1;
+        movedAt.put(room, next);
+        seenMoves = next;
+    }
+
+    private void allRoomsMoved() {
+        int next = seenMoves + 1;
+        allMovedAt = next;
+        seenMoves = next;
     }
 
     /** The most levels of a chunk read as it is first met. A tower's thirty are read as each is marked. */
@@ -100,6 +134,10 @@ final class LightChanges {
             places[slot] = place;
             Arrays.fill(place.stamps, ++clock);
             seenMoves++;
+            if (to - from >= READ_AT_FIRST) {
+                // Its levels left unread are of rooms nothing is told of.
+                allRoomsMoved();
+            }
             why[0]++;
             for (int z = from; z <= Math.min(to, from + READ_AT_FIRST - 1); z++) {
                 settleLevel(place, z - ChunkMarks.LOWEST_LEVEL, squares);
@@ -231,5 +269,7 @@ final class LightChanges {
     /** Lets go of everything: the map it is of is gone. */
     void forget() {
         Arrays.fill(places, null);
+        allRoomsMoved();
+        movedAt.clear();
     }
 }
