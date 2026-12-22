@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.7.0] - 2026-12-22
+
+### Added
+
+- draw pictures between the game's frames, so driving, walking and looking round stay smooth while the game is busy
+- move zombies, animals and other people smoothly between the game's frames, not just your own view
+
+### Changed
+
+- split WorldScene's buildFrame so the JVM compiles the walk over the chunks, which it only ever interpreted
+- spread the skins of a crowd coming into sight over a few frames, so the picture no longer stops for them
+- spread the reading of new buildings' sprites over a few pictures, so a first drive hitches less
+- leave a chunk's light alone when the game marks it changed but nothing we show there differs
+- send where furniture stands to the graphics card once a picture, not once for each pass over it
+- stop the game's two frame threads giving up their cores in the middle of play
+- count whether a room has been seen once per lighting pass, not on every frame
+- ask the disk for the game's messages folder once, not for every zombie made
+- take map chunks in a few at a time when you play alone, so a row arriving together does not hold a frame up
+- work out the daylight in rooms a few at a time, not for dozens of rooms in the frame new map loads
+- draw the layers of zombies' and players' outfits with fewer calls to the graphics driver
+- check the lighting lock on one light read in 64 in development builds, not on every one
+
+### Fixed
+
+- a zombie that has just appeared is posed before it is drawn, not shown as a heap of clothes for a moment
+- keep drawing pictures between frames while a crowd's skins are being made
+- move a towed trailer with the car in the pictures drawn between frames
+- stop first person refusing to start because patching one game class loaded another without its patches
+- say so when a class a patch needs cannot be read, where the game's class was loaded unpatched instead
+- start the game's frames on time when the frame rate is limited
+- draw the pictures between the game's frames evenly, so moving no longer looks like skipped frames
+- read new sprites on a thread of their own, so a new kind of tree no longer stops the picture
+- keep the pictures between the game's frames even in a crowded town, where each takes a little over one screen refresh to draw
+- keep quick mouse turns smooth in the pictures between the game's frames, where the view froze and then jumped
+
 ## [0.6.6] - 2026-12-17
 
 ### Fixed
