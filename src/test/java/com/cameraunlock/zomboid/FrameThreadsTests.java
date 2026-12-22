@@ -8,19 +8,20 @@ final class FrameThreadsTests {
 
     static void run() {
         Checks.run("theFrameThreadsRunFirstOnlyWhileASaveIsPlayed", FrameThreadsTests::theFrameThreadsRunFirstOnlyWhileASaveIsPlayed);
-        Checks.run("aLimitedLogicThreadSleepsOnlyWhileTheNextFrameIsWellOff", FrameThreadsTests::aLimitedLogicThreadSleepsOnlyWhileTheNextFrameIsWellOff);
+        Checks.run("theNextFrameIsDueSoonerByWhatTheLastWasLate", FrameThreadsTests::theNextFrameIsDueSoonerByWhatTheLastWasLate);
         Checks.run("aBuildThreadKeepsUpWithTheThreadThatWaitsForIt", FrameThreadsTests::aBuildThreadKeepsUpWithTheThreadThatWaitsForIt);
     }
 
-    private static void aLimitedLogicThreadSleepsOnlyWhileTheNextFrameIsWellOff() {
-        Checks.check(FrameThreads.sleeps(6_000_000L, 60), "6 ms into a frame of 16.7 there is time to sleep");
-        Checks.check(!FrameThreads.sleeps(13_000_000L, 60), "13 ms into it there is not: a sleep can run over");
-        Checks.check(!FrameThreads.sleeps(20_000_000L, 60), "nor once the next is late");
-        Checks.check(!FrameThreads.sleeps(500_000L, 244), "nor ever at 244 a second");
+    private static void theNextFrameIsDueSoonerByWhatTheLastWasLate() {
+        long period = 16_000_000L;
+        Checks.check(FrameThreads.dueAfter(100_000_000L, 100_000_000L, period) == 116_000_000L, "one on time has the next a period on");
+        Checks.check(FrameThreads.dueAfter(100_000_000L, 108_000_000L, period) == 116_000_000L, "one 8 ms late has the next when it would have been");
+        Checks.check(FrameThreads.dueAfter(100_000_000L, 150_000_000L, period) == 164_000_000L, "and one some periods late the next of those to come");
+        Checks.check(FrameThreads.dueAfter(100_000_000L, 90_000_000L, period) == 106_000_000L, "one sooner than looked for sets the time again");
     }
 
     private static int afterATurn() {
-        FrameThreads.renderTurnOver();
+        FrameThreads.prioritise();
         return Thread.currentThread().getPriority();
     }
 

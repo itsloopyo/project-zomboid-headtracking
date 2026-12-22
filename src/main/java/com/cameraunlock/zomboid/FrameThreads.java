@@ -2,6 +2,7 @@ package com.cameraunlock.zomboid;
 
 import zombie.GameWindow;
 import zombie.core.PerformanceSettings;
+import zombie.core.opengl.RenderThread;
 import zombie.gameStates.IngameState;
 
 /**
@@ -23,8 +24,8 @@ public final class FrameThreads {
     private static final long SLEPT_BEFORE = 4_000_000L;
 
     private static volatile boolean playing;
-    /** Logic thread: when the frame begun last began, and whether one began in this turn of the loop. */
-    private static long began;
+    /** Logic thread: when the next frame is due at the limit there is, and whether one began in this turn of the loop. */
+    private static long due;
     private static boolean ran;
 
     private FrameThreads() {
@@ -32,7 +33,7 @@ public final class FrameThreads {
 
     /** Called as GameWindow.frameStep starts: this turn of the logic thread's loop does a frame. */
     public static void frameBegins() {
-        began = System.nanoTime();
+        due = dueAfter(due, System.nanoTime(), 1_000_000_000L / PerformanceSettings.getLockFPS());
         ran = true;
     }
 
@@ -46,7 +47,7 @@ public final class FrameThreads {
         if (!keepsCores()) {
             Thread.yield();
         } else if (!worked) {
-            if (sleeps(System.nanoTime() - began, PerformanceSettings.getLockFPS())) {
+            if (due - System.nanoTime() > SLEPT_BEFORE) {
                 try {
                     Thread.sleep(0, SLEEP_NANOS);
                 } catch (InterruptedException asked) {
@@ -58,15 +59,15 @@ public final class FrameThreads {
         }
     }
 
-    /** Whether a frame begun that long ago leaves time to sleep before the next, at a limit of so many a second. */
-    static boolean sleeps(long since, int limit) {
-        return 1_000_000_000L / limit - since > SLEPT_BEFORE;
+    /** When the frame after one begun now is due. The game carries over what a frame was late by, so that the next comes that much sooner. */
+    static long dueAfter(long due, long now, long period) {
+        return now < due ? now + period : now + period - (now - due) % period;
     }
 
-    /** Called in place of the yield that ends each turn of RenderThread.renderLoop, which waits inside its turn for something to draw. */
+    /** Called in place of the yield that ends each turn of RenderThread.renderLoop, which waits inside its turn for something to draw, but as a save is left goes round without waiting. */
     public static void renderTurnOver() {
         prioritise();
-        if (!keepsCores()) {
+        if (!keepsCores() || !RenderThread.isWaitForRenderState()) {
             Thread.yield();
         }
     }
@@ -83,8 +84,8 @@ public final class FrameThreads {
     /**
      * Gives the thread that calls it the priority a thread a picture waits for has now: the two loops'
      * once a turn, and a build thread's as it starts on what the logic thread will wait for. A thread
-     * started by either is born with its priority, so every other thread of the mod's sets its own.
-     * Never without the yields gone: yielding, a thread that comes first lets in none that come after.
+     * started by either is born with its priority, so every other thread of the mod's sets its own. The
+     * game's pools of workers do not: one first made in play keeps this priority.
      */
     static void prioritise() {
         int wanted = keepsCores() && Part.FRAME_THREADS_FIRST.on() ? FIRST : Thread.NORM_PRIORITY;
