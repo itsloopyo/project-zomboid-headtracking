@@ -210,6 +210,9 @@ enum Part {
                     + "the render thread waits for the next frame, and when a crowd comes into sight at once, the skins of those well\n"
                     + "off are spread over a few frames. The skins look the same. false: the game builds them all in the middle of\n"
                     + "drawing the frame."),
+    OUTFIT_LAYERS_DRAWN_TOGETHER("Optimizations", "OutfitLayersDrawnTogether", true, true,
+            "true: the layers of what a character wears are drawn into its skin with fewer calls to the graphics driver, which\n"
+                    + "takes less of a frame when a crowd comes into sight. The skins are the same. false: as in the game."),
     PICTURES_BETWEEN_FRAMES("Optimizations", "PicturesBetweenFrames", true, true,
             "true: in first person, while the game is still working out its next frame, the last one is drawn again from where\n"
                     + "you are by then, so moving keeps to the screen's rate as far as your PC can, whatever the game's own rate or limit.\n"

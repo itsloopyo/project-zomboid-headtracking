@@ -106,6 +106,7 @@ public final class CompositeCheck {
                 kept.put(skin, new Kept(skin.result, picture(skin.result)));
             }
         }
+        OutfitLayers.asTheGameDoes = true;
         try {
             RENDERED.setBoolean(creator, false);
         } catch (IllegalAccessException failure) {
@@ -116,6 +117,7 @@ public final class CompositeCheck {
     /** Called on every way out of ModelSlotRenderData.checkReady. Render thread. */
     public static void checked(ModelSlotRenderData data) {
         checking--;
+        OutfitLayers.asTheGameDoes = false;
         if (data != remaking) {
             return;
         }
@@ -142,7 +144,10 @@ public final class CompositeCheck {
     }
 
     private static void compare(Picture wait, Picture draw) {
-        compared.incrementAndGet();
+        long told = compared.incrementAndGet();
+        if (Long.bitCount(told) == 1) {
+            Log.info("composite check: " + told + " skins compared, " + differed.get() + " differed before this one");
+        }
         if (wait.width == draw.width && wait.height == draw.height && wait.format == draw.format && Arrays.equals(wait.bytes, draw.bytes)) {
             same.incrementAndGet();
             return;

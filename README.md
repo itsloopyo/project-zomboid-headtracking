@@ -841,6 +841,10 @@ SkipCoveredGameDrawing=true
 ; drawing the frame.
 ; Takes effect at once. From the next start, off also stops the mod changing the game's own code for this.
 SkinsComposedWhileWaiting=true
+; true: the layers of what a character wears are drawn into its skin with fewer calls to the graphics driver, which
+; takes less of a frame when a crowd comes into sight. The skins are the same. false: as in the game.
+; Takes effect at once. From the next start, off also stops the mod changing the game's own code for this.
+OutfitLayersDrawnTogether=true
 ; true: in first person, while the game is still working out its next frame, the last one is drawn again from where
 ; you are by then, so moving keeps to the screen's rate as far as your PC can, whatever the game's own rate or limit.
 ; The game itself runs just the same. false: the picture waits for the game.

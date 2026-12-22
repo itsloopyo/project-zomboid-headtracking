@@ -677,6 +677,7 @@ public final class Agent {
                 new PatchSet("chunk loads", new PatchTransformer(chunkLoadPatches()), offNow(Part.CHUNKS_TAKEN_EVENLY)),
                 new PatchSet("split screen", splitScreen, splitScreenOff),
                 new PatchSet("waiting composites", waitingComposites, offNow(Part.FIRST_PERSON, Part.SKINS_COMPOSED_WHILE_WAITING)),
+                new PatchSet("outfit layers", new PatchTransformer(outfitLayerPatches()), offNow(Part.OUTFIT_LAYERS_DRAWN_TOGETHER)),
                 new PatchSet("between frames", new PatchTransformer(betweenFramesPatches()), offNow(Part.FIRST_PERSON, Part.PICTURES_BETWEEN_FRAMES)),
                 new PatchSet("frame threads", new PatchTransformer(frameThreadPatches()), offNow(Part.FRAME_THREADS_KEEP_CORES)),
                 new PatchSet("spotting", spotting, offNow(Part.FIRST_PERSON, Part.SKIP_COVERED_GAME_DRAWING, Part.SPOT_BY_SIGHT)),
@@ -2058,6 +2059,49 @@ public final class Agent {
                         code -> CallSite.invokeStatic(code, new CallSite.Method(composites, "calling", "()V")))),
                 new Patch(thread, "waitForRenderStateCallback before its return", classBytes -> CallSite.filterReturn(classBytes, callback,
                         new CallSite.Method(composites, "waiting", "(Z)Z"))));
+    }
+
+    /** Apart, and one patch, so that none of it is in without the rest: the game's calls are left beside OutfitLayers' own, and made while it is off. */
+    private static List<Patch> outfitLayerPatches() {
+        return List.of(new Patch(COMBINER, "combine and createTexture drawing an outfit's layers", Agent::outfitLayers));
+    }
+
+    static byte[] outfitLayers(byte[] classBytes) {
+        String vbo = "zombie/core/opengl/VBORenderer", target = "zombie/core/textures/TextureFBO", shader = "zombie/core/opengl/SmartShader", sprites = "zombie/core/SpriteRenderer";
+        ClassDesc layers = ClassDesc.of("com.cameraunlock.zomboid.OutfitLayers"), smart = ClassDesc.ofInternalName(shader), ring = ClassDesc.ofInternalName(sprites + "$RingBuffer");
+        MethodTypeDesc asks = MethodTypeDesc.ofDescriptor("()Z");
+        CallSite.Method combine = new CallSite.Method(COMBINER, "combine", "(Ljava/util/ArrayList;)" + TEXTURE);
+        Consumer<CodeBuilder> on = code -> code.getstatic(layers, "on", java.lang.constant.ConstantDescs.CD_boolean);
+        byte[] changed = instead(classBytes, new CallSite.Method(COMBINER, "createTexture", "(II)" + TEXTURE), new CallSite.Method(target, "setTexture", "(" + TEXTURE + ")V"), 1, on,
+                code -> code.invokestatic(layers, "into", MethodTypeDesc.ofDescriptor("(" + TEXTURE + ")V")).pop());
+        changed = instead(changed, combine, new CallSite.Method(target, "startDrawing", "(ZZ)V"), 1, code -> code.invokestatic(layers, "startsDrawing", asks), code -> code.pop2().pop());
+        changed = instead(changed, combine, new CallSite.Method(target, "releaseTexture", "()V"), 1, code -> code.invokestatic(layers, "keepsTexture", asks), CodeBuilder::pop);
+        changed = instead(changed, combine, new CallSite.Method(target, "endDrawing", "()V"), 1, code -> code.invokestatic(layers, "endsDrawing", asks), CodeBuilder::pop);
+        changed = instead(changed, combine, new CallSite.Method(vbo, "startRun", "(Lzombie/core/skinnedmodel/model/VertexBufferObject$VertexFormat;)V"), 2, on, CodeBuilder::pop2);
+        changed = instead(changed, combine, new CallSite.Method(vbo, "setShaderProgram", "(Lzombie/core/opengl/ShaderProgram;)V"), 2, on, CodeBuilder::pop2);
+        changed = instead(changed, combine, new CallSite.Method(vbo, "setMode", "(I)V"), 2, on, CodeBuilder::pop2);
+        String quad = "(" + "F".repeat(24) + ")V";
+        changed = instead(changed, combine, new CallSite.Method(vbo, "addQuad", quad), 2, on, code -> code.invokestatic(layers, "quad", MethodTypeDesc.ofDescriptor(quad)).pop());
+        changed = instead(changed, combine, new CallSite.Method(vbo, "endRun", "()V"), 2, on, CodeBuilder::pop);
+        changed = instead(changed, combine, new CallSite.Method(vbo, "flush", "()V"), 2, on, CodeBuilder::pop);
+        changed = instead(changed, combine, new CallSite.Method(shader, "End", "()V"), 1, on, code -> code.putstatic(layers, "last", smart));
+        Consumer<CodeBuilder> endsIfSo = code -> code.ifThen(java.lang.classfile.Opcode.IFNE, drew -> drew.getstatic(layers, "last", smart).invokevirtual(smart, "End", MethodTypeDesc.ofDescriptor("()V"))
+                .getstatic(ClassDesc.ofInternalName(sprites), "ringBuffer", ring).iconst_1().putfield(ring, "restoreVbos", java.lang.constant.ConstantDescs.CD_boolean));
+        CallSite.Method ending = new CallSite.Method("zombie/core/Core", "DoEndFrameStuffFx", "(III)V");
+        changed = CallSite.replaceEach(changed, combine, ending, code -> {
+            endsIfSo.accept(code.invokestatic(layers, "done", asks));
+            code.invokevirtual(ClassDesc.ofInternalName(ending.owner()), ending.name(), MethodTypeDesc.ofDescriptor(ending.descriptor()));
+        }, 1);
+        return CallSite.insertOnEveryWayOut(CallSite.insertAtStartOfInstanceMethod(changed, combine, code -> code.invokestatic(layers, "begin", MethodTypeDesc.ofDescriptor("()V"))), combine,
+                code -> endsIfSo.accept(code.invokestatic(layers, "out", asks)));
+    }
+
+    /** Each of the calls stays, made where {@code asked} leaves false: otherwise {@code ours} takes what the call would have. */
+    static byte[] instead(byte[] classBytes, CallSite.Method within, CallSite.Method call, int expected, Consumer<CodeBuilder> asked, Consumer<CodeBuilder> ours) {
+        return CallSite.replaceEach(classBytes, within, call, code -> {
+            asked.accept(code);
+            code.ifThenElse(ours::accept, theirs -> theirs.invokevirtual(ClassDesc.ofInternalName(call.owner()), call.name(), MethodTypeDesc.ofDescriptor(call.descriptor())));
+        }, expected);
     }
 
     /** Apart: without it the picture waits for the game's next frame, as the game has it. See BetweenFrames. */
