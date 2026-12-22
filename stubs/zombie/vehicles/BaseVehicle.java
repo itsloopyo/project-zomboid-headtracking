@@ -4,6 +4,7 @@ import org.joml.Vector3f;
 import zombie.characters.IsoGameCharacter;
 
 public final class BaseVehicle extends zombie.iso.IsoMovingObject {
+    public BaseVehicle getTowingPartner() { throw new UnsupportedOperationException("reference stub"); }
     public float getX() { throw new UnsupportedOperationException("reference stub"); }
     public float getZ() { throw new UnsupportedOperationException("reference stub"); }
     public boolean getHeadlightsOn() { throw new UnsupportedOperationException("reference stub"); }

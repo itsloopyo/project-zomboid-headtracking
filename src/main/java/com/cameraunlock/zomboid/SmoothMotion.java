@@ -29,8 +29,8 @@ final class SmoothMotion {
         final Look look = new Look();
         /** The headlights near the eye as the frame has them (Headlights.beams): the logic thread gathers the next frame's while this one is drawn. */
         float[] beams;
-        /** Whether the first of them are the vehicle's the viewer sits in. */
-        boolean ownBeams;
+        /** Which of them go with the viewer (Headlights.along), or null for none. */
+        boolean[] beamsAlong;
         /** Whether it moves at all: a pause, a jump or a place with none before it is drawn as it is. */
         boolean moves;
 
@@ -270,6 +270,34 @@ final class SmoothMotion {
         double turn = place.turns * lead;
         if (turn != 0) {
             turn(pose, turn);
+        }
+    }
+
+    /**
+     * How what goes with the viewer goes from the frame's place to the picture's: moved as the eye
+     * is, and turned about the upright through it.
+     */
+    static final class Carried {
+        private double fromX, fromY, toX, toY, cos, sin;
+        double turn, up;
+
+        void set(ViewCamera.Pose from, ViewCamera.Pose to, double turn, double up) {
+            fromX = from.exactX();
+            fromY = from.exactY();
+            toX = to.exactX();
+            toY = to.exactY();
+            cos = Math.cos(turn);
+            sin = Math.sin(turn);
+            this.turn = turn;
+            this.up = up;
+        }
+
+        float x(float x, float y) {
+            return (float) (toX + (x - fromX) * cos - (y - fromY) * sin);
+        }
+
+        float y(float x, float y) {
+            return (float) (toY + (x - fromX) * sin + (y - fromY) * cos);
         }
     }
 

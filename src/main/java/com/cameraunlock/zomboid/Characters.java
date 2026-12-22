@@ -3430,6 +3430,17 @@ public final class Characters {
             VehicleSlope lies = lying(vehicle, of < 0 ? at / 4 : of);
             turn = lies.turn;
             groundUp = lies.groundUp;
+            if (vehicle == view.pipeline.hitched) {
+                // Left where the frame has it, a trailer jumped to and from the car that pulls it with every picture between frames.
+                SmoothMotion.Carried goes = view.pipeline.hitchedGoes;
+                System.arraycopy(turn, 0, hitchedTurn, 0, hitchedTurn.length);
+                SmoothMotion.turn(hitchedTurn, goes.turn);
+                turn = hitchedTurn;
+                float x = middleX, y = middleY;
+                middleX = goes.x(x, y);
+                middleY = goes.y(x, y);
+                groundUp += (float) goes.up;
+            }
         }
         place(0f, 0f, 0f, stood[at + 3], VEHICLE_SCALE);
         tip(turn);
@@ -3437,6 +3448,8 @@ public final class Characters {
         placed[13] = middleY + turn[1] * dx + turn[4] * dy + turn[7] * VEHICLE_RAISE;
         placed[14] = groundUp + turn[2] * dx + turn[5] * dy + turn[8] * VEHICLE_RAISE;
     }
+
+    private final float[] hitchedTurn = new float[9];
 
     /** The slot the vehicle was noted in this frame, or -1. */
     private int slotOf(BaseVehicle vehicle) {

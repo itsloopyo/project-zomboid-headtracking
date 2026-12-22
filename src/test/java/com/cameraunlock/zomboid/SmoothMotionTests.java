@@ -13,8 +13,35 @@ final class SmoothMotionTests {
         Checks.run("aPauseAJumpAndAStandstillAreDrawnAsTheyAre", SmoothMotionTests::aPauseAJumpAndAStandstillAreDrawnAsTheyAre);
         Checks.run("aFrameDrawnAtOnceIsDrawnAsItWasBuilt", SmoothMotionTests::aFrameDrawnAtOnceIsDrawnAsItWasBuilt);
         Checks.run("aLightCarriedGoesWithTheEye", SmoothMotionTests::aLightCarriedGoesWithTheEye);
+        Checks.run("whatIsHitchedKeepsItsPlaceBehindTheEye", SmoothMotionTests::whatIsHitchedKeepsItsPlaceBehindTheEye);
         Checks.run("theViewTurnsOnWithTheMouseAndTheHead", SmoothMotionTests::theViewTurnsOnWithTheMouseAndTheHead);
         Checks.run("onlyWorkAnotherThreadWaitsForHoldsAPictureUp", SmoothMotionTests::onlyWorkAnotherThreadWaitsForHoldsAPictureUp);
+    }
+
+    /** A trailer behind a car drawn further on through a bend lies from the eye as it did, by the way the eye faces. */
+    private static void whatIsHitchedKeepsItsPlaceBehindTheEye() {
+        ViewCamera.Pose from = new ViewCamera.Pose(), to = new ViewCamera.Pose();
+        from.eyeAt(12599.5, 1320.5, 1.2);
+        from.forwardX = 1f;
+        from.forwardY = 0f;
+        from.rightX = 0f;
+        from.rightY = 1f;
+        to.set(from);
+        SmoothMotion.Place place = new SmoothMotion.Place();
+        place.goesX = SPEED;
+        place.goesY = 3;
+        place.goesUp = 0.5;
+        place.turns = 0.8;
+        SmoothMotion.carry(to, place, 0.05);
+        SmoothMotion.Carried goes = new SmoothMotion.Carried();
+        goes.set(from, to, place.turns * 0.05, place.goesUp * 0.05);
+        float x = 12594.25f, y = 1321f;
+        double beforeX = x - from.exactX(), beforeY = y - from.exactY(), afterX = goes.x(x, y) - to.exactX(), afterY = goes.y(x, y) - to.exactY();
+        double behindBefore = beforeX * from.forwardX + beforeY * from.forwardY, behind = afterX * to.forwardX + afterY * to.forwardY;
+        double asideBefore = beforeX * from.rightX + beforeY * from.rightY, aside = afterX * to.rightX + afterY * to.rightY;
+        Checks.check(Math.abs(behind - behindBefore) < 2e-3 && Math.abs(aside - asideBefore) < 2e-3,
+                "it is " + behind + " ahead and " + aside + " aside, and was " + behindBefore + " and " + asideBefore);
+        Checks.check(Math.abs(goes.up - 0.025) < 1e-9, "and goes up as the eye does: " + goes.up);
     }
 
     /** A car at a steady speed, its frames as long as given and drawn at once: how far the worst step on the screen is from the speed's own, tiles. */

@@ -3155,7 +3155,7 @@ public final class FirstPerson {
         float heading = vehicle == null ? 0f : (float) Math.atan2(view.ride.aheadY, view.ride.aheadX);
         view.smooth.note(eye[0], eye[1], eye[2], heading, seconds, sinceLastFrame, vehicle != null, scene.place);
         scene.place.beams = view.headlights.beams;
-        scene.place.ownBeams = vehicle != null && view.ride.lampsOn;
+        scene.place.beamsAlong = vehicle != null ? view.headlights.along : null;
         if (view.crosshair.marksTheWorld()) {
             // What is marked is marked where this frame has it on the screen.
             scene.place.moves = false;

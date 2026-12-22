@@ -2221,7 +2221,9 @@ final class WorldScene {
         for (Frame scene : scenes) {
             scene.viewer = null;
             scene.own = null;
+            scene.hitched = null;
         }
+        view.pipeline.hitched = null;
     }
 
     Frame next() {
@@ -3567,6 +3569,8 @@ final class WorldScene {
         private boolean outside;
         private boolean seated;
         private float seatedX, seatedY, seatedGroundUp;
+        /** The vehicle (BaseVehicle) hitched to the one the viewer sits in, or null. */
+        private Object hitched;
         private final float[] seatedTurn = new float[9];
         private final float[] seatedAxes = new float[9];
         private float outsideTan, outsideAway;
@@ -4221,6 +4225,8 @@ final class WorldScene {
             seatedX = view.ride.atX;
             seatedY = view.ride.atY;
             seatedGroundUp = view.ride.groundUp;
+            zombie.vehicles.BaseVehicle sat = view.ride.sat;
+            hitched = seated && sat != null ? sat.getTowingPartner() : null;
             System.arraycopy(view.ride.turn, 0, seatedTurn, 0, seatedTurn.length);
             System.arraycopy(view.ride.stands, 0, seatedAxes, 0, seatedAxes.length);
             this.tanHalfFieldOfView = tanHalfFieldOfView;
@@ -6624,9 +6630,10 @@ final class WorldScene {
             // into, a chunk on the map would have another's. The frame and pass roomsSeenInReading was filled in stay with
             // the frame's own table, which is not taken: taken, they would pass off another frame's answers as this one's.
             // What a page is refreshed into is written whole before it is read (relightLevel), and as long as the largest
-            // page: taken, every build handed off would hold a copy of it until its frame is handed off again.
+            // page: taken, every build handed off would hold a copy of it until its frame is handed off again. The vehicle
+            // hitched is nothing to a build, which would hold a map let go of by it.
             Set<String> kept = Set.of("crownsRead", "placed", "lying", "building", "shown", "builtAheadOf", "kerbs", "waterCorners", "kerbUnderKerb",
-                    "roomsSeenFrame", "roomsSeenPass", "refreshed", "refreshedGrown");
+                    "roomsSeenFrame", "roomsSeenPass", "refreshed", "refreshedGrown", "hitched");
             ArrayList<Field> taken = new ArrayList<>();
             for (Field field : Frame.class.getDeclaredFields()) {
                 int modifiers = field.getModifiers();
@@ -11171,11 +11178,14 @@ final class WorldScene {
         private void carrySeat(double lead) {
             SmoothMotion.carry(view.pipeline.own, place, lead);
             view.characters.aim.set(view.pipeline.aimShown);
-            double turn = place.turns * lead, fromEyeX = seatedX - camera.exactX(), fromEyeY = seatedY - camera.exactY();
-            // The pose turns about the eye, so the middle of the vehicle swings round it.
-            view.pipeline.seatedX = (float) (view.pipeline.own.exactX() + fromEyeX * Math.cos(turn) - fromEyeY * Math.sin(turn));
-            view.pipeline.seatedY = (float) (view.pipeline.own.exactY() + fromEyeX * Math.sin(turn) + fromEyeY * Math.cos(turn));
-            view.pipeline.seatedGroundUp += (float) (place.goesUp * lead);
+            double turn = place.turns * lead;
+            // The pose turns about the eye, so the middle of the vehicle swings round it, and whatever is hitched to it.
+            SmoothMotion.Carried goes = view.pipeline.hitchedGoes;
+            goes.set(camera, view.pipeline.own, turn, place.goesUp * lead);
+            view.pipeline.hitched = hitched;
+            view.pipeline.seatedX = goes.x(seatedX, seatedY);
+            view.pipeline.seatedY = goes.y(seatedX, seatedY);
+            view.pipeline.seatedGroundUp += (float) goes.up;
             SmoothMotion.turn(view.pipeline.seatedTurn, turn);
             SmoothMotion.turn(view.pipeline.seatedAxes, turn);
         }
@@ -11188,8 +11198,10 @@ final class WorldScene {
                 SmoothMotion.carry(lightTo, place, lead);
                 float[] beams = beamsCarried;
                 System.arraycopy(place.beams, 0, beams, 0, beams.length);
-                if (place.ownBeams) {
-                    SmoothMotion.carryLight(beams, 0, 3, lightFrom, lightTo);
+                for (int i = 0; place.beamsAlong != null && i < Headlights.BEAMS; i++) {
+                    if (place.beamsAlong[i]) {
+                        SmoothMotion.carryLight(beams, i * Headlights.STRIDE, i * Headlights.STRIDE + 3, lightFrom, lightTo);
+                    }
                 }
                 view.pipeline.beamsShown = beams;
             }
@@ -11261,6 +11273,7 @@ final class WorldScene {
             view.pipeline.landing = outside ? landing : 1f;
             view.pipeline.overhead = outside && outsideAway > OVERHEAD_RANGE;
             view.pipeline.seated = seated;
+            view.pipeline.hitched = null;
             view.pipeline.seatedX = seatedX;
             view.pipeline.seatedY = seatedY;
             view.pipeline.seatedGroundUp = seatedGroundUp;

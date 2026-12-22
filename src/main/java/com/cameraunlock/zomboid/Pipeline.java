@@ -701,6 +701,9 @@ final class Pipeline {
      */
     boolean seated;
     float seatedX, seatedY, seatedGroundUp;
+    /** The vehicle (BaseVehicle) hitched to the viewer's, or null for none or one drawn where the frame has it, and how it goes with the viewer's in this picture. */
+    Object hitched;
+    final SmoothMotion.Carried hitchedGoes = new SmoothMotion.Carried();
     /**
      * Where the frame was built to be seen from. What the viewer's own body, hands and vehicle are drawn
      * from, which move with the eye: the rest of the world is drawn from where the eye is by now.
