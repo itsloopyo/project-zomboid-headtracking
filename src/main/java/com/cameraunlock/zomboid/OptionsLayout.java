@@ -189,6 +189,7 @@ final class OptionsLayout {
             Map.entry(Part.CHUNK_CHANGE_COUNTS.key, "Count chunk changes"),
             Map.entry(Part.UNSEEN_ROOM_ZOMBIES_UNMODELLED.key, "Skip zombies in unseen rooms"),
             Map.entry(Part.HOLD_CHUNK_MAP_CENTRE.key, "Steady chunk loading"),
+            Map.entry(Part.CHUNKS_TAKEN_EVENLY.key, "Load chunks one at a time"),
             Map.entry(Part.GRAPHICS_MEMORY_STEPS.key, "Fit to graphics memory"),
             Map.entry(Part.PREPARE_WHILE_LOADING.key, "Prepare while loading"),
             Map.entry(Part.SPOT_BY_SIGHT.key, "Sight from the first person view"),

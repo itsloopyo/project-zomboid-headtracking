@@ -346,6 +346,7 @@ public final class Tests {
         Checks.run("SplitScreenTests", SplitScreenTests::run);
         Checks.run("LuaOriginTests", LuaOriginTests::run);
         Checks.run("ChunkCentreTests", ChunkCentreTests::run);
+        Checks.run("ChunkLoadsTests", ChunkLoadsTests::run);
         Checks.run("DoubleTapTests", DoubleTapTests::run);
         Checks.run("InteractWordsTests", InteractWordsTests::run);
         Checks.run("ClickRulesTests", ClickRulesTests::run);

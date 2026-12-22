@@ -674,6 +674,7 @@ public final class Agent {
                 new PatchSet("hushed marks", new PatchTransformer(hushedMarkPatches()), offNow(Part.FIRST_PERSON, Part.CHUNK_CHANGE_COUNTS)),
                 new PatchSet("hearing", hearing, offNow(Part.FIRST_PERSON, Part.HEAR_FROM_THE_EYE)),
                 new PatchSet("chunk centre", new PatchTransformer(chunkCentrePatches()), offNow(Part.HOLD_CHUNK_MAP_CENTRE)),
+                new PatchSet("chunk loads", new PatchTransformer(chunkLoadPatches()), offNow(Part.CHUNKS_TAKEN_EVENLY)),
                 new PatchSet("split screen", splitScreen, splitScreenOff),
                 new PatchSet("waiting composites", waitingComposites, offNow(Part.FIRST_PERSON, Part.SKINS_COMPOSED_WHILE_WAITING)),
                 new PatchSet("between frames", new PatchTransformer(betweenFramesPatches()), offNow(Part.FIRST_PERSON, Part.PICTURES_BETWEEN_FRAMES)),
@@ -1587,6 +1588,13 @@ public final class Agent {
                 List.of(new CallSite.Method(centre, "heldX", held), new CallSite.Method(centre, "heldY", held)))));
     }
 
+    /** Apart: without it the game takes as many of the chunks waiting into its map in a frame as it always did. See ChunkLoads. */
+    private static List<Patch> chunkLoadPatches() {
+        String map = "zombie/iso/IsoChunkMap";
+        return List.of(after(new CallSite.Method(map, "updateInternal", "()V"), new CallSite.Method("zombie/util/CappedConcurrentQueue", "size", "()I"),
+                new CallSite.Method("com/cameraunlock/zomboid/ChunkLoads", "waiting", INT_FILTER)));
+    }
+
     /**
      * Apart from everything else and all or none: with only some of them in, parts of the
      * screen would be laid out one way and parts the other, so SplitScreen changes nothing
@@ -1889,7 +1897,11 @@ public final class Agent {
         String component = "zombie/characters/ecs/ECSComponent", player = "zombie/core/skinnedmodel/animation/AnimationPlayer";
         String character = "zombie/characters/IsoGameCharacter";
         String palette = "zombie/core/skinnedmodel/advancedanimation/AnimatedModel$AnimatedModelInstanceRenderData", matrix = "org/lwjgl/util/vector/Matrix4f";
+        String files = "zombie/ZomboidFileSystem";
+        CallSite.Method ensured = new CallSite.Method(files, "ensureFolderExists", "(Ljava/lang/String;)Z");
         return List.of(
+                new Patch(files, "getMessagingDir asks the disk for its folder once", classBytes -> CallSite.replaceEach(classBytes,
+                        new CallSite.Method(files, "getMessagingDir", "()Ljava/lang/String;"), ensured, code -> askFolderOnce(code, ensured), 1)),
                 new Patch(component, "getECSClass answered from what it answered for a class before", classBytes -> CallSite.answerOnce(classBytes,
                         new CallSite.Method(component, "getECSClass", "(Ljava/lang/Class;)Ljava/lang/Class;"),
                         new CallSite.Method("com/cameraunlock/zomboid/GameFixes", "knownKind", "(Ljava/lang/Class;)Ljava/lang/Class;"),
@@ -1897,11 +1909,7 @@ public final class Agent {
                 // What a character is made of is kept in a map by kind, and its state machine is
                 // asked for out of that map dozens of times a frame, by each zombie of itself and
                 // by every zombie of each one near it as they push apart: with 300 on the screen
-        String files = "zombie/ZomboidFileSystem";
-        CallSite.Method ensured = new CallSite.Method(files, "ensureFolderExists", "(Ljava/lang/String;)Z");
                 // the looking up was a ninth of the game's logic thread. A character is given
-                new Patch(files, "getMessagingDir asks the disk for its folder once", classBytes -> CallSite.replaceEach(classBytes,
-                        new CallSite.Method(files, "getMessagingDir", "()Ljava/lang/String;"), ensured, code -> askFolderOnce(code, ensured), 1)),
                 // its state machine once, when it is made. It is kept beside the map, and let go
                 // whenever anything is put in the map or taken out of it.
                 new Patch(character, "getStateMachineComponent kept once found", classBytes -> {
@@ -1932,14 +1940,6 @@ public final class Agent {
                         new CallSite.Method("com/cameraunlock/zomboid/BoneMatrices", "store", "(L" + matrix + ";Ljava/nio/FloatBuffer;)Lorg/lwjgl/util/vector/Matrix;"), 1)));
     }
 
-    /**
-     * Apart from the other game fixes, and all or nothing: FindItem(String) answered from what a
-     * name found before, and each method that changes what a name finds telling GameFixes as it
-     * begins and on every way out of it. The rest of ScriptManager's code that changes its
-     * modules and their items runs only inside its methods here; ScriptModule's two can be called
-     * from Lua as well; and Lua makes an item, or a copy of one, straight into a module. GameFixes
-     * keeps nothing unless every one of these is in the game's code, so on a build of the game
-     * one of them does not fit, every item is looked up as the game always did, and the log says
     /** In place of a call that takes a folder and answers whether it is there: the call is made until it has said so once. */
     static void askFolderOnce(CodeBuilder code, CallSite.Method ensured) {
         ClassDesc fixes = ClassDesc.of("com.cameraunlock.zomboid.GameFixes");
@@ -1950,6 +1950,14 @@ public final class Agent {
                                 .swap().invokestatic(fixes, "messagingFolderAsked", MethodTypeDesc.ofDescriptor("(ZLjava/lang/String;)Z")));
     }
 
+    /**
+     * Apart from the other game fixes, and all or nothing: FindItem(String) answered from what a
+     * name found before, and each method that changes what a name finds telling GameFixes as it
+     * begins and on every way out of it. The rest of ScriptManager's code that changes its
+     * modules and their items runs only inside its methods here; ScriptModule's two can be called
+     * from Lua as well; and Lua makes an item, or a copy of one, straight into a module. GameFixes
+     * keeps nothing unless every one of these is in the game's code, so on a build of the game
+     * one of them does not fit, every item is looked up as the game always did, and the log says
      * which did not fit. A patch that fails when its class is transformed again stops the keeping
      * for good before the class is given its new code, as does a start after the game has loaded
      * one of these classes: see ItemLookupGuard.

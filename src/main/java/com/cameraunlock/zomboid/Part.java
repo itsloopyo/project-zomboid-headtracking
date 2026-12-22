@@ -224,6 +224,9 @@ enum Part {
             "true: the game's map of loaded chunks keeps its centre until you are a tile past a chunk edge, so turning on the\n"
                     + "spot right on an edge does not load a column of chunks again every few seconds. false: as in the game, the\n"
                     + "centre moves to your chunk at once."),
+    CHUNKS_TAKEN_EVENLY("Optimizations", "ChunksTakenEvenly", true, true,
+            "true: when you play alone, the chunks at the far edge of the map come in one a frame, or a few when many are\n"
+                    + "waiting, so a row of them arriving together on a drive does not hold one frame up. false: as in the game, several can come in on one frame."),
     GRAPHICS_MEMORY_STEPS("Optimizations", "GraphicsMemorySteps", true, false,
             "true: on an NVIDIA graphics card without enough memory for what a graphics mode draws, first person starts the\n"
                     + "session drawing less in every mode. false: every mode starts as it is. Checked when first person first\n"

@@ -957,6 +957,7 @@ public final class CoreTests {
         {"FrameThreadsKeepCores", "frame threads"},
         {"ChunkChangeCounts", "chunk marks, window marks, unmarked changes, hushed marks"},
         {"HoldChunkMapCentre", "chunk centre"},
+        {"ChunksTakenEvenly", "chunk loads"},
         {"PrepareWhileLoading", "loading"},
         {"SpotBySight", "spotting"},
         {"ZombiesSeenAtOnce", "live sight"},
@@ -1324,7 +1325,7 @@ public final class CoreTests {
                         + "ThirdPlayerStyle ThirdPlayerFirstPerson ThirdPlayerThirdPerson ThirdPlayerFirstPersonInVehicles FourthPlayerQuality FourthPlayerIsometricQuality FourthPlayerStyle FourthPlayerFirstPerson "
                         + "FourthPlayerThirdPerson FourthPlayerFirstPersonInVehicles TreeQuality GrassDensity GrassDistance RenderScale ViewDistance ZombiesAndPropsDrawDistance FarTreeDistance RainOnGlass ShadingAndLight "
                         + "Reflections ReflectionScale FullSizeTextures SurfaceDepth SharpShadows WholeFigureShadows FrameBlending Antialiasing Upscaling LightDistance CorpseModels SpreadLightUpdates "
-                        + "CachedGameLookups SkipCoveredGameDrawing SkinsComposedWhileWaiting PicturesBetweenFrames ChunkChangeCounts UnseenRoomZombiesUnmodelled HoldChunkMapCentre GraphicsMemorySteps "
+                        + "CachedGameLookups SkipCoveredGameDrawing SkinsComposedWhileWaiting PicturesBetweenFrames ChunkChangeCounts UnseenRoomZombiesUnmodelled HoldChunkMapCentre ChunksTakenEvenly GraphicsMemorySteps "
                         + "PrepareWhileLoading SpotBySight BuildOnWorkerThreads RebuildForOwnSprites HiddenWallReadsKept BuildingFactsKept UnchangedLightSkipped SpriteReadingSpread FurnitureSentOnce FrameThreadsKeepCores FrameThreadsFirst VanillaWeapons VanillaFurniture "
                         + "VanillaPictures VanillaPlants VanillaTextures VanillaBuildings VanillaZombies VanillaPeople VanillaArms VanillaClothes VanillaAnimals VanillaFire "
                         + "VanillaCabins FurnitureDecor ShotsThroughWalls ShotsBreakLamps ShotsBreakGlass ShotsWoundLimbs VehiclesSmashThrough FacesTheView ShotsPastTrees ZombiesSeenAtOnce "
@@ -1349,7 +1350,7 @@ public final class CoreTests {
                         + "VanillaPeople VanillaArms VanillaClothes VanillaAnimals VanillaFire VanillaCabins FurnitureDecor [Gameplay tweaks] ShotsThroughWalls ShotsPastTrees ShotsBreakGlass "
                         + "ShotsBreakLamps BlastHoles BulletHoles ClimbThroughHoles ShotsWoundLimbs ShotsFromVehicleSeats RegripTwoHandedWeapons FacesTheView DriveWhileAiming HillsMoveVehicles VehiclesSmashThrough VehiclesStayUprightInTurns "
                         + "HandLightOutAtTheWheel ZombiesSeenAtOnce HiddenWallDecorSaved [Game fixes] BurntBuildingFreezeFix CentreTheWindow ControllerChoiceFix [Optimizations] "
-                        + "SpreadLightUpdates CachedGameLookups SkipCoveredGameDrawing SkinsComposedWhileWaiting PicturesBetweenFrames ChunkChangeCounts UnseenRoomZombiesUnmodelled HoldChunkMapCentre "
+                        + "SpreadLightUpdates CachedGameLookups SkipCoveredGameDrawing SkinsComposedWhileWaiting PicturesBetweenFrames ChunkChangeCounts UnseenRoomZombiesUnmodelled HoldChunkMapCentre ChunksTakenEvenly "
                         + "GraphicsMemorySteps PrepareWhileLoading SpotBySight BuildOnWorkerThreads RebuildForOwnSprites HiddenWallReadsKept BuildingFactsKept UnchangedLightSkipped SpriteReadingSpread FurnitureSentOnce FrameThreadsKeepCores FrameThreadsFirst [Split screen] "
                         + "SplitScreen [Player 2] SecondPlayerQuality SecondPlayerIsometricQuality SecondPlayerStyle SecondPlayerFirstPerson SecondPlayerThirdPerson SecondPlayerFirstPersonInVehicles "
                         + "[Player 3] ThirdPlayerQuality ThirdPlayerIsometricQuality ThirdPlayerStyle ThirdPlayerFirstPerson ThirdPlayerThirdPerson ThirdPlayerFirstPersonInVehicles [Player 4] "
