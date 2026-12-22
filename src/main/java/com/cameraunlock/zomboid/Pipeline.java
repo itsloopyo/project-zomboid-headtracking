@@ -26,6 +26,7 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL31;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL33;
+import org.lwjgl.opengl.GL42;
 import org.lwjgl.opengl.GL44;
 import org.lwjgl.opengl.GL46;
 import org.lwjgl.opengl.EXTPolygonOffsetClamp;
@@ -2552,7 +2553,7 @@ final class Pipeline {
      */
     private void drawModels(Program program, boolean shaded, ViewCamera.Pose within, float far, float pixel, long only) {
         listModels(true, within, far, pixel, only);
-        drawListed(program, shaded);
+        drawListed(program, shaded, false);
     }
 
     /**
@@ -2628,55 +2629,31 @@ final class Pipeline {
         }
     }
 
-    /** Draws the pieces listModels listed last, as drawModels does. */
-    private void drawListed(Program program, boolean shaded) {
+    /**
+     * Draws the pieces listModels listed last, as drawModels does.
+     *
+     * @param again whether they were drawn since they were listed, so that their rows are in placedBuffer already
+     */
+    private void drawListed(Program program, boolean shaded, boolean again) {
         if (modelsListed == 0) {
             return;
         }
         if (shaded) {
             Screens.giveBack();
         }
-        // Each piece by its model, then its picture, then its place in the list: a run of pieces of
-        // one model with one picture and surfaces is one draw, each piece told where it stands,
-        // where it is dyed from and how it is lit by its own row of placedRows.
-        if (modelsListed > LISTED_BITS) {
-            throw new IllegalStateException(modelsListed + " pieces listed, more than the order of drawListed holds");
-        }
-        if (placedOrder.length < modelsListed) {
-            placedOrder = new long[modelsListed * 2];
-        }
-        for (int listed = 0; listed < modelsListed; listed++) {
-            int[] whole = drawn.get(modelChunk[listed]).placed.ints;
-            int ints = (modelPiece[listed] >> 1) * Models.Instances.INTS;
-            boolean plain = (modelPiece[listed] & 1) != 0;
-            int first = whole[ints + (plain ? Models.Instances.PLAIN_FIRST : Models.Instances.FIRST)];
-            placedOrder[listed] = (long) first << 32 | (long) (whole[ints + Models.Instances.TEXTURE] & 0xFFF) << 20 | listed;
-        }
-        Arrays.sort(placedOrder, 0, modelsListed);
-        if (placedRows == null || placedRows.capacity() < modelsListed * PLACED_FLOATS) {
-            placedRows = ByteBuffer.allocateDirect(modelsListed * 2 * PLACED_STRIDE).order(ByteOrder.nativeOrder()).asFloatBuffer();
-        }
-        placedRows.clear();
-        for (int i = 0; i < modelsListed; i++) {
-            int listed = (int) (placedOrder[i] & LISTED_BITS);
-            float[] f = drawn.get(modelChunk[listed]).placed.floats;
-            int at = (modelPiece[listed] >> 1) * Models.Instances.FLOATS;
-            int light = at + Models.Instances.LIGHT, day = at + Models.Instances.DAY, unlit = at + Models.Instances.UNLIT;
-            placedRows.put(f, at + Models.Instances.PLACE, 4).put(f, at + Models.Instances.FOOT, 3).put(Models.Instances.turnAndUnlit(f, at)).put(f, at + Models.Instances.DYE, 4)
-                    .put(f, light, 3).put(f[day]).put(f, light + 3, 3).put(f[day + 1]).put(f, light + 6, 3).put(f[day + 2]).put(f, light + 9, 3).put(f[day + 3])
-                    .put(f, unlit, 4).put(f, at + Models.Instances.SPAN, 2).put(f, at + Models.Instances.PICKETS, 2);
-        }
-        placedRows.flip();
-        if (placedBuffer == 0) {
-            placedBuffer = GL15.glGenBuffers();
+        boolean sentOnce = Part.FURNITURE_SENT_ONCE.on(), based = sentOnce && drawsBased();
+        if (!again || !sentOnce) {
+            sendRows();
         }
         modelArrays();
         program.set("uModel", 1f);
         GL15.glBindBuffer(GL_ARRAY_BUFFER, placedBuffer);
-        GL15.glBufferData(GL_ARRAY_BUFFER, placedRows, GL_STREAM_DRAW);
         for (int attribute : PLACED_ATTRIBUTES) {
             GL20.glEnableVertexAttribArray(attribute);
             GL33.glVertexAttribDivisor(attribute, 1);
+        }
+        if (based) {
+            pointAtRow(0L);
         }
         int surfacesAt = program.at("uSurfaces"), pictureAt = 0, texelAt = 0, tubeAt = 0, lampAt = 0;
         if (shaded) {
@@ -2694,6 +2671,9 @@ final class Pipeline {
         boolean tubed = false;
         // The wall flag the depth-only program was last told, which most runs there share.
         float wallTold = Float.NaN;
+        // Depth is the same whatever picture is laid on a model, so there a run is of one model with any.
+        boolean anyPicture = sentOnce && !shaded;
+        int alike = anyPicture ? 32 : 20;
         for (int from = 0, to; from < modelsListed; from = to) {
             int listed = (int) (placedOrder[from] & LISTED_BITS);
             Models.Instances placed = drawn.get(modelChunk[listed]).placed;
@@ -2708,8 +2688,8 @@ final class Pipeline {
             tellPickets(program, whole[ints + (plain ? Models.Instances.PLAIN_FIRST : Models.Instances.FIRST)]);
             to = from + 1;
             if (!live) {
-                while (to < modelsListed && placedOrder[to] >>> 20 == placedOrder[from] >>> 20
-                        && sameRun(f, at, named, (int) (placedOrder[to] & LISTED_BITS), shaded)) {
+                while (to < modelsListed && placedOrder[to] >>> alike == placedOrder[from] >>> alike
+                        && sameRun(f, at, named, (int) (placedOrder[to] & LISTED_BITS), shaded, anyPicture)) {
                     to++;
                 }
             }
@@ -2750,12 +2730,14 @@ final class Pipeline {
                     tellTexel(texelAt, texture);
                 }
             }
-            long row = (long) from * PLACED_STRIDE;
-            for (int r = 0, along = 0; r < PLACED_ATTRIBUTES.length; along += PLACED_SIZES[r++]) {
-                GL20.glVertexAttribPointer(PLACED_ATTRIBUTES[r], PLACED_SIZES[r], GL_FLOAT, false, PLACED_STRIDE, row + (long) along * Float.BYTES);
+            int corners = whole[ints + (plain ? Models.Instances.PLAIN_COUNT : Models.Instances.COUNT)];
+            long firstCorner = (long) whole[ints + (plain ? Models.Instances.PLAIN_FIRST : Models.Instances.FIRST)] * Integer.BYTES;
+            if (based) {
+                GL42.glDrawElementsInstancedBaseInstance(GL_TRIANGLES, corners, GL_UNSIGNED_INT, firstCorner, to - from, from);
+            } else {
+                pointAtRow((long) from * PLACED_STRIDE);
+                GL31.glDrawElementsInstanced(GL_TRIANGLES, corners, GL_UNSIGNED_INT, firstCorner, to - from);
             }
-            GL31.glDrawElementsInstanced(GL_TRIANGLES, whole[ints + (plain ? Models.Instances.PLAIN_COUNT : Models.Instances.COUNT)], GL_UNSIGNED_INT,
-                    (long) whole[ints + (plain ? Models.Instances.PLAIN_FIRST : Models.Instances.FIRST)] * Integer.BYTES, to - from);
         }
         for (int attribute : PLACED_ATTRIBUTES) {
             GL33.glVertexAttribDivisor(attribute, 0);
@@ -2766,16 +2748,77 @@ final class Pipeline {
         arrays();
     }
 
+    /** Works out the order the pieces listed are drawn in and hands the graphics card a row for each. */
+    private void sendRows() {
+        // Each piece by its model, then its picture, then its place in the list: a run of pieces of
+        // one model with one picture and surfaces is one draw, each piece told where it stands,
+        // where it is dyed from and how it is lit by its own row of placedRows.
+        if (modelsListed > LISTED_BITS) {
+            throw new IllegalStateException(modelsListed + " pieces listed, more than the order of drawListed holds");
+        }
+        if (placedOrder.length < modelsListed) {
+            placedOrder = new long[modelsListed * 2];
+        }
+        for (int listed = 0; listed < modelsListed; listed++) {
+            int[] whole = drawn.get(modelChunk[listed]).placed.ints;
+            int ints = (modelPiece[listed] >> 1) * Models.Instances.INTS;
+            boolean plain = (modelPiece[listed] & 1) != 0;
+            int first = whole[ints + (plain ? Models.Instances.PLAIN_FIRST : Models.Instances.FIRST)];
+            placedOrder[listed] = (long) first << 32 | (long) (whole[ints + Models.Instances.TEXTURE] & 0xFFF) << 20 | listed;
+        }
+        Arrays.sort(placedOrder, 0, modelsListed);
+        if (placedRows == null || placedRows.capacity() < modelsListed * PLACED_FLOATS) {
+            placedRows = ByteBuffer.allocateDirect(modelsListed * 2 * PLACED_STRIDE).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        }
+        placedRows.clear();
+        for (int i = 0; i < modelsListed; i++) {
+            int listed = (int) (placedOrder[i] & LISTED_BITS);
+            float[] f = drawn.get(modelChunk[listed]).placed.floats;
+            int at = (modelPiece[listed] >> 1) * Models.Instances.FLOATS;
+            int light = at + Models.Instances.LIGHT, day = at + Models.Instances.DAY, unlit = at + Models.Instances.UNLIT;
+            placedRows.put(f, at + Models.Instances.PLACE, 4).put(f, at + Models.Instances.FOOT, 3).put(Models.Instances.turnAndUnlit(f, at)).put(f, at + Models.Instances.DYE, 4)
+                    .put(f, light, 3).put(f[day]).put(f, light + 3, 3).put(f[day + 1]).put(f, light + 6, 3).put(f[day + 2]).put(f, light + 9, 3).put(f[day + 3])
+                    .put(f, unlit, 4).put(f, at + Models.Instances.SPAN, 2).put(f, at + Models.Instances.PICKETS, 2);
+        }
+        placedRows.flip();
+        if (placedBuffer == 0) {
+            placedBuffer = GL15.glGenBuffers();
+        }
+        GL15.glBindBuffer(GL_ARRAY_BUFFER, placedBuffer);
+        GL15.glBufferData(GL_ARRAY_BUFFER, placedRows, GL_STREAM_DRAW);
+    }
+
+    /** Points the attributes of a piece's row at the row that starts that many bytes into the buffer bound. */
+    private static void pointAtRow(long row) {
+        for (int r = 0, along = 0; r < PLACED_ATTRIBUTES.length; along += PLACED_SIZES[r++]) {
+            GL20.glVertexAttribPointer(PLACED_ATTRIBUTES[r], PLACED_SIZES[r], GL_FLOAT, false, PLACED_STRIDE, row + (long) along * Float.BYTES);
+        }
+    }
+
+    /** Whether the card can start a draw at any row of the instance attributes (OpenGL 4.2 or ARB_base_instance), asked once, and whether it has been asked. */
+    private static boolean drawsBased, drawsBasedAsked;
+
+    private static boolean drawsBased() {
+        if (!drawsBasedAsked) {
+            drawsBasedAsked = true;
+            GLCapabilities card = GL.getCapabilities();
+            drawsBased = card.OpenGL42 || card.GL_ARB_base_instance;
+            Log.info(drawsBased ? "furniture is pointed at once a pass (OpenGL 4.2 or ARB_base_instance)"
+                    : "this graphics card has neither OpenGL 4.2 nor ARB_base_instance: furniture is pointed at again for every draw");
+        }
+        return drawsBased;
+    }
+
     /**
      * Whether the piece listed at other is drawn in the run of the piece whose floats start at at
-     * in f: the same picture, laid as a wall's face or not as it is, and with shaded the same surfaces and picture laid on it
+     * in f: the same picture, unless anyPicture, laid as a wall's face or not as it is, and with shaded the same surfaces and picture laid on it
      * and lit or out as a lamp as it is. Where each is dyed from is in its own row.
      * Their model is the same, which the order the run is in has said.
      */
-    private boolean sameRun(float[] f, int at, int named, int other, boolean shaded) {
+    private boolean sameRun(float[] f, int at, int named, int other, boolean shaded, boolean anyPicture) {
         Models.Instances placed = drawn.get(modelChunk[other]).placed;
         int piece = modelPiece[other] >> 1;
-        if (placed.ints[piece * Models.Instances.INTS + Models.Instances.TEXTURE] != named) {
+        if (!anyPicture && placed.ints[piece * Models.Instances.INTS + Models.Instances.TEXTURE] != named) {
             return false;
         }
         float[] g = placed.floats;
@@ -2890,6 +2933,7 @@ final class Pipeline {
         GL33.glVertexAttribDivisor(foot, 1);
         GL33.glVertexAttribDivisor(turn, 1);
         GL33.glVertexAttribDivisor(broken, 1);
+        boolean based = Part.FURNITURE_SENT_ONCE.on() && drawsBased();
         for (int from = 0, to; from < modelsListed; from = to) {
             to = from + 1;
             while (to < modelsListed && castOrder[to] >>> 32 == castOrder[from] >>> 32) {
@@ -2898,14 +2942,21 @@ final class Pipeline {
             int listed = (int) castOrder[from];
             int[] whole = drawn.get(modelChunk[listed]).placed.ints;
             int ints = (modelPiece[listed] >> 1) * Models.Instances.INTS;
-            long row = (long) from * CAST_STRIDE;
-            GL20.glVertexAttribPointer(place, 4, GL_FLOAT, false, CAST_STRIDE, row);
-            GL20.glVertexAttribPointer(foot, 3, GL_FLOAT, false, CAST_STRIDE, row + 4L * Float.BYTES);
-            GL20.glVertexAttribPointer(turn, 4, GL_FLOAT, false, CAST_STRIDE, row + 7L * Float.BYTES);
-            GL20.glVertexAttribPointer(broken, 2, GL_FLOAT, false, CAST_STRIDE, row + 11L * Float.BYTES);
+            if (from == 0 || !based) {
+                long row = (long) from * CAST_STRIDE;
+                GL20.glVertexAttribPointer(place, 4, GL_FLOAT, false, CAST_STRIDE, row);
+                GL20.glVertexAttribPointer(foot, 3, GL_FLOAT, false, CAST_STRIDE, row + 4L * Float.BYTES);
+                GL20.glVertexAttribPointer(turn, 4, GL_FLOAT, false, CAST_STRIDE, row + 7L * Float.BYTES);
+                GL20.glVertexAttribPointer(broken, 2, GL_FLOAT, false, CAST_STRIDE, row + 11L * Float.BYTES);
+            }
             tellPickets(solidShadow, whole[ints + Models.Instances.PLAIN_FIRST]);
-            GL31.glDrawElementsInstanced(GL_TRIANGLES, whole[ints + Models.Instances.PLAIN_COUNT], GL_UNSIGNED_INT,
-                    (long) whole[ints + Models.Instances.PLAIN_FIRST] * Integer.BYTES, to - from);
+            int corners = whole[ints + Models.Instances.PLAIN_COUNT];
+            long firstCorner = (long) whole[ints + Models.Instances.PLAIN_FIRST] * Integer.BYTES;
+            if (based) {
+                GL42.glDrawElementsInstancedBaseInstance(GL_TRIANGLES, corners, GL_UNSIGNED_INT, firstCorner, to - from, from);
+            } else {
+                GL31.glDrawElementsInstanced(GL_TRIANGLES, corners, GL_UNSIGNED_INT, firstCorner, to - from);
+            }
         }
         GL33.glVertexAttribDivisor(place, 0);
         GL33.glVertexAttribDivisor(foot, 0);
@@ -4402,13 +4453,13 @@ final class Pipeline {
             drawRanges(listed, 0, listed.solidRanges(), lit, false, true);
             untinted.use();
             drawRanges(listed, 0, listed.solidRanges(), untinted, true, false);
-            drawListed(untinted, true);
+            drawListed(untinted, true, true);
             lit.use();
         } else {
             drawRanges(listed, 0, listed.solidRanges(), lit);
             if (depthFirst) {
                 // The pieces the depth was drawn with: the two drawings must agree on which are there.
-                drawListed(lit, true);
+                drawListed(lit, true, true);
             } else {
                 drawModels(lit, true, camera, far, pixel, Outlines.NONE);
             }

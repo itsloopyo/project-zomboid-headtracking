@@ -198,6 +198,7 @@ final class OptionsLayout {
             Map.entry(Part.BUILDING_FACTS_KEPT.key, "Cache building facts"),
             Map.entry(Part.UNCHANGED_LIGHT_SKIPPED.key, "Skip unchanged light"),
             Map.entry(Part.SPRITE_READING_SPREAD.key, "Spread out sprite reading"),
+            Map.entry(Part.FURNITURE_SENT_ONCE.key, "Send furniture once"),
             Map.entry("SplitScreen", "Split screen layout"),
             Map.entry(Config.TALKING_MOUTHS, "Talking mouths"));
 

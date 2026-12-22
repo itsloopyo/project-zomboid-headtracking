@@ -260,7 +260,11 @@ enum Part {
     SPRITE_READING_SPREAD("Optimizations", "SpriteReadingSpread", true, false,
             "true: what the first person view measures of the game's sprites as new ones come near is spread over a few\n"
                     + "pictures. false: all that is waiting on one sheet of sprites is measured in one picture, which can stutter\n"
-                    + "on a drive past buildings you have not seen yet.");
+                    + "on a drive past buildings you have not seen yet."),
+    FURNITURE_SENT_ONCE("Optimizations", "FurnitureSentOnce", true, false,
+            "true: where the furniture and props in a picture stand is sent to the graphics card once for that picture, and\n"
+                    + "pieces of one model are drawn together. The picture is the same. false: it is sent a second time for the\n"
+                    + "second pass over them, which costs processor time where there are many.");
 
     final String section, key, comment;
     /** Whether the row is taken while the game runs, and whether it is read at the start to leave patches out. */
