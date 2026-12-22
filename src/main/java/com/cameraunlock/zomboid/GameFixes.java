@@ -48,6 +48,25 @@ public final class GameFixes {
     }
 
     /**
+     * The folder the game last found or made for the messages its characters watch for. It goes to
+     * the disk for it each time a zombie is made, a tenth of the time making one takes.
+     */
+    private static volatile String messagingFolder;
+
+    /** Whether the disk has already said that the messaging folder is there. Called from the game's code. */
+    public static boolean messagingFolderKnown(String folder) {
+        return folder.equals(messagingFolder);
+    }
+
+    /** Keeps what the disk said of the messaging folder, where it is there, and hands it on. Called from the game's code. */
+    public static boolean messagingFolderAsked(boolean there, String folder) {
+        if (there) {
+            messagingFolder = folder;
+        }
+        return there;
+    }
+
+    /**
      * Every candidate item of a loot roll is looked up by name four times, and a chunk seen for
      * the first time fills every container in it as it arrives, so a drive through a town the
      * save has not seen looks items up hundreds of thousands of times a second. Each lookup trims

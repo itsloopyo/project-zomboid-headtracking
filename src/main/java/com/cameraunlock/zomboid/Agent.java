@@ -1880,8 +1880,8 @@ public final class Agent {
     }
 
     /**
-     * Apart from everything else, and each from the other: what the game does over and over
-     * for an answer that does not change. Neither changes an answer, so the game plays as it
+     * Apart from everything else, and each from the others: what the game does over and over
+     * for an answer that does not change. None changes an answer, so the game plays as it
      * did, in its own view as in first person. See GameFixes. One that does not fit a build of
      * the game leaves that method as the game has it, and the log says so.
      */
@@ -1897,7 +1897,11 @@ public final class Agent {
                 // What a character is made of is kept in a map by kind, and its state machine is
                 // asked for out of that map dozens of times a frame, by each zombie of itself and
                 // by every zombie of each one near it as they push apart: with 300 on the screen
+        String files = "zombie/ZomboidFileSystem";
+        CallSite.Method ensured = new CallSite.Method(files, "ensureFolderExists", "(Ljava/lang/String;)Z");
                 // the looking up was a ninth of the game's logic thread. A character is given
+                new Patch(files, "getMessagingDir asks the disk for its folder once", classBytes -> CallSite.replaceEach(classBytes,
+                        new CallSite.Method(files, "getMessagingDir", "()Ljava/lang/String;"), ensured, code -> askFolderOnce(code, ensured), 1)),
                 // its state machine once, when it is made. It is kept beside the map, and let go
                 // whenever anything is put in the map or taken out of it.
                 new Patch(character, "getStateMachineComponent kept once found", classBytes -> {
@@ -1936,6 +1940,16 @@ public final class Agent {
      * from Lua as well; and Lua makes an item, or a copy of one, straight into a module. GameFixes
      * keeps nothing unless every one of these is in the game's code, so on a build of the game
      * one of them does not fit, every item is looked up as the game always did, and the log says
+    /** In place of a call that takes a folder and answers whether it is there: the call is made until it has said so once. */
+    static void askFolderOnce(CodeBuilder code, CallSite.Method ensured) {
+        ClassDesc fixes = ClassDesc.of("com.cameraunlock.zomboid.GameFixes");
+        code.dup().invokestatic(fixes, "messagingFolderKnown", MethodTypeDesc.ofDescriptor("(Ljava/lang/String;)Z"))
+                .ifThenElse(known -> known.pop().iconst_1(),
+                        asked -> asked.dup()
+                                .invokestatic(ClassDesc.ofInternalName(ensured.owner()), ensured.name(), MethodTypeDesc.ofDescriptor(ensured.descriptor()))
+                                .swap().invokestatic(fixes, "messagingFolderAsked", MethodTypeDesc.ofDescriptor("(ZLjava/lang/String;)Z")));
+    }
+
      * which did not fit. A patch that fails when its class is transformed again stops the keeping
      * for good before the class is given its new code, as does a start after the game has loaded
      * one of these classes: see ItemLookupGuard.

@@ -41,6 +41,7 @@ final class GameFixTests {
 
     static void run() {
         Checks.run("aKindIsKeptOnceItIsLearnt", GameFixTests::aKindIsKeptOnceItIsLearnt);
+        Checks.run("theMessagesFolderIsAskedAfterUntilItIsThere", GameFixTests::theMessagesFolderIsAskedAfterUntilItIsThere);
         Checks.run("anAnswerIsWorkedOutOnceForEachThingAsked", GameFixTests::anAnswerIsWorkedOutOnceForEachThingAsked);
         Checks.run("falseIsAnsweredAtOnceWhileTheListIsEmpty", GameFixTests::falseIsAnsweredAtOnceWhileTheListIsEmpty);
         Checks.run("anAnswerIsKeptUntilWhatItCameFromChanges", GameFixTests::anAnswerIsKeptUntilWhatItCameFromChanges);
@@ -63,6 +64,31 @@ final class GameFixTests {
 
     private static void check(boolean condition, String what) {
         Checks.check(condition, what);
+    }
+
+    private static int timesAsked;
+
+    public static boolean ensure(String folder) {
+        timesAsked++;
+        return !folder.equals("nowhere");
+    }
+
+    private static void theMessagesFolderIsAskedAfterUntilItIsThere() throws Throwable {
+        String name = "com/cameraunlock/zomboid/SubjectMessagesFolder";
+        CallSite.Method ensured = new CallSite.Method("com/cameraunlock/zomboid/GameFixTests", "ensure", "(Ljava/lang/String;)Z");
+        MethodTypeDesc asks = MethodTypeDesc.ofDescriptor("(Ljava/lang/String;)Z");
+        byte[] subject = ClassFile.of().build(ClassDesc.ofInternalName(name), type -> type.withFlags(ClassFile.ACC_PUBLIC)
+                .withMethodBody("ready", asks, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, code -> code
+                        .aload(0).invokestatic(ClassDesc.of("com.cameraunlock.zomboid.GameFixTests"), "ensure", asks).ireturn()));
+        Method ready = MethodHandles.lookup().defineClass(CallSite.replaceEach(subject, new CallSite.Method(name, "ready", "(Ljava/lang/String;)Z"), ensured,
+                code -> Agent.askFolderOnce(code, ensured), 1)).getMethod("ready", String.class);
+        check(!(boolean) ready.invoke(null, "nowhere") && !(boolean) ready.invoke(null, "nowhere") && timesAsked == 2,
+                "a folder that could not be made is tried again each time");
+        for (int time = 0; time < 5; time++) {
+            check((boolean) ready.invoke(null, "messaging"), "a folder that is there is ready");
+        }
+        check(timesAsked == 3, "and the disk is asked for it once: " + timesAsked);
+        check((boolean) ready.invoke(null, "another") && timesAsked == 4, "another folder is asked for");
     }
 
     private static void aKindIsKeptOnceItIsLearnt() {

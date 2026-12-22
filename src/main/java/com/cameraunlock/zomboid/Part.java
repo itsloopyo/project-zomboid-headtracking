@@ -198,8 +198,8 @@ enum Part {
                     + "controller, and the main menu goes to the controller whose A button was pressed. false: the game picks its\n"
                     + "controllers, which with none ticked is the first one, a SpaceMouse if one was plugged in first."),
     CACHED_GAME_LOOKUPS("Optimizations", "CachedGameLookups", false, true,
-            "true: the game's lookups of items by name, of component classes and of character state machines are answered from\n"
-                    + "what they found before, and two of its bone updates skip work that changes nothing, in both views. The\n"
+            "true: the game's lookups of items by name, of component classes, of character state machines and of its messages folder are\n"
+                    + "answered from what they found before, and two of its bone updates skip work that changes nothing, in both views. The\n"
                     + "results are the same. false: the game works each one out every time."),
     SKIP_COVERED_GAME_DRAWING("Optimizations", "SkipCoveredGameDrawing", true, true,
             "true: while the first person picture covers the screen, the game skips drawing its own view underneath it: its\n"
