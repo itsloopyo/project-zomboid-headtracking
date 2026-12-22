@@ -209,6 +209,10 @@ enum Part {
             "true: while the first person picture covers the game's view, what characters wear is built into their skins while\n"
                     + "the render thread waits for the next frame. The skins look the same. false: the game builds them in the\n"
                     + "middle of drawing the frame."),
+    PICTURES_BETWEEN_FRAMES("Optimizations", "PicturesBetweenFrames", true, true,
+            "true: in first person, while the game is still working out its next frame, the last one is drawn again from where\n"
+                    + "you are by then, so moving stays smooth when the game is slow. The game itself runs just the same. false: the\n"
+                    + "picture waits for the game."),
     CHUNK_CHANGE_COUNTS("Optimizations", "ChunkChangeCounts", false, true,
             "true: the game's changes to each chunk are counted as it makes them, so the first person view rebuilds only the\n"
                     + "chunks that changed. What you see is the same. false: the view checks every chunk it draws for changes."),

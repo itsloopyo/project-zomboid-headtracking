@@ -62,6 +62,8 @@ final class View {
     final Scope scope = new Scope(this);
     /** What works and draws each of the mod's own models, by its place in OwnModel.ALL, made the first time the model is held. Render thread. */
     final OwnGun[] ownGuns = new OwnGun[OwnModel.ALL.length];
+    /** The eye's movement, for a picture to be drawn from where the eye is as it is drawn. */
+    final SmoothMotion smooth = new SmoothMotion();
     final WorldScene worldScene = new WorldScene(this);
     final Pipeline pipeline = new Pipeline(this);
     final Characters characters = new Characters(this);
@@ -104,6 +106,15 @@ final class View {
             Log.info("player " + (playerIndex + 1) + " is at the screen and has a first person view of their own");
         }
         return views[playerIndex];
+    }
+
+    /** The frame drawn last is about to be drawn again: see BetweenFrames. Render thread. */
+    static void drawnAgain() {
+        for (View view : views) {
+            if (view != null) {
+                view.characters.noteAgain();
+            }
+        }
     }
 
     /** The view of a player of this machine, or null: see of(int). */

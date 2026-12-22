@@ -11,7 +11,7 @@ import zombie.core.textures.TextureDraw;
  * mode can only be changed on the thread that owns the window, which is the
  * render thread, so the logic thread says what it wants and this applies it.
  */
-final class MouseGrab extends TextureDraw.GenericDrawer {
+final class MouseGrab extends TextureDraw.GenericDrawer implements BetweenFrames.Repeatable {
     static final MouseGrab DRAWER = new MouseGrab();
 
     /**
@@ -90,6 +90,8 @@ final class MouseGrab extends TextureDraw.GenericDrawer {
 
     @Override
     public void render() {
-        sync();
+        if (!BetweenFrames.again) {
+            sync();
+        }
     }
 }

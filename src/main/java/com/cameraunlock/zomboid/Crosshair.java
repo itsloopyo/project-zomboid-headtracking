@@ -216,6 +216,37 @@ final class Crosshair {
         pointers = toShow;
     }
 
+    private final ViewCamera.Pose placedIn = new ViewCamera.Pose(), seenIn = new ViewCamera.Pose();
+    private float seenTan, seenAspect;
+
+    /** The view the mark was placed in, and the one it is drawn in, which the head may have turned further. Render thread. */
+    void seenFrom(ViewCamera.Pose placed, ViewCamera.Pose seen, float tanHalfFieldOfView, float aspect) {
+        placedIn.set(placed);
+        seenIn.set(seen);
+        seenTan = tanHalfFieldOfView;
+        seenAspect = aspect;
+    }
+
+    private Mark turned(Mark mark) {
+        if (mark == null || seenTan == 0f) {
+            return mark;
+        }
+        float across = mark.x * seenTan * seenAspect, up = mark.y * seenTan;
+        float x = placedIn.forwardX + placedIn.rightX * across + placedIn.upX * up, y = placedIn.forwardY + placedIn.rightY * across + placedIn.upY * up,
+                z = placedIn.forwardUp + placedIn.rightUp * across + placedIn.upUp * up;
+        float ahead = x * seenIn.forwardX + y * seenIn.forwardY + z * seenIn.forwardUp;
+        if (ahead <= 0f) {
+            return mark;
+        }
+        return new Mark((x * seenIn.rightX + y * seenIn.rightY + z * seenIn.rightUp) / ahead / (seenTan * seenAspect),
+                (x * seenIn.upX + y * seenIn.upY + z * seenIn.upUp) / ahead / seenTan, mark.spread, mark.dot);
+    }
+
+    /** Whether anything it draws was placed over a spot of the world as the frame's own view had it. */
+    boolean marksTheWorld() {
+        return square != null || bobber != null || pointers != null;
+    }
+
     /**
      * Draws it into the picture bound, whose viewport is a picture this many pixels each way, from x and y.
      *
@@ -224,7 +255,7 @@ final class Crosshair {
      *               hidden behind
      */
     void draw(int x, int y, int width, int height, float[] rodTip, int depth, float near, float far) {
-        Mark where = on ? shown : null;
+        Mark where = on ? turned(shown) : null;
         Square outlined = square;
         Pointer[] pointing = pointers;
         float[] floating = bobber;

@@ -25,6 +25,7 @@ import zombie.characters.IsoPlayer;
 import zombie.characters.animals.IsoAnimal;
 import zombie.core.Core;
 import zombie.core.PerformanceSettings;
+import zombie.core.physics.WorldSimulation;
 import zombie.core.SpriteRenderer;
 import zombie.core.opengl.RenderThread;
 import zombie.input.AimingReticle;
@@ -158,7 +159,7 @@ public final class FirstPerson {
 
     /** A frame longer than this is a hitch, and taking it whole would snap the zoom to its target. */
     private static final float MAX_FRAME_SECONDS = 0.25f;
-    private static final float PITCH_LIMIT = (float) Math.toRadians(89);
+    static final float PITCH_LIMIT = (float) Math.toRadians(89);
     private final Vector2 stick = new Vector2();
     /** How far ahead of the character the game's cursor is held, in tiles. */
     private static final float CURSOR_DISTANCE = 3f;
@@ -1377,6 +1378,7 @@ public final class FirstPerson {
             } else {
                 scene.build(player, trackedView, aimView, eyeFromAim, view.fieldOfView.tanHalfVertical(), FieldOfView.setTanHalfVertical(), null, false);
             }
+            noteMotion(player, vehicle, scene, sinceLastFrame);
             if (spotsBySight()) {
                 view.spotting.look(view.worldScene, scene, player, now);
             }
@@ -1385,6 +1387,9 @@ public final class FirstPerson {
                 convergeTheAim(player, scene);
             }
         } else {
+            view.smooth.lose();
+            scene.place.moves = false;
+            scene.place.look.known = false;
             fly(player, scene, floorUp);
         }
         scene.round = worldRound(player, scene, now);
@@ -3123,6 +3128,63 @@ public final class FirstPerson {
      */
     public boolean skipsTheGamesView() {
         return landed && Part.SKIP_COVERED_GAME_DRAWING.running();
+    }
+
+    /** How long the frame before was by the game's reckoning: the step a walk takes in a frame is the length of the frame before, a vehicle's the frame's own. */
+    private float realBefore;
+    /** The physics' own count of the frames it has moved vehicles in, at the last frame built. */
+    private int steppedBefore;
+
+    /** Notes where the frame has the eye and how long the movement there took, for the picture to be drawn from where it is by then. */
+    private void noteMotion(IsoPlayer player, BaseVehicle vehicle, WorldScene.Frame scene, float sinceLastFrame) {
+        if (pictureBehind || GameTime.isGamePaused() || player.isDead() || vehicle != null && !view.ride.driving && Online.joined()) {
+            // A car driven on another machine goes by what that one sends, not by the physics' steps here.
+            view.smooth.lose();
+        }
+        GameTime time = GameTime.getInstance();
+        float real = time.getRealworldSecondsSinceLastUpdate(), seconds = realBefore;
+        realBefore = real;
+        if (vehicle != null && WorldSimulation.instance != null) {
+            float physics = time.getPhysicsSecondsSinceLastUpdate();
+            // A frame shorter than a step may run none, and the period is then still that of the last that did.
+            int stepped = WorldSimulation.instance.getBulletFrameNo();
+            seconds = physics > 0f && stepped != steppedBefore ? WorldSimulation.instance.periodSec * real / physics : 0f;
+            steppedBefore = stepped;
+        }
+        // The eye of the picture, less the lean and the head's own turn, which are the player's and not the movement's.
+        float heading = vehicle == null ? 0f : (float) Math.atan2(view.ride.aheadY, view.ride.aheadX);
+        view.smooth.note(eye[0], eye[1], eye[2], heading, seconds, sinceLastFrame, vehicle != null, scene.place);
+        scene.place.beams = view.headlights.beams;
+        scene.place.ownBeams = vehicle != null && view.ride.lampsOn;
+        if (view.crosshair.marksTheWorld()) {
+            // What is marked is marked where this frame has it on the screen.
+            scene.place.moves = false;
+        } else if (vehicle == null && scene.place.moves) {
+            float goes = (float) Math.hypot(scene.place.goesX, scene.place.goesY);
+            if (goes > 0f) {
+                scene.place.most = world.roomForTheEye((float) trackedView.exactX(), (float) trackedView.exactY(), (float) scene.place.goesX / goes,
+                        (float) scene.place.goesY / goes, (float) SmoothMotion.MOST_ON_FOOT, WorldScene.NEAR_CORNER_DISTANCE);
+            }
+        }
+        SmoothMotion.Look look = scene.place.look;
+        look.known = !pictureBehind && !GameTime.isGamePaused() && !player.isDead() && !bodyLeads && view.bodyLed.share() <= 0f && !view.bodyLed.holding()
+                && !view.crosshair.marksTheWorld() && !Online.joined();
+        look.yaw = yaw;
+        look.pitch = pitch;
+        look.riding = view.ride.tilt != null;
+        if (look.riding) {
+            System.arraycopy(view.ride.tilt, 0, look.tilt, 0, 9);
+        }
+        view.headTracking.turned(look);
+        look.mouse = mouseLooks() && haveRawX && haveRawY && !MouseGrab.ISOLATED && !bodyWhole;
+        look.cursorX = lastRawX;
+        look.cursorY = lastRawY;
+        look.perPixel = LookSpeed.radiansPerPixel() * view.fieldOfView.zoom() * view.scope.turn();
+        view.smooth.rates(look, heading, System.nanoTime());
+        if (player.isAiming() && !view.controls.turnedOnly()) {
+            // The game's own reticle is on the screen where this frame put it.
+            look.headYawRate = look.headPitchRate = look.headRollRate = 0f;
+        }
     }
 
     /** Whether rooms are spotted and squares marked seen by what the view sees (Spotting), the game's view being left undrawn: SpotBySight. */

@@ -701,6 +701,15 @@ final class Pipeline {
      */
     boolean seated;
     float seatedX, seatedY, seatedGroundUp;
+    /**
+     * Where the frame was built to be seen from. What the viewer's own body, hands and vehicle are drawn
+     * from, which move with the eye: the rest of the world is drawn from where the eye is by now.
+     */
+    final ViewCamera.Pose own = new ViewCamera.Pose();
+    /** The headlights and the light the viewer carries, moved as far as the picture is from the frame's own view, or null for them as the frame has them. */
+    float[] beamsShown, carriedShown;
+    /** The aim, turned as far as the picture is from the frame's own view. */
+    final ViewCamera.Pose aimShown = new ViewCamera.Pose();
     /** How the vehicle the viewer sits in lies on the land, as the logic thread had it with seatedGroundUp: see VehicleSlope.turn. */
     final float[] seatedTurn = new float[9];
     /** The way the vehicle faces, its left and its up, as the logic thread had them when it seated the eye in it: see Ride.stands. */
@@ -1393,7 +1402,7 @@ final class Pipeline {
     private void picture(ArrayList<WorldScene.ChunkMeshes> chunks, ViewCamera.Pose camera, SkyState state,
             float tanHalfFieldOfView, float near, float far, float fogStart, float fogEnd, float exposure, int[] viewport,
             int drawTarget) {
-        beams = view.headlights.beams;
+        beams = beamsShown != null ? beamsShown : view.headlights.beams;
         while (broken == null && !prepared) {
             // Asked to draw before the pieces were made one a frame: they are made here and now, each reading what it needs itself.
             if (!coreBegun) {
@@ -3166,7 +3175,7 @@ final class Pipeline {
      * map with the viewer's body in it would have the beam light nothing but the viewer.
      */
     private void castTorch(SkyState state, boolean figures) {
-        float[] carried = state.carried;
+        float[] carried = carriedShown != null ? carriedShown : state.carried;
         heldChunks[TORCH_MAP] = 0;
         torchAt[3] = 0f;
         if (carried[CarriedLight.REACH] <= 0f || carried[CarriedLight.CONE] <= 0f) {
@@ -3609,7 +3618,7 @@ final class Pipeline {
         steady.set("uRightBefore", before.rightX, before.rightY, before.rightUp);
         steady.set("uUpBefore", before.upX, before.upY, before.upUp);
         steady.set("uForwardBefore", before.forwardX, before.forwardY, before.forwardUp);
-        ViewCamera.Pose aim = view.characters.aim;
+        ViewCamera.Pose aim = outside || overhead ? view.characters.aim : aimShown;
         float[] eyeFromAim = view.characters.eyeFromAim;
         steady.set("uEyeFromAim", eyeFromAim[0], eyeFromAim[1], eyeFromAim[2]);
         steady.set("uAimRight", aim.rightX, aim.rightY, aim.rightUp);
@@ -4817,7 +4826,7 @@ final class Pipeline {
         if (roomLampsLighting > 0) {
             to.setEach4("uRoomLampRows", state.roomLampRows);
         }
-        float[] carried = state.carried;
+        float[] carried = carriedShown != null ? carriedShown : state.carried;
         // A carried light that throws a beam is the torch of setBeams: what is said here is one that throws none.
         to.set("uLantern", carried[CarriedLight.HELD], carried[CarriedLight.HELD + 1], carried[CarriedLight.HELD + 2],
                 carried[CarriedLight.CONE] > 0f ? 0f : carried[CarriedLight.REACH]);
@@ -5763,6 +5772,7 @@ final class Pipeline {
             lightFigures(pass, drawn, camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
         }
 
+        camera = own;
         OwnArms.sun(state.sunX, state.sunY, state.sunUp, state.sunRed);
         if (seated) {
             lend(cabin);
@@ -6613,7 +6623,7 @@ final class Pipeline {
         }
         if (view.scope.waiting()) {
             lightHeld(view.scope.begin(), camera, state);
-            view.scope.draw(camera, view.characters.aim, sceneTarget, width, height, ownDepth, tanHalfFieldOfView, aspect, HELD_NEAR, far, near,
+            view.scope.draw(camera, outside || overhead ? view.characters.aim : aimShown, sceneTarget, width, height, ownDepth, tanHalfFieldOfView, aspect, HELD_NEAR, far, near,
                     asideX, asideY);
         }
         if (view.viewModel.hasMuzzle) {

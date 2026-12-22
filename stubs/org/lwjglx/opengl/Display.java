@@ -8,4 +8,5 @@ public final class Display {
     }
 
     public static long getWindow() { throw stub(); }
+    public static int getHeight() { throw stub(); }
 }

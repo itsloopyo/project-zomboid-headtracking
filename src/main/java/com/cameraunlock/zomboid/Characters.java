@@ -314,6 +314,11 @@ public final class Characters {
         }
     }
 
+    /** The frame the models noted are of is drawn again, and the game's draw of each notes it again. Render thread. */
+    void noteAgain() {
+        notedIn = null;
+    }
+
     /** Render thread, as the picture stops being drawn: the models last noted are the game's to let go of. */
     void setDown() {
         noted.clear();

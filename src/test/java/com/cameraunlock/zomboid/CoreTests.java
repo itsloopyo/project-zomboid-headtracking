@@ -927,7 +927,7 @@ public final class CoreTests {
 
     /** The sets of patches first person alone uses, which FirstPersonEnabled off leaves out while lamps and glass still break. */
     private static final String FIRST_PERSON_SETS = "torch, first person, ragdolls, item models, fine skins, shot, thunder, name tags, speech, set captions, covered, screen grey, far vehicles, loading, chunk marks, "
-            + "window marks, unmarked changes, hushed marks, hearing, waiting composites, spotting, quick loot, held map";
+            + "window marks, unmarked changes, hushed marks, hearing, waiting composites, between frames, spotting, quick loot, held map";
 
     /** Those and the sets first person shares with TalkingMouths, which the file has off: FirstPersonEnabled off leaves all of them out. */
     private static final String FIRST_PERSON_AND_MOUTH_SETS = FIRST_PERSON_SETS.replace("thunder, ", "thunder, lamps, ").replace("covered, ", "covered, part draw, ");
@@ -953,6 +953,7 @@ public final class CoreTests {
         {"CachedGameLookups", "cached lookups"},
         {"SkipCoveredGameDrawing", "covered, spotting"},
         {"SkinsComposedWhileWaiting", "waiting composites"},
+        {"PicturesBetweenFrames", "between frames"},
         {"ChunkChangeCounts", "chunk marks, window marks, unmarked changes, hushed marks"},
         {"HoldChunkMapCentre", "chunk centre"},
         {"PrepareWhileLoading", "loading"},
@@ -1322,7 +1323,7 @@ public final class CoreTests {
                         + "ThirdPlayerStyle ThirdPlayerFirstPerson ThirdPlayerThirdPerson ThirdPlayerFirstPersonInVehicles FourthPlayerQuality FourthPlayerIsometricQuality FourthPlayerStyle FourthPlayerFirstPerson "
                         + "FourthPlayerThirdPerson FourthPlayerFirstPersonInVehicles TreeQuality GrassDensity GrassDistance RenderScale ViewDistance ZombiesAndPropsDrawDistance FarTreeDistance RainOnGlass ShadingAndLight "
                         + "Reflections ReflectionScale FullSizeTextures SurfaceDepth SharpShadows WholeFigureShadows FrameBlending Antialiasing Upscaling LightDistance CorpseModels SpreadLightUpdates "
-                        + "CachedGameLookups SkipCoveredGameDrawing SkinsComposedWhileWaiting ChunkChangeCounts UnseenRoomZombiesUnmodelled HoldChunkMapCentre GraphicsMemorySteps "
+                        + "CachedGameLookups SkipCoveredGameDrawing SkinsComposedWhileWaiting PicturesBetweenFrames ChunkChangeCounts UnseenRoomZombiesUnmodelled HoldChunkMapCentre GraphicsMemorySteps "
                         + "PrepareWhileLoading SpotBySight BuildOnWorkerThreads RebuildForOwnSprites HiddenWallReadsKept BuildingFactsKept VanillaWeapons VanillaFurniture "
                         + "VanillaPictures VanillaPlants VanillaTextures VanillaBuildings VanillaZombies VanillaPeople VanillaArms VanillaClothes VanillaAnimals VanillaFire "
                         + "VanillaCabins FurnitureDecor ShotsThroughWalls ShotsBreakLamps ShotsBreakGlass ShotsWoundLimbs VehiclesSmashThrough FacesTheView ShotsPastTrees ZombiesSeenAtOnce "
@@ -1347,7 +1348,7 @@ public final class CoreTests {
                         + "VanillaPeople VanillaArms VanillaClothes VanillaAnimals VanillaFire VanillaCabins FurnitureDecor [Gameplay tweaks] ShotsThroughWalls ShotsPastTrees ShotsBreakGlass "
                         + "ShotsBreakLamps BlastHoles BulletHoles ClimbThroughHoles ShotsWoundLimbs ShotsFromVehicleSeats RegripTwoHandedWeapons FacesTheView DriveWhileAiming HillsMoveVehicles VehiclesSmashThrough VehiclesStayUprightInTurns "
                         + "HandLightOutAtTheWheel ZombiesSeenAtOnce HiddenWallDecorSaved [Game fixes] BurntBuildingFreezeFix CentreTheWindow ControllerChoiceFix [Optimizations] "
-                        + "SpreadLightUpdates CachedGameLookups SkipCoveredGameDrawing SkinsComposedWhileWaiting ChunkChangeCounts UnseenRoomZombiesUnmodelled HoldChunkMapCentre "
+                        + "SpreadLightUpdates CachedGameLookups SkipCoveredGameDrawing SkinsComposedWhileWaiting PicturesBetweenFrames ChunkChangeCounts UnseenRoomZombiesUnmodelled HoldChunkMapCentre "
                         + "GraphicsMemorySteps PrepareWhileLoading SpotBySight BuildOnWorkerThreads RebuildForOwnSprites HiddenWallReadsKept BuildingFactsKept [Split screen] "
                         + "SplitScreen [Player 2] SecondPlayerQuality SecondPlayerIsometricQuality SecondPlayerStyle SecondPlayerFirstPerson SecondPlayerThirdPerson SecondPlayerFirstPersonInVehicles "
                         + "[Player 3] ThirdPlayerQuality ThirdPlayerIsometricQuality ThirdPlayerStyle ThirdPlayerFirstPerson ThirdPlayerThirdPerson ThirdPlayerFirstPersonInVehicles [Player 4] "

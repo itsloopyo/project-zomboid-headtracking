@@ -79,6 +79,15 @@ final class HeadTracking {
         return headTurned ? headTurn : null;
     }
 
+    /** Writes how the head turned the view this frame, and about which up its yaw was: see view. */
+    void turned(SmoothMotion.Look look) {
+        boolean turns = applied && headTurned;
+        look.headYaw = turns ? headTurn[0] : 0f;
+        look.headPitch = turns ? headTurn[1] : 0f;
+        look.headRoll = turns ? headTurn[2] : 0f;
+        look.headAboutUp = yawAboutWorldUp();
+    }
+
     /** The head's turn as headTurn has it, only while the tracker's poses are arriving: else null. */
     float[] headLook() {
         return headLooks ? headTurn : null;

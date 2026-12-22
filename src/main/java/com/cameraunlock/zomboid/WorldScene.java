@@ -3459,7 +3459,7 @@ final class WorldScene {
     FigureRooms figuresLeftOut;
 
     /** One frame of the picture: what of the world this view shows in it, built on the logic thread and drawn on the picture's. */
-    final class Frame extends TextureDraw.GenericDrawer implements Grass.Ground, LightSites.Evaluator {
+    final class Frame extends TextureDraw.GenericDrawer implements Grass.Ground, LightSites.Evaluator, BetweenFrames.Repeatable {
         /** The share of its plants grass grows in this build: see Grass.density. */
         float grassDensity() {
             return grassGrown;
@@ -3553,6 +3553,9 @@ final class WorldScene {
         final SpriteGeometry.Frame frame = new SpriteGeometry.Frame();
 
         final ViewCamera.Pose camera = new ViewCamera.Pose();
+        /** How the eye was moving at camera, and where the picture drawn is seen from by it: see SmoothMotion. */
+        final SmoothMotion.Place place = new SmoothMotion.Place();
+        private final ViewCamera.Pose drawnFrom = new ViewCamera.Pose();
         /**
          * Set for a scene that is seen from outside the viewer, from far overhead or on the way
          * between there and the eye: the camera it is drawn from, the tangent of half its field of
@@ -11164,6 +11167,47 @@ final class WorldScene {
             return false;
         }
 
+        /** Has the vehicle the viewer sits in go with the eye, and so all it holds and throws a shadow of. */
+        private void carrySeat(double lead) {
+            SmoothMotion.carry(view.pipeline.own, place, lead);
+            view.characters.aim.set(view.pipeline.aimShown);
+            double turn = place.turns * lead, fromEyeX = seatedX - camera.exactX(), fromEyeY = seatedY - camera.exactY();
+            // The pose turns about the eye, so the middle of the vehicle swings round it.
+            view.pipeline.seatedX = (float) (view.pipeline.own.exactX() + fromEyeX * Math.cos(turn) - fromEyeY * Math.sin(turn));
+            view.pipeline.seatedY = (float) (view.pipeline.own.exactY() + fromEyeX * Math.sin(turn) + fromEyeY * Math.cos(turn));
+            view.pipeline.seatedGroundUp += (float) (place.goesUp * lead);
+            SmoothMotion.turn(view.pipeline.seatedTurn, turn);
+            SmoothMotion.turn(view.pipeline.seatedAxes, turn);
+        }
+
+        /** Has the lights that go with the viewer go as far as the picture's eye has gone from the frame's: a vehicle's with the vehicle, a torch with the aim. */
+        private void carryLights(double lead) {
+            if (place.beams != null) {
+                lightFrom.set(camera);
+                lightTo.set(camera);
+                SmoothMotion.carry(lightTo, place, lead);
+                float[] beams = beamsCarried;
+                System.arraycopy(place.beams, 0, beams, 0, beams.length);
+                if (place.ownBeams) {
+                    SmoothMotion.carryLight(beams, 0, 3, lightFrom, lightTo);
+                }
+                view.pipeline.beamsShown = beams;
+            }
+            if (sky.carried[CarriedLight.REACH] > 0f) {
+                float[] torch = torchCarried;
+                System.arraycopy(sky.carried, 0, torch, 0, torch.length);
+                if (!seated) {
+                    lightFrom.set(aim);
+                    lightTo.set(view.pipeline.aimShown);
+                }
+                SmoothMotion.carryLight(torch, CarriedLight.HELD, CarriedLight.WAY, lightFrom, lightTo);
+                view.pipeline.carriedShown = torch;
+            }
+        }
+
+        private final float[] beamsCarried = new float[Headlights.BEAMS * Headlights.STRIDE], torchCarried = new float[CarriedLight.CONE + 1];
+        private final ViewCamera.Pose lightFrom = new ViewCamera.Pose(), lightTo = new ViewCamera.Pose();
+
         @Override
         public void render() {
             if (!FirstPerson.TRACE) {
@@ -11176,7 +11220,9 @@ final class WorldScene {
         }
 
         private void draw() {
-            MouseGrab.sync();
+            if (!BetweenFrames.again) {
+                MouseGrab.sync();
+            }
             view.characters.viewer = viewer;
             view.characters.own = viewer == null ? null : own;
 
@@ -11209,6 +11255,8 @@ final class WorldScene {
             // What the picture does without for an eye thousands of tiles off, it has again once
             // the eye is as near as the place looked at is taken to be.
             view.pipeline.outside = outside;
+            view.pipeline.beamsShown = null;
+            view.pipeline.carriedShown = null;
             view.pipeline.viewerShown = viewerShown;
             view.pipeline.landing = outside ? landing : 1f;
             view.pipeline.overhead = outside && outsideAway > OVERHEAD_RANGE;
@@ -11274,7 +11322,33 @@ final class WorldScene {
             view.pipeline.storeysFrom = heldFrom;
             view.pipeline.storeysOf = heldBuilding;
             view.pipeline.figureRooms = figureRooms;
-            view.pipeline.draw(shown, camera, sky, tanHalfFieldOfView, near, FAR, fogEnd * FOG_START, fogEnd, exposure, viewport);
+            drawnFrom.set(camera);
+            view.pipeline.own.set(camera);
+            view.pipeline.aimShown.set(aim);
+            boolean carried = !viewerShown && Part.PICTURES_BETWEEN_FRAMES.on();
+            if (carried) {
+                long now = System.nanoTime();
+                if (!BetweenFrames.again) {
+                    place.look.firstDrawn = now;
+                }
+                if (place.look.known) {
+                    boolean mouse = place.look.mouse && BetweenFrames.readCursor();
+                    SmoothMotion.look(place.look, (now - place.look.firstDrawn) / 1e9, mouse ? BetweenFrames.cursorX : place.look.cursorX,
+                            mouse ? BetweenFrames.cursorY : place.look.cursorY, FirstPerson.PITCH_LIMIT, drawnFrom, view.pipeline.own, view.pipeline.aimShown);
+                }
+                double lead = view.smooth.lead(place, now);
+                SmoothMotion.carry(drawnFrom, place, lead);
+                SmoothMotion.carry(view.pipeline.aimShown, place, lead);
+                if (seated) {
+                    carrySeat(lead);
+                }
+                carryLights(lead);
+            }
+            if (carried) {
+                BetweenFrames.picture(place.goesOn(), place.look.known && place.look.mouse);
+            }
+            view.crosshair.seenFrom(camera, seated ? camera : view.pipeline.own, tanHalfFieldOfView, aspect);
+            view.pipeline.draw(shown, drawnFrom, sky, tanHalfFieldOfView, near, FAR, fogEnd * FOG_START, fogEnd, exposure, viewport);
             lastDrawMillis = view.pipeline.lastMillis();
         }
     }

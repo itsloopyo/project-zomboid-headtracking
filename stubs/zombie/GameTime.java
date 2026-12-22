@@ -20,5 +20,6 @@ public final class GameTime {
     public int getYear() { throw new UnsupportedOperationException("reference stub"); }
     public void setYear(int year) { throw new UnsupportedOperationException("reference stub"); }
     public int daysInMonth(int year, int month) { throw new UnsupportedOperationException("reference stub"); }
+    public float getPhysicsSecondsSinceLastUpdate() { throw new UnsupportedOperationException("reference stub"); }
     public float getRealworldSecondsSinceLastUpdate() { throw new UnsupportedOperationException("reference stub"); }
 }

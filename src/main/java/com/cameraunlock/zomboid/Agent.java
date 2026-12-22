@@ -676,6 +676,7 @@ public final class Agent {
                 new PatchSet("chunk centre", new PatchTransformer(chunkCentrePatches()), offNow(Part.HOLD_CHUNK_MAP_CENTRE)),
                 new PatchSet("split screen", splitScreen, splitScreenOff),
                 new PatchSet("waiting composites", waitingComposites, offNow(Part.FIRST_PERSON, Part.SKINS_COMPOSED_WHILE_WAITING)),
+                new PatchSet("between frames", new PatchTransformer(betweenFramesPatches()), offNow(Part.FIRST_PERSON, Part.PICTURES_BETWEEN_FRAMES)),
                 new PatchSet("spotting", spotting, offNow(Part.FIRST_PERSON, Part.SKIP_COVERED_GAME_DRAWING, Part.SPOT_BY_SIGHT)),
                 new PatchSet("quick loot", quickLoot, offNow(Part.FIRST_PERSON, Part.QUICK_LOOT)),
                 new PatchSet("held map", new PatchTransformer(heldMapPatches()), offNow(Part.FIRST_PERSON, Part.HELD_MAP)),
@@ -2026,6 +2027,21 @@ public final class Agent {
                         code -> CallSite.invokeStatic(code, new CallSite.Method(composites, "calling", "()V")))),
                 new Patch(thread, "waitForRenderStateCallback before its return", classBytes -> CallSite.filterReturn(classBytes, callback,
                         new CallSite.Method(composites, "waiting", "(Z)Z"))));
+    }
+
+    /** Apart: without it the picture waits for the game's next frame, as the game has it. See BetweenFrames. */
+    private static List<Patch> betweenFramesPatches() {
+        String thread = "zombie/core/opengl/RenderThread", renderer = "zombie/core/SpriteRenderer", state = "Lzombie/core/sprite/SpriteRenderState;";
+        String goOn = "Ljava/util/function/BooleanSupplier;", texture = "zombie/core/textures/TextureID";
+        return List.of(new Patch(thread, "lockStepRenderStep waiting for the next frame", classBytes -> CallSite.replaceEach(classBytes,
+                new CallSite.Method(thread, "lockStepRenderStep", "()Z"),
+                new CallSite.Method(renderer, "acquireStateForRendering", "(" + goOn + ")" + state),
+                new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "acquire", "(L" + renderer + ";" + goOn + ")" + state), 1)),
+                new Patch(thread, "queueInvokeOnRenderContext at its start", classBytes -> CallSite.insertAtStartOfStaticMethod(classBytes,
+                        new CallSite.Method(thread, "queueInvokeOnRenderContext", "(Lzombie/core/opengl/RenderContextQueueItem;)V"),
+                        code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "handed", "()V")))),
+                new Patch(texture, "destroy at its start", classBytes -> CallSite.insertAtStartOfInstanceMethod(classBytes, new CallSite.Method(texture, "destroy", "()V"),
+                        code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "letGo", "()V")))));
     }
 
     /** Apart: without it a vehicle's lamps are drawn as paint and the people the game draws itself keep their mouths shut, and nothing else is changed. See VehicleLamps and GameMouths. */
