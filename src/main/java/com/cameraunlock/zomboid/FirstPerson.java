@@ -1388,7 +1388,9 @@ public final class FirstPerson {
             }
         } else {
             view.smooth.lose();
+            view.walking.lose();
             scene.place.moves = false;
+            scene.walking.moves = false;
             scene.place.look.known = false;
             fly(player, scene, floorUp);
         }
@@ -3144,6 +3146,10 @@ public final class FirstPerson {
         GameTime time = GameTime.getInstance();
         float real = time.getRealworldSecondsSinceLastUpdate(), seconds = realBefore;
         realBefore = real;
+        if (pictureBehind || GameTime.isGamePaused()) {
+            view.walking.lose();
+        }
+        view.walking.note(0, 0, 0, 0, seconds, sinceLastFrame, false, scene.walking);
         if (vehicle != null && WorldSimulation.instance != null) {
             float physics = time.getPhysicsSecondsSinceLastUpdate();
             // A frame shorter than a step may run none, and the period is then still that of the last that did.
@@ -3159,6 +3165,7 @@ public final class FirstPerson {
         if (view.crosshair.marksTheWorld()) {
             // What is marked is marked where this frame has it on the screen.
             scene.place.moves = false;
+            scene.walking.moves = false;
         } else if (vehicle == null && scene.place.moves) {
             float goes = (float) Math.hypot(scene.place.goesX, scene.place.goesY);
             if (goes > 0f) {

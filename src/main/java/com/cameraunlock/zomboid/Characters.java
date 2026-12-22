@@ -319,8 +319,80 @@ public final class Characters {
         notedIn = null;
     }
 
+    private final Walkers walkers = new Walkers();
+    /** Who goOn has elsewhere than the game does, and where the game has each: x, y, z and angle. The picture empties noted before it is done. */
+    private final ArrayList<ModelSlotRenderData> wentOn = new ArrayList<>();
+    private float[] gamesPlaces = new float[64 * 4];
+
+    /**
+     * Whether someone noted goes on by themselves: not the viewer, who goes as the eye does, nor who
+     * rides in a vehicle, nor the dead, whose place is kept for the body they leave (Dying). Another
+     * player who can be fought is drawn where the game has them, and not first round a corner.
+     */
+    private boolean walks(ModelSlotRenderData data) {
+        return data.character != null && data.character != viewer && data.character != own && !data.inVehicle && !data.character.isDead()
+                && !(data.character instanceof IsoPlayer && Online.contested());
+    }
+
+    /** Whether the models noted are of the frame being drawn, and not left from one the game may be filling again. */
+    private boolean notedNow() {
+        return notedIn == SpriteRenderer.instance.getRenderingState();
+    }
+
+    /** Notes where a frame drawn for the first time has everyone on foot, at the time their movement stands at. */
+    void noteWalkers(double at) {
+        walkers.frame(at);
+        for (int i = 0; notedNow() && i < noted.size(); i++) {
+            ModelSlotRenderData data = noted.get(i);
+            if (walks(data)) {
+                walkers.note(data.character, data.x, data.y, data.z, data.animPlayerAngle);
+            }
+        }
+    }
+
+    /** Has everyone on foot stand where they are lead seconds past the frame, for one picture: see putBack. False, and nobody moved, if nobody goes on. */
+    boolean goOn(double lead) {
+        if (!walkers.going() || !notedNow()) {
+            return false;
+        }
+        if (gamesPlaces.length < noted.size() * 4) {
+            gamesPlaces = new float[stood.length];
+        }
+        for (int i = 0; i < noted.size(); i++) {
+            ModelSlotRenderData data = noted.get(i);
+            Walkers.Walker walker = walks(data) ? walkers.of(data.character) : null;
+            if (walker != null) {
+                int at = wentOn.size() * 4;
+                gamesPlaces[at] = data.x;
+                gamesPlaces[at + 1] = data.y;
+                gamesPlaces[at + 2] = data.z;
+                gamesPlaces[at + 3] = data.animPlayerAngle;
+                wentOn.add(data);
+                data.x = walker.x(lead);
+                data.y = walker.y(lead);
+                data.z = walker.z(lead);
+                data.animPlayerAngle = walker.angle(lead);
+            }
+        }
+        return true;
+    }
+
+    /** Puts everyone goOn moved back where the game has them. */
+    void putBack() {
+        for (int i = 0; i < wentOn.size(); i++) {
+            ModelSlotRenderData data = wentOn.get(i);
+            int at = i * 4;
+            data.x = gamesPlaces[at];
+            data.y = gamesPlaces[at + 1];
+            data.z = gamesPlaces[at + 2];
+            data.animPlayerAngle = gamesPlaces[at + 3];
+        }
+        wentOn.clear();
+    }
+
     /** Render thread, as the picture stops being drawn: the models last noted are the game's to let go of. */
     void setDown() {
+        walkers.forget();
         noted.clear();
         notedFrames++;
         notedIn = null;
@@ -381,7 +453,7 @@ public final class Characters {
     /** Whether there is anything to draw this frame, asked as each picture begins. The noted models of an earlier frame are dropped. */
     boolean ready() {
         drawing |= 1 << view.index;
-        if (noted.isEmpty() || notedIn != SpriteRenderer.instance.getRenderingState()) {
+        if (noted.isEmpty() || !notedNow()) {
             noted.clear();
             notedFrames++;
             return false;

@@ -3602,6 +3602,8 @@ final class WorldScene {
         final ViewCamera.Pose camera = new ViewCamera.Pose();
         /** How the eye was moving at camera, and where the picture drawn is seen from by it: see SmoothMotion. */
         final SmoothMotion.Place place = new SmoothMotion.Place();
+        /** The time everyone else on foot goes by at the frame: see Walkers. */
+        final SmoothMotion.Place walking = new SmoothMotion.Place();
         private final ViewCamera.Pose drawnFrom = new ViewCamera.Pose();
         /**
          * Set for a scene that is seen from outside the viewer, from far overhead or on the way
@@ -11412,6 +11414,15 @@ final class WorldScene {
             }
         }
 
+        /** Has everyone else on foot go on to where they are as the picture comes up. False if nobody of the frame does. */
+        private boolean walkersGoOn() {
+            double lead = view.walking.lead(walking, BetweenFrames.comesUp());
+            if (!BetweenFrames.again) {
+                view.characters.noteWalkers(walking.at);
+            }
+            return walking.moves && Part.WALKERS_BETWEEN_FRAMES.on() && view.characters.goOn(lead);
+        }
+
         private final float[] beamsCarried = new float[Headlights.BEAMS * Headlights.STRIDE], torchCarried = new float[CarriedLight.CONE + 1];
         private final ViewCamera.Pose lightFrom = new ViewCamera.Pose(), lightTo = new ViewCamera.Pose();
 
@@ -11552,11 +11563,16 @@ final class WorldScene {
                 }
                 carryLights(lead);
             }
-            if (carried) {
-                BetweenFrames.picture(place.goesOn(), place.look.known && place.look.mouse);
-            }
             view.crosshair.seenFrom(camera, seated ? camera : view.pipeline.own, tanHalfFieldOfView, aspect);
-            view.pipeline.draw(shown, drawnFrom, sky, tanHalfFieldOfView, near, FAR, fogEnd * FOG_START, fogEnd, exposure, viewport);
+            try {
+                if (carried) {
+                    boolean walkersGoOn = walkersGoOn();
+                    BetweenFrames.picture(place.goesOn() || walkersGoOn, place.look.known && place.look.mouse);
+                }
+                view.pipeline.draw(shown, drawnFrom, sky, tanHalfFieldOfView, near, FAR, fogEnd * FOG_START, fogEnd, exposure, viewport);
+            } finally {
+                view.characters.putBack();
+            }
             lastDrawMillis = view.pipeline.lastMillis();
         }
     }

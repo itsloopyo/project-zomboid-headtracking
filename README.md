@@ -850,6 +850,10 @@ OutfitLayersDrawnTogether=true
 ; The game itself runs just the same. false: the picture waits for the game.
 ; Takes effect at once. From the next start, off also stops the mod changing the game's own code for this.
 PicturesBetweenFrames=true
+; true: in a picture drawn between the game's frames, zombies, animals and other people have gone on the way they were
+; going, as your own view has. false: they stay where the game's last frame had them until its next.
+; Does nothing with PicturesBetweenFrames off.
+WalkersBetweenFrames=true
 ; true: the game's changes to each chunk are counted as it makes them, so the first person view rebuilds only the
 ; chunks that changed. What you see is the same. false: the view checks every chunk it draws for changes.
 ; Takes effect when the game next starts. When off, the mod does not change the game's own code for this.

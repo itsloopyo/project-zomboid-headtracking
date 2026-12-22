@@ -64,6 +64,8 @@ final class View {
     final OwnGun[] ownGuns = new OwnGun[OwnModel.ALL.length];
     /** The eye's movement, for a picture to be drawn from where the eye is as it is drawn. */
     final SmoothMotion smooth = new SmoothMotion();
+    /** The clock everyone else on foot goes by, which is the viewer's own but while they ride: see Walkers. */
+    final SmoothMotion walking = new SmoothMotion();
     final WorldScene worldScene = new WorldScene(this);
     final Pipeline pipeline = new Pipeline(this);
     final Characters characters = new Characters(this);

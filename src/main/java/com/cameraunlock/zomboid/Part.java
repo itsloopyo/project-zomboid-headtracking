@@ -219,6 +219,10 @@ enum Part {
             "true: in first person, while the game is still working out its next frame, the last one is drawn again from where\n"
                     + "you are by then, so moving keeps to the screen's rate as far as your PC can, whatever the game's own rate or limit.\n"
                     + "The game itself runs just the same. false: the picture waits for the game."),
+    WALKERS_BETWEEN_FRAMES("Optimizations", "WalkersBetweenFrames", true, false,
+            "true: in a picture drawn between the game's frames, zombies, animals and other people have gone on the way they were\n"
+                    + "going, as your own view has. false: they stay where the game's last frame had them until its next.\n"
+                    + "Does nothing with PicturesBetweenFrames off."),
     CHUNK_CHANGE_COUNTS("Optimizations", "ChunkChangeCounts", false, true,
             "true: the game's changes to each chunk are counted as it makes them, so the first person view rebuilds only the\n"
                     + "chunks that changed. What you see is the same. false: the view checks every chunk it draws for changes."),

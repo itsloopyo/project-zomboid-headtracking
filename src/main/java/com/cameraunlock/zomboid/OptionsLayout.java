@@ -187,6 +187,7 @@ final class OptionsLayout {
             Map.entry(Part.SKINS_COMPOSED_WHILE_WAITING.key, "Build skins between frames"),
             Map.entry(Part.OUTFIT_LAYERS_DRAWN_TOGETHER.key, "Draw outfits in fewer steps"),
             Map.entry(Part.PICTURES_BETWEEN_FRAMES.key, "Draw between the game's frames"),
+            Map.entry(Part.WALKERS_BETWEEN_FRAMES.key, "Move people between frames"),
             Map.entry(Part.CHUNK_CHANGE_COUNTS.key, "Count chunk changes"),
             Map.entry(Part.UNSEEN_ROOM_ZOMBIES_UNMODELLED.key, "Skip zombies in unseen rooms"),
             Map.entry(Part.HOLD_CHUNK_MAP_CENTRE.key, "Steady chunk loading"),
