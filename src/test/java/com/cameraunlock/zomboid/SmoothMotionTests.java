@@ -14,6 +14,7 @@ final class SmoothMotionTests {
         Checks.run("aFrameDrawnAtOnceIsDrawnAsItWasBuilt", SmoothMotionTests::aFrameDrawnAtOnceIsDrawnAsItWasBuilt);
         Checks.run("aLightCarriedGoesWithTheEye", SmoothMotionTests::aLightCarriedGoesWithTheEye);
         Checks.run("theViewTurnsOnWithTheMouseAndTheHead", SmoothMotionTests::theViewTurnsOnWithTheMouseAndTheHead);
+        Checks.run("onlyWorkAnotherThreadWaitsForHoldsAPictureUp", SmoothMotionTests::onlyWorkAnotherThreadWaitsForHoldsAPictureUp);
     }
 
     /** A car at a steady speed, its frames as long as given and drawn at once: how far the worst step on the screen is from the speed's own, tiles. */
@@ -215,5 +216,13 @@ final class SmoothMotionTests {
         same(own, built(look, look.yaw + 0.04f, look.headYaw + on), "in a seat the cabin stays, and the mouse turns the view of it");
         SmoothMotion.look(look, 0.01, look.cursorX + 4000, look.cursorY, 1.5f, world, own, aim);
         same(world, built(look, look.yaw + SmoothMotion.TURN_MOST, look.headYaw + on), "never past what the world is built for");
+    }
+
+    /** Each layer of a skin made in the wait was counted as handed over, and with a crowd's to make no picture was drawn until all were done. */
+    private static void onlyWorkAnotherThreadWaitsForHoldsAPictureUp() {
+        Thread draws = Thread.currentThread(), logic = new Thread(() -> {});
+        Checks.check(BetweenFrames.Handed.holdsUp(true, logic, draws), "work the game waits for goes before a picture");
+        Checks.check(!BetweenFrames.Handed.holdsUp(false, logic, draws), "work nobody waits for holds no picture up");
+        Checks.check(!BetweenFrames.Handed.holdsUp(true, draws, draws), "nor does what the drawing thread hands itself");
     }
 }

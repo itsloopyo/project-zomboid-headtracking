@@ -12,6 +12,7 @@ import org.lwjglx.opengl.Display;
 import zombie.core.Core;
 import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
+import zombie.core.opengl.RenderContextQueueItem;
 import zombie.core.sprite.GenericSpriteRenderState;
 import zombie.core.sprite.SpriteRenderState;
 import zombie.core.sprite.SpriteRendererStates;
@@ -128,12 +129,31 @@ public final class BetweenFrames {
         return readCursor() && (cursorX != drawnAtX || cursorY != drawnAtY);
     }
 
-    /** When the render thread was last handed a piece of work. */
+    /** The thread the frames are drawn on, once it has waited for one. */
+    private static volatile Thread drawsOn;
+    /** When the render thread was last handed a piece of work that another waits for. */
     private static volatile long handedAt;
 
-    /** Called as anything is handed to the render thread to do between frames (RenderThread.queueInvokeOnRenderContext). Whoever handed it often waits for it. Any thread. */
-    public static void handed() {
-        handedAt = System.nanoTime();
+    /**
+     * Called as anything is handed to the render thread to do between frames
+     * (RenderThread.queueInvokeOnRenderContext). Most of it nobody waits for, and what the render
+     * thread hands itself, as it does for each layer of a skin it makes while it waits, is done on
+     * the spot: counted here, either would keep the picture from being drawn. Any thread.
+     */
+    public static void handed(RenderContextQueueItem item) {
+        if (Handed.holdsUp(item.isWaiting(), Thread.currentThread(), drawsOn)) {
+            handedAt = System.nanoTime();
+        }
+    }
+
+    /** Apart from the rest, whose fields are the game's, so that it is tested without the game. */
+    static final class Handed {
+        private Handed() {}
+
+        /** Whether a piece of work handed over by a thread has another thread stand still until the one that draws has done it. */
+        static boolean holdsUp(boolean waitedFor, Thread by, Thread draws) {
+            return waitedFor && by != draws;
+        }
     }
 
     /** Whether the game has let go of a picture since the frame was taken, which the frame may have in it. Render thread. */
@@ -167,6 +187,7 @@ public final class BetweenFrames {
     /** In place of the render thread's own wait for the next frame (RenderThread.lockStepRenderStep). */
     public static SpriteRenderState acquire(SpriteRenderer renderer, BooleanSupplier goOn) {
         noteDrawn();
+        drawsOn = Thread.currentThread();
         boolean repeatable = false;
         if (moves || turnsWithMouse) {
             SpriteRenderState shown = renderer.getRenderingState();

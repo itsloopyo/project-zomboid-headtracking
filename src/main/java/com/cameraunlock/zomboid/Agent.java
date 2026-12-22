@@ -2047,7 +2047,10 @@ public final class Agent {
                 new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "acquire", "(L" + renderer + ";" + goOn + ")" + state), 1)),
                 new Patch(thread, "queueInvokeOnRenderContext at its start", classBytes -> CallSite.insertAtStartOfStaticMethod(classBytes,
                         new CallSite.Method(thread, "queueInvokeOnRenderContext", "(Lzombie/core/opengl/RenderContextQueueItem;)V"),
-                        code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "handed", "()V")))),
+                        code -> {
+                            code.aload(0);
+                            CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "handed", "(Lzombie/core/opengl/RenderContextQueueItem;)V"));
+                        })),
                 new Patch(texture, "destroy at its start", classBytes -> CallSite.insertAtStartOfInstanceMethod(classBytes, new CallSite.Method(texture, "destroy", "()V"),
                         code -> CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "letGo", "()V")))),
                 new Patch(COMBINER, "releaseTexture letting go of one its pool has no room for", classBytes -> CallSite.replaceEach(classBytes,
