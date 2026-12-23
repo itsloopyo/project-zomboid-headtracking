@@ -1,0 +1,20 @@
+name: Promote
+# scripts/promote.ps1 finds its run by this name.
+run-name: "Promote ${{ github.ref_name }}"
+
+# Makes a pre-release that testers have tried the release every player gets. `pixi run promote`
+# starts it on the version's tag. What it does lives in cameraunlock-core's promote-mod.yml, pinned
+# to a commit SHA for the reason release.yml gives.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  promote:
+    uses: itsloopyo/cameraunlock-core/.github/workflows/promote-mod.yml@edb5f7e8f3e250af87fcb3c42fbaca90228c4478
+    with:
+      project-name: 'Head Tracking for Project Zomboid'
+      artifact-paths: 'src/ scripts/ workshop/ pixi.toml launcher-manifest.json cameraunlock-core'
+    permissions:
+      contents: write
+    secrets: inherit

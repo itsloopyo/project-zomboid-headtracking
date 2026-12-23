@@ -1,7 +1,11 @@
 #!/usr/bin/env pwsh
 #Requires -Version 5.1
 # Unattended release workflow for ProjectZomboidHeadTracking.
-# Usage: pixi run release <major|minor|patch|nightly|X.Y.Z>
+# Usage: pixi run <major|minor|patch>
+#        pixi run release <X.Y.Z|nightly>
+#
+# The version is published as a pre-release, which only testers get. `pixi run promote` then
+# releases that same build to everyone (promote.ps1).
 #
 # Running this command is the authorization: the release runs end to end with
 # no prompt. A release that is not on main with a clean tree stops before
@@ -29,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 if (-not $Version) {
-    throw 'Usage: pixi run release <major|minor|patch|nightly|X.Y.Z>'
+    throw 'Usage: pixi run <major|minor|patch>, or pixi run release <X.Y.Z|nightly>'
 }
 
 Import-Module (Join-Path $ProjectRoot 'cameraunlock-core/powershell/ReleaseWorkflow.psm1') -Force
@@ -170,7 +174,9 @@ try {
     git push --atomic origin main $tag
     if ($LASTEXITCODE -ne 0) { throw "git push failed. The release commit and tag $tag exist locally: git push --atomic origin main $tag" }
 
-    Write-Host "Released $tag. release.yml publishes it." -ForegroundColor Green
+    Write-Host "Pushed $tag. release.yml publishes it as a pre-release: https://github.com/itsloopyo/project-zomboid-headtracking/actions/workflows/release.yml" -ForegroundColor Green
+    Write-Host 'HeadStart then gives it to players who take pre-release versions. Once it is tried, this releases it to everyone:' -ForegroundColor Green
+    Write-Host "  pixi run promote $target" -ForegroundColor Green
 } finally {
     Pop-Location
 }

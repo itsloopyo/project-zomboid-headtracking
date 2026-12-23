@@ -14,7 +14,7 @@ on:
 
 jobs:
   release:
-    uses: itsloopyo/cameraunlock-core/.github/workflows/release-mod.yml@a87c64acc160cada1ba48f8e0495af62ac70f5c1
+    uses: itsloopyo/cameraunlock-core/.github/workflows/release-mod.yml@edb5f7e8f3e250af87fcb3c42fbaca90228c4478
     with:
       project-name: 'Head Tracking for Project Zomboid'
       # pixi.toml's [workspace] version is the one scripts/build.ps1 stamps into
@@ -24,6 +24,8 @@ jobs:
       artifact-paths: 'src/ scripts/ workshop/ pixi.toml launcher-manifest.json cameraunlock-core'
       # The package builds cameraunlock-core's jar, whose WebAssembly toolchain is cached.
       wasm-toolchain: true
+      # Testers get it first. promote.yml makes it the release.
+      prerelease: true
       # No .NET or MSBuild: the JDK comes from the pixi environment.
     permissions:
       contents: write

@@ -3,7 +3,7 @@
 # Downloads a released Steam Workshop item from GitHub Releases and stages it
 # the way stage-workshop does, so the build players get can be played and
 # uploaded from the game. With no version it takes the newest Workshop ZIP on
-# any release, the nightly included; a version (0.1.0, v0.1.0) or a tag (dev)
+# any release, a pre-release and the nightly included, and says when it is one; a version (0.1.0, v0.1.0) or a tag (dev)
 # takes that release's.
 #
 # The copy Steam keeps for a subscription to the item is removed too: with it
@@ -28,13 +28,13 @@ $modName = 'ProjectZomboidHeadTracking'
 
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'gh (GitHub CLI) not found on PATH.' }
 
-$releases = gh api --paginate "repos/$repo/releases" --jq '.[] | select(.draft | not) | {tag: .tag_name, assets: [.assets[] | {name, updated_at}]}' | ForEach-Object { $_ | ConvertFrom-Json }
+$releases = gh api --paginate "repos/$repo/releases" --jq '.[] | select(.draft | not) | {tag: .tag_name, prerelease, assets: [.assets[] | {name, updated_at}]}' | ForEach-Object { $_ | ConvertFrom-Json }
 if ($LASTEXITCODE -ne 0) { throw "Listing the releases of $repo failed." }
 
 $candidates = foreach ($release in $releases) {
     foreach ($asset in $release.assets) {
         if ($asset.name -like '*-workshop.zip') {
-            [pscustomobject]@{ Tag = $release.tag; Name = $asset.name; Updated = [datetime]$asset.updated_at }
+            [pscustomobject]@{ Tag = $release.tag; Prerelease = $release.prerelease; Name = $asset.name; Updated = [datetime]$asset.updated_at }
         }
     }
 }
@@ -48,6 +48,7 @@ $candidates = @($candidates | Sort-Object Updated -Descending)
 if ($candidates.Count -eq 0) { throw "No release on $repo has a Workshop ZIP." }
 $pick = $candidates[0]
 Write-Host "  $($pick.Name) from release $($pick.Tag), built $($pick.Updated.ToUniversalTime().ToString('u'))"
+if ($pick.Prerelease) { Write-Host "  $($pick.Tag) is a pre-release, for trying. Do not upload it to the Workshop before it is promoted." -ForegroundColor Yellow }
 
 $download = Join-Path ([System.IO.Path]::GetTempPath()) "pzht-get-package-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $download | Out-Null

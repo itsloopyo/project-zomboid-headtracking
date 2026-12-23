@@ -33,7 +33,9 @@ update-deps = "powershell -NoProfile -Command \"Write-Host 'No vendored dependen
 setup = "powershell -NoProfile -Command \"Write-Host 'Nothing to set up: the build compiles against the stubs in stubs/.'\""
 
 build = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1"
-test = { cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1", depends-on = ["build"] }
+test = { cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1", depends-on = ["build", "test-promote"] }
+# Which version pixi run promote takes and when it refuses, with a stand-in for gh.
+test-promote = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-promote.ps1"
 # No PowerShell variable in the command: pixi's task shell expands $name itself, before
 # PowerShell reads the line.
 clean = "powershell -NoProfile -Command \"Get-Item build, release -ErrorAction Ignore | Remove-Item -Recurse -Force\""
@@ -74,5 +76,13 @@ uninstall = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/undeplo
 lock-zb = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/zb-lock.ps1"
 unlock-zb = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/zb-lock.ps1 -Unlock"
 
+# Publish the next version as a pre-release. HeadStart gives it to players who turned on Pre-release
+# versions for Project Zomboid, and to nobody else. -Force after the name makes a maintenance release.
+major = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1 major"
+minor = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1 minor"
+patch = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1 patch"
+# Release the newest pre-release, or the version named after the task, to every player.
+promote = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/promote.ps1"
+# The same as the three above for a version given as X.Y.Z, and `release nightly`.
 release = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
 release-nightly = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-nightly.ps1"
