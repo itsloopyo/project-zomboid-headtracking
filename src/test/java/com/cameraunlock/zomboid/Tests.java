@@ -96,6 +96,7 @@ public final class Tests {
         Checks.run("AimTests", AimTests::run);
         Checks.run("ArmTests", ArmTests::run);
         Checks.run("OwnArmTests", OwnArmTests::run);
+        Checks.run("WeaponSwitchTests", WeaponSwitchTests::run);
         Checks.run("GripTests", GripTests::run);
         Checks.run("HandClipTests", HandClipTests::run);
         Checks.run("RevolverTests", RevolverTests::run);

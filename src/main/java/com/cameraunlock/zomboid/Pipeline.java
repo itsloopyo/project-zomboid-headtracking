@@ -674,7 +674,8 @@ final class Pipeline {
      * person rod's, or the one the viewer's model holds where it is drawn in the picture. Render thread.
      */
     float[] rodTip() {
-        return viewerShown ? view.characters.shownRodTip() : view.viewModel.rodTip();
+        float[] heldUp = viewerShown ? null : view.viewModel.rodTip();
+        return heldUp != null ? heldUp : view.characters.shownRodTip();
     }
 
     /** How much of the way from the game's own view to the eye the camera has come: 0 at rest overhead, 1 at the eye. */

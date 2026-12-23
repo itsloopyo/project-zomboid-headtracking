@@ -383,7 +383,8 @@ public final class ViewModel {
             return;
         }
         bare = null;
-        view.scope.fitted(weapon);
+        // A scope the character holds is not looked through, so it does not slow the turn either.
+        view.scope.fitted(leftToTheCharacter(player) ? null : weapon);
         // What is worn changes seldom, and asking makes a list for every garment.
         if ((wearAsked++ & 31) == 0) {
             Cabins.noteWear(player, view.ride.dress);
@@ -1039,6 +1040,16 @@ public final class ViewModel {
     }
 
 
+
+    /** Whether a weapon in hand on foot is held up before the eye by the mod, and not left to the character as the game animates it. */
+    static boolean heldUp(boolean firearm) {
+        return (firearm ? Part.GUNS_HELD_UP : Part.MELEE_HELD_UP).on();
+    }
+
+    /** Whether the weapon the player has in hand on foot is left to the character: see heldUp. */
+    static boolean leftToTheCharacter(IsoPlayer player) {
+        return player.getVehicle() == null && player.getPrimaryHandItem() instanceof HandWeapon weapon && !heldUp(weapon.isAimedFirearm());
+    }
 
     /**
      * The same for what is held now. Behind a scope the eye is stopped short of the eyepiece's

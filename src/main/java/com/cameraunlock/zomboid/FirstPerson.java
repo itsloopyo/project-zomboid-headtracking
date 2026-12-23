@@ -1305,6 +1305,8 @@ public final class FirstPerson {
         boolean sightsUp = view.controls.sightsUp(player) && !bodyLeads;
         // Behind the character the sights come up over the shoulder, and nothing is zoomed: the camera comes in instead.
         view.fieldOfView.ease(sightsUp && !behind, sinceLastFrame);
+        // Nor do they where the character carries the weapon as the game animates it: the aim still zooms, and nothing is seen down the sights.
+        boolean sightsAtTheEye = sightsUp && !behind && !ViewModel.leftToTheCharacter(player);
         // The player's own aim input, with a weapon or without, and not the game's aiming, which a melee swing also sets: a swing
         // would pull the camera onto the shoulder.
         if (!Part.THIRD_PERSON.broken()) {
@@ -1316,7 +1318,7 @@ public final class FirstPerson {
             view.viewModel.rest();
         } else {
             // Behind the character no sights come up to the eye: no scope hides the reticle and nothing blurs past the aim.
-            view.viewModel.update(player, yaw, pitch, sinceLastFrame, GameTime.isGamePaused(), sightsUp && !behind, shotDistance);
+            view.viewModel.update(player, yaw, pitch, sinceLastFrame, GameTime.isGamePaused(), sightsAtTheEye, shotDistance);
         }
         ViewCamera.clean(cleanView, eye[0], eye[1], eye[2], yaw, pitch);
         // From a seat the view tips and rolls with the vehicle, as the eye does.
@@ -1331,7 +1333,7 @@ public final class FirstPerson {
         } else {
             // Behind the character no lean goes with the weapon, and no aim mode eases the head out with the sights up:
             // nothing is seen down the sights.
-            view.headTracking.view(!GameTime.isGamePaused() && (!player.isDead() || bodyLeads), cleanView, yaw, tilt, world, sightsUp && !behind,
+            view.headTracking.view(!GameTime.isGamePaused() && (!player.isDead() || bodyLeads), cleanView, yaw, tilt, world, sightsAtTheEye,
                     vehicle == null && Online.leanCarriesTheShot() && !bodyLeads && !behind, view.viewModel.forwardStop(), vehicle != null,
                     view.bodyLed.share() > 0f, trackedView);
         }

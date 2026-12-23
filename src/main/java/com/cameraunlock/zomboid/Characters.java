@@ -942,6 +942,12 @@ public final class Characters {
     private void settleTheWeapon(ModelSlotRenderData data, ViewCamera.Pose camera) {
         ViewModel.Held hands = view.viewModel.held;
         ViewModel.Bare bare = view.viewModel.bare;
+        if (hands != null && !view.pipeline.seated && !ViewModel.heldUp(hands.firearm())) {
+            // The body is drawn whole, with the weapon where the game's animation has it. The game draws its own flash on it.
+            view.viewModel.hasMuzzle = false;
+            view.muzzleFlash.none();
+            return;
+        }
         if (hands == null && bare != null && CharacterDraw.cuts() && Own.arms() && OwnArms.model() != null) {
             // A shove or a stamp with no weapon in hand: the mod's own arms, and the body's left out.
             // Whatever else the game has in a hand is carried in that hand through it.
@@ -2723,7 +2729,7 @@ public final class Characters {
         }
         place(data.x, data.y, up, angle, CHARACTER_SCALE);
         multiplyPlaced(viewMatrix, combined);
-        if (kind == BY_EYE && !casting && data.character == viewer && view.pipeline.viewerShown) {
+        if (!casting && data.character == viewer && (own && !held || kind == BY_EYE && view.pipeline.viewerShown)) {
             placeShownRod(data);
         }
         EYE.Begin();

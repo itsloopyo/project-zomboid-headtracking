@@ -53,6 +53,7 @@ Third person puts the camera behind and a little above your character, so you se
 ### Combat
 
 - **Weapons** - custom arms and hands, melee swings, recoil, and reloads with working bolts, levers, cylinders and break actions. Medium and High add new shotgun, rifle, pistol and revolver models and magnified scopes.
+- **Your character's own weapon handling** - if you would rather not have a weapon held up in view, untick **Hold melee weapons up** or **Hold guns up** under First person on the options page (`FirstPersonMelee`, `FirstPersonGuns`). Your character then carries, swings, aims and reloads it with the game's own animations, and you see it when your character's hands come into view. A gun fired from a vehicle seat is still held up.
 - **Aiming blur** - in first person, in Medium and High, the background beyond what you aim at softens a little while a gun's sights are up, more for a near target than a far one. Never through a scope.
 - **Hits where you aim** - shots hit the body part under the reticle and jolt zombies along the line of fire. Offline, shot limbs go limp or come off, and a killing head shot can take the head off, which a shotgun up close usually does.
 - **Impacts** - dust, splinters, sparks, blood and bullet holes in Medium and High.

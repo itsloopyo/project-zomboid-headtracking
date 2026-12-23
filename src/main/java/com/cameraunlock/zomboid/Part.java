@@ -141,6 +141,14 @@ enum Part {
             "true: in first person, a zombie, person or animal against a wall, a shut door or a fence you cannot see through is\n"
                     + "not drawn reaching, leaning or poking through it to your side. false: they are drawn as the game poses them, so a\n"
                     + "hand, a shoulder or a head can show through."),
+    MELEE_HELD_UP("FirstPerson", "FirstPersonMelee", true, false,
+            "true: in first person, a melee weapon or anything you throw is held up in front of you and swung there. false: your\n"
+                    + "character carries and swings it as the game animates it, the way other players see it, and you see it when your\n"
+                    + "character's hands come into view."),
+    GUNS_HELD_UP("FirstPerson", "FirstPersonGuns", true, false,
+            "true: in first person, a gun is held up in front of you, aimed down its sights and reloaded there. false: your\n"
+                    + "character carries, aims and reloads it as the game animates it, and the mod's sights, scopes and aim blur are not\n"
+                    + "drawn. A gun fired from a vehicle seat is always held up in front of you, since your body isn't drawn there."),
     OVERARM_THROW("FirstPerson", "OverarmThrow", true, false,
             "true: in first person, a Molotov, a pipe bomb or anything else you throw is drawn back over your shoulder and thrown\n"
                     + "overarm. false: it is swung as a one-handed weapon is."),

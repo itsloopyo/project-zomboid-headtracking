@@ -275,8 +275,9 @@ final class MuzzleFlash {
         out[6] = BLUE;
     }
 
-    /** The weapon placed this frame has no muzzle: nothing flashes. */
+    /** The weapon placed this frame has no muzzle, or is not the mod's to draw: nothing flashes, and no shot of it is shown late. Render thread. */
     void none() {
+        shown = shots;
         placed = false;
     }
 
