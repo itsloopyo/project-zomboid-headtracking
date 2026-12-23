@@ -38,7 +38,7 @@ final class View {
     final HitDirection hitDirection = new HitDirection();
     final InteractLabel interactLabel = new InteractLabel();
     final QuickLoot quickLoot;
-    final Ride ride = new Ride();
+    final Ride ride = new Ride(this);
     final KerbSteps kerbSteps = new KerbSteps();
     final BodyLed bodyLed = new BodyLed();
     final GlassPull glassPull = new GlassPull();

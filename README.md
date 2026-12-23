@@ -69,6 +69,7 @@ Third person puts the camera behind and a little above your character, so you se
 ### Vehicles
 
 - **Interiors** - dashboards, seats, working gauges and mirrors in Medium and High.
+- **People in your vehicle** - in first person, other players in the vehicle with you sit in their seats, the driver with both hands on the wheel. Untick **People in your vehicle** (`PeopleInYourVehicle`) to leave the seats looking empty, as in vanilla.
 - **Suspension** - over the first person hills, the vehicle you ride in sits on a spring at each wheel, so its front lifts and settles onto a hill before its back, and ground rising under one side rolls it on its own.
 - **Drive-by shooting** - raise a gun from any seat and shoot through the glass.
 - **Offline driving** - smash through fences, lamp posts and road barricades, drive through bushes and get air over hill crests. A hard turn or a slide round with the brakes on leans the car less than the game does. In first person, what you knock down throws pieces of itself that bounce, lie a few seconds and sink into the ground: boards from a wooden fence, wire and bars from a metal one.

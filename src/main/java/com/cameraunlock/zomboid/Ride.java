@@ -1,6 +1,8 @@
 package com.cameraunlock.zomboid;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,6 +25,12 @@ import zombie.vehicles.VehicleWindow;
  * Everything but the wheels is set on the game's logic thread and read by the picture.
  */
 final class Ride {
+    final View view;
+
+    Ride(View view) {
+        this.view = view;
+    }
+
     /** The eye of someone seated in a vehicle, above the ground the vehicle stands on, in tiles. Set by eye in Base.CarNormal. */
     private static final float EYE_HEIGHT_IN_VEHICLE = 1.1f;
     /** How far in from the door the driver's head is: in line with the middle of the wheel. */
@@ -61,6 +69,7 @@ final class Ride {
     /** Once the view lets go of the map: no vehicle of the save left is held on to. */
     void letGo() {
         sat = null;
+        riders = List.of();
         carried = null;
         followedAt = 0L;
     }
@@ -93,6 +102,17 @@ final class Ride {
      * nothing else. Null before the first, and once the view lets go of the map.
      */
     volatile BaseVehicle sat;
+    /**
+     * Someone else in the vehicle the viewer sits in: where the eye of whoever sits in their seat is
+     * from the ground under the vehicle's middle, along the vehicle's own three axes (stands), in
+     * tiles, whether they are at the wheel and whether they are aiming a weapon.
+     */
+    record Rider(IsoPlayer who, float ahead, float aside, float above, boolean driving, boolean armed) {}
+
+    /** Everyone Riders.with the viewer. Set whole each frame on the logic thread, and read by the threads that pose and draw. */
+    volatile List<Rider> riders = List.of();
+    private final double[] riderEye = new double[3];
+
     /** The way the viewer's vehicle faces, on the map. */
     volatile float aheadX, aheadY;
     /**
@@ -196,6 +216,7 @@ final class Ride {
         instrumentsLit = vehicle != null && vehicle.isEngineRunning();
         if (vehicle == null) {
             tilt = null;
+            riders = List.of();
             wasDriving = false;
             return;
         }
@@ -260,6 +281,25 @@ final class Ride {
         if (seat >= 0) {
             seatTheEye(vehicle, seat, floorUp, eye);
         }
+        riders = ridersIn(vehicle, floorUp);
+    }
+
+    private List<Rider> ridersIn(BaseVehicle vehicle, float floorUp) {
+        List<Rider> found = List.of();
+        for (int seat = 0; seat < vehicle.getMaxPassengers(); seat++) {
+            if (!(vehicle.getCharacter(seat) instanceof IsoPlayer other) || !Riders.with(view, other)) {
+                continue;
+            }
+            seatTheEye(vehicle, seat, floorUp, riderEye);
+            double x = riderEye[0] - vehicle.getX(), y = riderEye[1] - vehicle.getY(), up = riderEye[2] - groundUp;
+            float[] axes = stands;
+            if (found.isEmpty()) {
+                found = new ArrayList<>();
+            }
+            found.add(new Rider(other, (float) (axes[0] * x + axes[1] * y + axes[2] * up), (float) (axes[3] * x + axes[4] * y + axes[5] * up),
+                    (float) (axes[6] * x + axes[7] * y + axes[8] * up), seat == 0, other.isAiming() && other.getPrimaryHandItem() instanceof HandWeapon));
+        }
+        return found;
     }
 
     /** Carries the vehicle's springs and its flight on to now, from where the last step left them. */

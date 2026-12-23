@@ -538,6 +538,9 @@ final class Pipeline {
     /** The steadied pair (FrameBlending), the cabin's three (seated), and the shade and lit air (High). */
     private final Lent steadied = new Lent("steadied pictures", this::makeSteadied), cabin = new Lent("cabin's pictures", this::makeCabin),
             shaded = new Lent("pictures of shade and lit air", this::makeShaded);
+    /** What the people and the weapon in a vehicle without the mod's own interior are drawn into, since the glass's pass still reads the vehicle's body in the viewer's own target. */
+    private final Lent aboard = new Lent("picture of who is in the vehicle", this::makeAboard);
+    private int aboardTarget, aboardColor, aboardDepth, aboardNormal;
     /** The headlights' shadow map, at the shadow maps' size. */
     private final Lent beamed = new Lent("headlights' shadow map", this::makeBeamed);
     /** The carried torch's shadow map, at TORCH_MAP_MOST across or the shadow maps' size if that is smaller. */
@@ -580,7 +583,7 @@ final class Pipeline {
      */
     private final Lent smoothedAlone = new Lent("picture FSR enlarges", this::makeSmoothedAlone), upscaled = new Lent("picture FSR enlarged", this::makeUpscaled);
     private int smoothedColor, smoothedTarget, upscaledColor, upscaledTarget, upscaledWide, upscaledHigh;
-    private final Lent[] SIZED = sized(whole, steadied, cabin, shaded, watered, smoothedAlone, upscaled);
+    private final Lent[] SIZED = sized(whole, steadied, cabin, aboard, shaded, watered, smoothedAlone, upscaled);
     private final Lent[] UNSIZED = {beamed, torched, fired, lamped, glassed, mirrored, surrounded};
     private static final long LENT_FOR_NANOS = 10_000_000_000L;
 
@@ -5971,12 +5974,38 @@ final class Pipeline {
             GL11.glDisable(GL_DEPTH_TEST);
             if (ownCabinDrawn) {
                 drawOwnCabin(camera, state);
+                drawRiders(camera, tanHalfFieldOfView, aspect, near, far, true);
                 drawWheelArms(camera, tanHalfFieldOfView, aspect, near, far, cabinFrame.model, cabinFrame.fitted.wheel, cabinFrame.steer, true);
-            } else if (seated && sat.moddedWheel != null) {
-                moddedWheelFrame(camera, sat.moddedWheel, sat.axes);
-                drawWheelArms(camera, tanHalfFieldOfView, aspect, near, far, moddedArmsFrame, moddedArmsWheel, 0f, false);
+            } else if (seated && (!view.ride.riders.isEmpty() || sat.moddedWheel != null || view.characters.holding())) {
+                lend(aboard);
+                swapAboard();
+                try {
+                    drawRiders(camera, tanHalfFieldOfView, aspect, near, far, false);
+                    if (sat.moddedWheel != null) {
+                        moddedWheelFrame(camera, sat.moddedWheel, sat.axes);
+                        drawWheelArms(camera, tanHalfFieldOfView, aspect, near, far, moddedArmsFrame, moddedArmsWheel, 0f, false);
+                    }
+                    if (view.characters.holding()) {
+                        drawHeld(camera, state, tanHalfFieldOfView, aspect, near, far);
+                    }
+                } finally {
+                    swapAboard();
+                }
+                // The glass's pass follows in the figures' program, and reads these as the cabin's pass left them.
+                figureLight.use();
+                figureLight.set("uInside", 1f);
+                figureLight.set("uPainted", 1f);
+                figureLight.set("uHavePanes", glass != null ? 1f : 0f);
+                figureLight.set("uParted", parts != null ? 1f : 0f, parts != null && parts.seats ? 1f : 0f);
+                figureLight.set("uOwnInterior", sat.ownInterior ? 1f : 0f, sat.glassParted || sat.bodyFromBehind ? 1f : 0f);
+                figureLight.set("uFigureAmbient", view.characters.ambient);
+                figureLight.set("uHaveFacing", 0f);
+                figureLight.set("uNear", OWN_NEAR);
+                if (wheel != null) {
+                    setCabin(camera, wheel, parts);
+                }
             }
-            if (view.characters.holding()) {
+            if (view.characters.holding() && (ownCabinDrawn || !seated)) {
                 drawHeld(camera, state, tanHalfFieldOfView, aspect, near, far);
             }
         }
@@ -6090,9 +6119,35 @@ final class Pipeline {
         clearOwnTarget();
         ViewCamera.projection(tanHalfFieldOfView, aspect, HELD_NEAR, far, wheelArmsProjection);
         view.characters.drawWheelArms(wheelArmsProjection, cabinArms.skins);
+        lightInTheCabin(near, ownMap);
+    }
+
+    /**
+     * The others who ride with the viewer, each in their seat, lit as the driver's arms are and against
+     * the depth of what is drawn of the vehicle, so its seats and its dash are before what they hide.
+     *
+     * @param ownMap as drawWheelArms takes it
+     */
+    private void drawRiders(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float near, float far, boolean ownMap) {
+        if (view.ride.riders.isEmpty()) {
+            return;
+        }
+        clearOwnTarget();
+        CharacterDraw.bare = true;
+        boolean any = view.characters.drawRiders(camera, tanHalfFieldOfView, aspect, HELD_NEAR, far);
+        CharacterDraw.bare = false;
+        if (any) {
+            lightInTheCabin(near, ownMap);
+        }
+    }
+
+    /** Lights the people's parts drawn unlit into the viewer's own target, arms or riders, as what is inside the vehicle sat in, and lays them over the scene. */
+    private void lightInTheCabin(float near, boolean ownMap) {
         GL30.glBindVertexArray(0);
         GL15.glBindBuffer(GL_ARRAY_BUFFER, 0);
         GL11.glDisable(GL_CULL_FACE);
+        GL11.glDisable(GL_BLEND);
+        GL11.glDisable(GL_ALPHA_TEST);
         GL30.glBindFramebuffer(GL_FRAMEBUFFER, steadying ? movesTarget : sceneTarget);
         figureLight.use();
         noLamps();
@@ -6133,13 +6188,6 @@ final class Pipeline {
         figureLight.set("uCabinArms", 0f);
         figureLight.set("uInside", 1f);
         figureLight.set("uOwnCabin", ownMap ? 1f : 0f);
-        if (!ownMap) {
-            // The glass's pass may follow in the figures' program, and reads these as the cabin's pass left them.
-            VehicleMeshes.Seated sat = view.characters.cabin;
-            figureLight.set("uOwnInterior", sat.ownInterior ? 1f : 0f, sat.glassParted || sat.bodyFromBehind ? 1f : 0f);
-            figureLight.set("uPainted", 1f);
-            figureLight.set("uHavePanes", sat.panes != null ? 1f : 0f);
-        }
         GL11.glDisable(GL_DEPTH_TEST);
     }
 
@@ -7925,6 +7973,29 @@ final class Pipeline {
         GL20.glDrawBuffers(BOTH_BUFFERS);
         keptAny = false;
         return complete("steadied picture");
+    }
+
+    private String makeAboard() {
+        aboardColor = texture(GL_RGBA8, width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+        aboardDepth = texture(GL_DEPTH_COMPONENT24, width, height, GL_DEPTH_COMPONENT, GL_FLOAT, GL_NEAREST);
+        aboardTarget = target(aboardColor);
+        aboardNormal = texture(GL_RGBA8, width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+        GL30.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + 1, GL_TEXTURE_2D, aboardNormal, 0);
+        GL30.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, aboardDepth, 0);
+        return complete("people in the vehicle");
+    }
+
+    /** Puts the picture of who is aboard in the place of the viewer's own, or back. */
+    private void swapAboard() {
+        int target = ownTarget, color = ownColor, depth = ownDepth, normal = ownNormal;
+        ownTarget = aboardTarget;
+        ownColor = aboardColor;
+        ownDepth = aboardDepth;
+        ownNormal = aboardNormal;
+        aboardTarget = target;
+        aboardColor = color;
+        aboardDepth = depth;
+        aboardNormal = normal;
     }
 
     /** What is drawn of the vehicle sat in: only while seated. */

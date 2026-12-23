@@ -360,6 +360,7 @@ public final class Hooks {
             Bleeding.forget();
             LimbDecals.forget();
             SharedHeads.forget();
+            Riders.forget();
             Rewind.forget();
             HiddenWalls.forget();
             Troughs.forget();
@@ -1093,14 +1094,15 @@ public final class Hooks {
     /**
      * Called with whether the game draws someone seated in a vehicle, which no vehicle of the
      * game's own asks for. A player of this machine in first person with a weapon raised out of
-     * their seat is drawn, so that the picture has the weapon in their hand to hold before the eye.
+     * their seat is drawn, so that the picture has the weapon in their hand to hold before the eye,
+     * and so is everyone who rides with the player whose view is being drawn: see Riders.
      */
     public static boolean showPassenger(boolean stock, IsoGameCharacter character) {
         if (stock || !(character instanceof IsoPlayer player)) {
             return stock;
         }
-        View view = View.of(player);
-        return view != null && view.firstPerson.active() && view.viewModel.held != null;
+        View view = drawing();
+        return view != null && (Riders.with(view, player) || view.player() == player && view.firstPerson.active() && view.viewModel.held != null);
     }
 
     /**
@@ -1467,6 +1469,23 @@ public final class Hooks {
         CustomiseCharacter.pose(animation);
         HitFlinch.pose(animation);
         WoundPose.pose(animation, wounds);
+        if (!Riders.riding(animation)) {
+            poseHead(animation);
+        }
+    }
+
+    /**
+     * Called from AnimationPlayer.updateAnimation_StandardAnimation once the bones the game hangs on another
+     * parent are posed. The game poses those, a person's collarbones among them, from its own animation over
+     * whatever they were given before, so a rider is sat down here, and their head turned after.
+     */
+    public static void reparented(AnimationPlayer animation) {
+        if (Riders.pose(animation)) {
+            poseHead(animation);
+        }
+    }
+
+    private static void poseHead(AnimationPlayer animation) {
         SharedHeads.pose(animation);
         for (int i = 0; i < View.COUNT; i++) {
             View view = View.of(i);
@@ -1489,6 +1508,8 @@ public final class Hooks {
                 view.modelHead.posed(animation);
             }
         }
+        // Last: it puts back every bone, the head the others turned with them.
+        Riders.posed(animation);
     }
 
     /**

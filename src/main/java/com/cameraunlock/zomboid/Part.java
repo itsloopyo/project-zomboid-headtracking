@@ -149,6 +149,9 @@ enum Part {
             "true: in first person, a gun is held up in front of you, aimed down its sights and reloaded there. false: your\n"
                     + "character carries, aims and reloads it as the game animates it, and the mod's sights, scopes and aim blur are not\n"
                     + "drawn. A gun fired from a vehicle seat is always held up in front of you, since your body isn't drawn there."),
+    PEOPLE_IN_YOUR_VEHICLE("FirstPerson", "PeopleInYourVehicle", true, false,
+            "true: in first person, in a vehicle, you see the other players sitting in it with you. false: their seats look empty,\n"
+                    + "as the game never draws anyone inside a vehicle."),
     OVERARM_THROW("FirstPerson", "OverarmThrow", true, false,
             "true: in first person, a Molotov, a pipe bomb or anything else you throw is drawn back over your shoulder and thrown\n"
                     + "overarm. false: it is swung as a one-handed weapon is."),

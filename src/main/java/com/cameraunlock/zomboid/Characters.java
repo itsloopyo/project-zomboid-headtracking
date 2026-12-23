@@ -882,6 +882,72 @@ public final class Characters {
         }
     }
 
+    private final float[] riderHead = new float[3];
+
+    /**
+     * Draws everyone else in the vehicle the viewer sits in, unlit, into the bound target, sat as
+     * Riders poses them with the head where the eye of someone in that seat is. False if there is no
+     * one to draw.
+     */
+    boolean drawRiders(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float nearFrom, float far) {
+        boolean any = false;
+        List<Ride.Rider> riders = view.ride.riders;
+        for (int i = 0; i < noted.size(); i++) {
+            ModelSlotRenderData data = noted.get(i);
+            if (data.character == null || !data.inVehicle) {
+                continue;
+            }
+            Ride.Rider rider = null;
+            for (int at = 0; at < riders.size(); at++) {
+                if (riders.get(at).who() == data.character) {
+                    rider = riders.get(at);
+                }
+            }
+            if (rider == null || !Riders.head(data.animPlayer, riderHead)) {
+                continue;
+            }
+            if (!any) {
+                any = true;
+                ViewCamera.projection(tanHalfFieldOfView, aspect, nearFrom, far, projection);
+                ViewCamera.view(camera, eyeView);
+                CharacterDraw.looking(eyeView);
+            }
+            float[] axes = view.pipeline.seatedAxes;
+            Riders.seat(axes, rider.ahead(), rider.aside(), rider.above(), riderHead, data.finalScale, placed);
+            placed[12] += view.pipeline.seatedX;
+            placed[13] += view.pipeline.seatedY;
+            placed[14] += view.pipeline.seatedGroundUp;
+            multiplyPlaced(fromEye(camera), combined);
+            float red = data.ambientR, green = data.ambientG, blue = data.ambientB, alpha = data.alpha;
+            data.ambientR = 1f;
+            data.ambientG = 1f;
+            data.ambientB = 1f;
+            // The game fades people by its own sight from above. Who sits beside the viewer is in plain sight.
+            data.alpha = 1f;
+            EYE.Begin();
+            CharacterDraw.begin(data, combined, projection, false, fromViewer(rider.ahead(), rider.aside(), 0f), Float.POSITIVE_INFINITY);
+            float dust = SnowCarried.on(view.index, data.character);
+            CharacterDraw.snowed(dust);
+            for (int part = 0; part < parts(data).size(); part++) {
+                ModelInstanceRenderData model = parts(data).get(part);
+                // A weapon is in view while it is aimed out of the seat, and is put by for the ride.
+                if (!rider.armed() && (inHand(model.modelInstance) || inLeftHand(model.modelInstance)) || CharacterDraw.part(model)) {
+                    continue;
+                }
+                unshifted(model.modelInstance);
+                GL11.glDepthMask(true);
+                drawPart(model, data);
+            }
+            EYE.End();
+            CharacterDraw.release();
+            data.ambientR = red;
+            data.ambientG = green;
+            data.ambientB = blue;
+            data.alpha = alpha;
+        }
+        return any;
+    }
+
     /** False if the vehicle sat in is not among the models. */
     private boolean drawOwnVehicle(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float nearFrom, float far) {
         // Seated, what is the viewer's own is the vehicle round the eye. It is drawn here,
@@ -2533,6 +2599,10 @@ public final class Characters {
             ModelSlotRenderData data = noted.get(i);
             // Seated, the viewer's model is drawn by the game only for the weapon in its hand.
             if (data.character != null && data.character == own && (!withViewer || data.inVehicle)) {
+                continue;
+            }
+            // Who rides with the viewer is drawn in the cabin with it: see drawRiders.
+            if (view.pipeline.seated && data.inVehicle && data.character != null && data.character.getVehicle() == sat) {
                 continue;
             }
             if (only != ALL && (data.character == null) != (only == ONLY_VEHICLES)) {
