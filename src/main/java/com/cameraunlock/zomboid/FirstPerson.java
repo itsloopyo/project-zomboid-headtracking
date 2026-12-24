@@ -1185,6 +1185,9 @@ public final class FirstPerson {
             point();
         }
         lookCaptured = active && !pointer.on();
+        if (landed && View.onController(player)) {
+            view.controls.readTriggers(player);
+        }
         boolean mouseLook = lookCaptured && view.onMouse();
         if (mouseLook && !mouseLookedLastFrame) {
             Panels.letGoOfMouse();

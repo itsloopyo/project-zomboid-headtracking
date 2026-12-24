@@ -150,10 +150,27 @@ final class QuickPanel<T> {
      * the d-pad and buttons are the menu's.
      */
     static boolean padFocused(int index) {
+        return padFocus(index) != null;
+    }
+
+    /**
+     * Whether what has a player's controller takes the character's attack and shove away for as long
+     * (PadTrigger.TAKEN_BY), itself or as the panel it is a part of.
+     */
+    static boolean padTriggersTaken(int index) {
+        for (Object at = padFocus(index); at instanceof KahluaTable panel; at = panel.rawget("parent")) {
+            if (UIManager.tableget(panel, "Type") instanceof String type && PadTrigger.TAKEN_BY.contains(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Object padFocus(int index) {
         if (!(LuaManager.env.rawget("JoypadState") instanceof KahluaTable state) || !(state.rawget("players") instanceof KahluaTable players)) {
             throw new IllegalStateException("the game's Lua has no JoypadState.players");
         }
-        return players.rawget(PAD_KEYS[index]) instanceof KahluaTable pad && pad.rawget("focus") != null;
+        return players.rawget(PAD_KEYS[index]) instanceof KahluaTable pad ? pad.rawget("focus") : null;
     }
 
     /**

@@ -49,6 +49,8 @@ public final class Controls {
     }
 
     private final AimInput aim = new AimInput();
+    /** A controller's attack and shove, which its triggers are unless the player has bound them elsewhere. */
+    private final PadTrigger attackTrigger = new PadTrigger(), shoveTrigger = new PadTrigger();
     private boolean stockAim, filteredAim, attackDown;
     private final InteractPress interactPress = new InteractPress(new InteractPress.Reticle() {
         @Override
@@ -126,7 +128,7 @@ public final class Controls {
             return false;
         }
         if (captured && player.getVehicle() == null && !togglesAim(player)) {
-            attackDown = pad ? padIsTheCharacters(player) && CharacterJoypadButtonBinding.Attack.isDown(player.getJoypadBind())
+            attackDown = pad ? attackPulled(player) && padIsTheCharacters(player)
                     : CharacterInputKeyBinding.Attack.isKeyDownInWorld();
             filteredAim = aim.held(stock, attackDown, System.nanoTime());
         } else {
@@ -262,10 +264,28 @@ public final class Controls {
         return !player.getCharacterInputComponent().isJoypadIgnoreAim();
     }
 
+    /** Whether a controller's attack is down for the character. */
+    private boolean attackPulled(IsoPlayer player) {
+        return attackTrigger.read(CharacterJoypadButtonBinding.Attack.isDown(player.getJoypadBind()), QuickPanel.padTriggersTaken(view.index), false);
+    }
+
+    /** Whether a controller's shove is down for the character. With a firearm in hand it is the sights, which come back up after a menu. */
+    private boolean shovePulled(IsoPlayer player) {
+        ViewModel.Held held = view.viewModel.held;
+        return shoveTrigger.read(CharacterJoypadButtonBinding.Melee.isDown(player.getJoypadBind()), QuickPanel.padTriggersTaken(view.index),
+                held != null && held.firearm());
+    }
+
+    /** Once a frame, paused or not: the game asks for neither while a map pauses it, and a trigger pulled there is the map's. */
+    void readTriggers(IsoPlayer player) {
+        attackPulled(player);
+        shovePulled(player);
+    }
+
     /** Whether a controller's shove input is raising a firearm's sights. */
     private boolean sightsOnTheShove(IsoPlayer player) {
         ViewModel.Held held = view.viewModel.held;
-        return held != null && held.firearm() && padIsTheCharacters(player) && CharacterJoypadButtonBinding.Melee.isDown(player.getJoypadBind());
+        return held != null && held.firearm() && shovePulled(player) && padIsTheCharacters(player);
     }
 
     /**
@@ -274,7 +294,10 @@ public final class Controls {
      */
     public boolean meleeKey(boolean stock) {
         IsoPlayer player = view.player();
-        return stock && !(view.firstPerson.lookCaptured() && player != null && View.onController(player) && sightsOnTheShove(player));
+        if (!view.firstPerson.lookCaptured() || player == null || !View.onController(player)) {
+            return stock;
+        }
+        return stock && shovePulled(player) && !sightsOnTheShove(player);
     }
 
     /**
@@ -363,14 +386,18 @@ public final class Controls {
      */
     public boolean attackKey(boolean stock) {
         IsoPlayer player = view.player();
-        if (!view.firstPerson.lookCaptured() || player == null || player.getVehicle() != null || togglesAim(player)) {
+        if (!view.firstPerson.lookCaptured() || player == null) {
             return stock;
+        }
+        boolean pulled = stock && (!View.onController(player) || attackPulled(player));
+        if (player.getVehicle() != null || togglesAim(player)) {
+            return pulled;
         }
         if (!View.onController(player) && DragAim.of(player.getPlayerNum()) != null) {
             // The click is the drag's: the game reads it as its build button, which is its attack binding.
             return false;
         }
-        return aim.attack(stock, player.isAimingFirearmEquipped());
+        return aim.attack(pulled, player.isAimingFirearmEquipped());
     }
 
     /** Once a frame of the game's logic. */
