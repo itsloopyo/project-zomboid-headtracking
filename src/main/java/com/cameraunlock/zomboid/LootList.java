@@ -10,14 +10,15 @@ import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
 /**
- * The rows of the quick loot list beside the crosshair (QuickLoot), which one is highlighted and
- * which are in view. A row is every item of one name, as the game's inventory pane groups them
- * (ISInventoryPane.refreshContainer: hidden items left out, one entry a name, its weight the sum
- * of the items' unequipped weights). Rows are listed by name. Nothing here reads the game.
+ * The rows of a list beside the crosshair (QuickPanel), which one is highlighted and which are in
+ * view. A row of the quick loot list (QuickLoot) is every item of one name, as the game's
+ * inventory pane groups them (ISInventoryPane.refreshContainer: hidden items left out, one entry a
+ * name, its weight the sum of the items' unequipped weights), and those are listed by name.
+ * Nothing here reads the game.
  *
  * Logic thread only.
  *
- * @param <T> an item
+ * @param <T> what a row is of: an item, or an action
  */
 final class LootList<T> {
     /** How many rows are in view at once; the rest are scrolled to. */
@@ -35,7 +36,8 @@ final class LootList<T> {
 
     private Object of;
     private List<Row<T>> rows = List.of();
-    private int highlight, top;
+    /** The highlighted row, -1 for none, the first row in view, and the lowest the highlight goes. */
+    private int highlight, top, lowest;
 
     /** A weight to two places, with no trailing zeros. */
     static String round(double weight) {
@@ -73,15 +75,29 @@ final class LootList<T> {
      * on the same place in the list, as when the highlighted row was taken.
      */
     void show(Object of, List<Row<T>> rows) {
-        if (of != this.of) {
-            this.of = of;
-            this.rows = rows;
-            highlight = 0;
-            top = 0;
-            return;
+        show(of, rows, 0, of == this.of ? Math.min(highlight, Math.max(0, rows.size() - 1)) : 0);
+    }
+
+    /**
+     * Shows the rows of what of is, starting on one of them. The highlight leaves that row only
+     * when the player moves it, whatever the row comes to say, and goes back to it where the row
+     * they moved to is gone: another row in its place is another action, which they did not choose.
+     *
+     * @param first the row to start on, or -1 for none until the player moves down to one
+     */
+    void show(Object of, List<Row<T>> rows, int first) {
+        if (highlight == lowest) {
+            highlight = -1;
         }
-        String was = highlighted() == null ? null : highlighted().name();
+        show(of, rows, first, first);
+    }
+
+    /** otherwise: the row to highlight where the one highlighted is not among them. */
+    private void show(Object of, List<Row<T>> rows, int lowest, int otherwise) {
+        String was = of != this.of || highlighted() == null ? null : highlighted().name();
+        this.of = of;
         this.rows = rows;
+        this.lowest = lowest;
         int found = -1;
         for (int i = 0; was != null && i < rows.size(); i++) {
             if (rows.get(i).name().equals(was)) {
@@ -89,7 +105,7 @@ final class LootList<T> {
                 break;
             }
         }
-        highlight = found >= 0 ? found : Math.min(highlight, Math.max(0, rows.size() - 1));
+        highlight = found >= 0 ? found : otherwise;
         keepInView();
     }
 
@@ -99,6 +115,7 @@ final class LootList<T> {
         rows = List.of();
         highlight = 0;
         top = 0;
+        lowest = 0;
     }
 
     /** Moves the highlight by rows, down the list for more than 0, stopping at either end. */
@@ -106,7 +123,7 @@ final class LootList<T> {
         if (rows.isEmpty()) {
             return;
         }
-        highlight = Math.max(0, Math.min(rows.size() - 1, highlight + by));
+        highlight = Math.max(lowest, Math.min(rows.size() - 1, highlight + by));
         keepInView();
     }
 
@@ -128,9 +145,9 @@ final class LootList<T> {
         return rows;
     }
 
-    /** The highlighted row, or null where there are none. */
+    /** The highlighted row, or null where none is. */
     Row<T> highlighted() {
-        return rows.isEmpty() ? null : rows.get(highlight);
+        return rows.isEmpty() || highlight < 0 ? null : rows.get(highlight);
     }
 
     int highlight() {

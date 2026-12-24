@@ -25,6 +25,7 @@ import zombie.characters.IsoPlayer;
 import zombie.characters.animals.IsoAnimal;
 import zombie.core.Core;
 import zombie.core.PerformanceSettings;
+import zombie.core.Translator;
 import zombie.core.physics.WorldSimulation;
 import zombie.core.SpriteRenderer;
 import zombie.core.opengl.RenderThread;
@@ -596,7 +597,7 @@ public final class FirstPerson {
         pointer.keepPanels(false);
         lootFollow.reset();
         mouseLookedLastFrame = false;
-        view.quickLoot.hide();
+        hideQuickLists();
     }
 
     /** The view at load is owed again, and nothing is left of the vehicle the player was in or the hints of their landing. */
@@ -679,7 +680,7 @@ public final class FirstPerson {
         wasCaptured = false;
         fromTheEye = false;
         view.characters.wanted = false;
-        view.quickLoot.hide();
+        hideQuickLists();
         if (view.hasMouse()) {
             MouseGrab.wanted = false;
             MouseGrab.kept = false;
@@ -810,7 +811,8 @@ public final class FirstPerson {
     void afterWorldText(int index) {
         if (lookCaptured() && reticleOnScreen) {
             view.interactLabel.draw(reticleX, reticleY, IsoCamera.getScreenHeight(index));
-            view.quickLoot.draw(reticleX, reticleY, IsoCamera.getScreenWidth(index), IsoCamera.getScreenHeight(index));
+            view.quickLoot.panel.draw(reticleX, reticleY, IsoCamera.getScreenWidth(index), IsoCamera.getScreenHeight(index));
+            view.quickActions.panel.draw(reticleX, reticleY, IsoCamera.getScreenWidth(index), IsoCamera.getScreenHeight(index));
         }
         if (shown != null) {
             TextManager.instance.DrawStringCentre(UIFont.Medium, IsoCamera.getScreenWidth(index) / 2.0, IsoCamera.getScreenHeight(index) * 0.12,
@@ -1417,6 +1419,7 @@ public final class FirstPerson {
             IsoObject found = view.centreUse.under(reticleLine, floorUp, player, IsoWorld.instance.currentCell);
             view.centreUse.mark(found);
             lookForLoot(player, found, now);
+            lookForActions(player, found, now);
             label(player, found, now);
             if (keptPanels.kept() && lootFollow.looking(now)) {
                 followLoot(player, found, now);
@@ -1424,7 +1427,7 @@ public final class FirstPerson {
         } else {
             view.centreUse.marked = Outlines.NONE;
             view.interactLabel.hide();
-            view.quickLoot.hide();
+            hideQuickLists();
         }
         if (Online.joined()) {
             view.nameTags.look(cleanView, IsoWorld.instance.currentCell, player);
@@ -2649,8 +2652,13 @@ public final class FirstPerson {
         return view.centreUse.lootable(found, reticleLine, floorUp(player), player) == listed ? listed : null;
     }
 
-    /** Whether the gap that keeps the quick loot list off has been logged, so it is once. */
-    private boolean quickLootGapSaid;
+    /** Whether the gap that keeps the quick lists off has been logged, so it is once. */
+    private boolean quickGapSaid;
+
+    private void hideQuickLists() {
+        view.quickLoot.hide();
+        view.quickActions.hide();
+    }
 
     /**
      * Keeps the quick loot list up for the container the reticle is on (lootAt), looked for a few
@@ -2662,49 +2670,111 @@ public final class FirstPerson {
             return;
         }
         if (!view.onMouse()) {
-            QuickLoot.wrapPrompt();
+            QuickPanel.wrapPrompt();
         }
-        if (view.quickLoot.looking(now)) {
+        if (view.quickLoot.panel.looking(now)) {
             view.quickLoot.look(lootAt(player, found, keyUse(player, found)), player, now);
         }
-        view.quickLoot.taking(true, now);
+        view.quickLoot.panel.taking(true, now);
     }
 
     /**
-     * Whether the quick loot list may be up and take input: the part is on with its patches in, the
-     * game takes the Interact key from the player, the character does not aim, and for a controller
+     * Keeps the actions list up for the door, window or curtain the reticle is on (QuickActions),
+     * looked for a few times a second, and gone at once wherever it may not take input
+     * (quickActionsUsable).
+     */
+    private void lookForActions(IsoPlayer player, IsoObject found, long now) {
+        if (!quickActionsUsable(player)) {
+            view.quickActions.hide();
+            return;
+        }
+        if (!view.onMouse()) {
+            QuickPanel.wrapPrompt();
+        }
+        if (view.quickActions.panel.looking(now)) {
+            boolean of = found != null && CentreUse.hasActions(found);
+            view.quickActions.look(of ? found : null, of ? InteractLabel.words(keyUse(player, found)) : null, player, now);
+        }
+        view.quickActions.panel.taking(true, now);
+    }
+
+    private boolean quickLootUsable(IsoPlayer player) {
+        return Part.QUICK_LOOT.running() && quickListUsable(player);
+    }
+
+    /**
+     * As a list may be up, and while the character is not busy with a timed action, such as the
+     * one last picked, or placing something, or dragging a body, when the game's menu for one thing
+     * has the window behind the character in it as well.
+     */
+    private boolean quickActionsUsable(IsoPlayer player) {
+        return Part.QUICK_ACTIONS.running() && player.getCharacterActions().isEmpty() && DragAim.of(view.index) == null
+                && !player.isDraggingCorpse() && quickListUsable(player);
+    }
+
+    /**
+     * Whether a list beside the crosshair may be up and take input: its patches are in, the game
+     * takes the Interact key from the player, the character does not aim, and for a controller
      * player no menu or panel of the game has the controller (its joypad focus).
      */
-    private boolean quickLootUsable(IsoPlayer player) {
-        if (!Part.QUICK_LOOT.running() || keyRefused(player) || player.isAiming() || !view.onMouse() && QuickLoot.padFocused(view.index)) {
+    private boolean quickListUsable(IsoPlayer player) {
+        if (keyRefused(player) || player.isAiming() || !view.onMouse() && QuickPanel.padFocused(view.index)) {
             return false;
         }
-        String gap = Agent.quickLootGap();
-        if (gap != null && !quickLootGapSaid) {
-            quickLootGapSaid = true;
-            Log.info("the quick loot list of player " + (view.index + 1) + " is not shown: " + gap);
+        String gap = Agent.quickListsGap();
+        if (gap != null && !quickGapSaid) {
+            quickGapSaid = true;
+            Log.info("the lists beside the crosshair of player " + (view.index + 1) + " are not shown: " + gap);
         }
         return gap == null;
     }
 
-    /** Called with a turn of the mouse wheel: whether the mouse player's quick loot list took it. */
-    boolean quickLootWheel(int notch) {
-        return lookCaptured && view.onMouse() && quickLootUsable(view.player()) && view.quickLoot.wheel(notch);
+    /** Called with a turn of the mouse wheel: whether one of the mouse player's quick lists took it. */
+    boolean quickWheel(int notch) {
+        if (!lookCaptured || !view.onMouse()) {
+            return false;
+        }
+        IsoPlayer player = view.player();
+        return quickLootUsable(player) && view.quickLoot.panel.wheel(notch) || quickActionsUsable(player) && view.quickActions.panel.wheel(notch);
     }
 
-    /** Called with the d-pad up or down of this player's controller as the game's Lua reads it: what it is to read (QuickLoot.pad). */
-    boolean quickLootPad(boolean held, boolean upward) {
-        return view.quickLoot.pad(held, upward, QuickLoot.padFocused(view.index), System.nanoTime());
+    /** Called with the d-pad up or down of this player's controller as the game's Lua reads it: what it is to read (QuickPanel.pad). */
+    boolean quickPad(boolean held, boolean upward) {
+        long now = System.nanoTime();
+        boolean focused = QuickPanel.padFocused(view.index);
+        return view.quickActions.panel.pad(view.quickLoot.panel.pad(held, upward, focused, now), upward, focused, now);
     }
 
     /**
      * Called by the controller prompt with whether the game has an action of its own on the
-     * Interact button: whether a tap of it takes the highlighted row of the quick loot list.
+     * Interact button: the words for what a tap of it does with the list that is up, in place of
+     * the game's, or null where the button is the game's. The loot list leaves the button to an
+     * action of the game's. A row the player has moved to in the actions list does not: the game's
+     * own on a door or a window is what the first row does.
      */
-    boolean quickLootPrompt(boolean gameAction) {
+    String quickPrompt(boolean gameAction) {
         long now = System.nanoTime();
+        IsoPlayer player = view.player();
         view.quickLoot.prompted(gameAction, now);
-        return quickLootUsable(view.player()) && view.quickLoot.padTakes(now) != null;
+        if (quickLootUsable(player) && view.quickLoot.padTakes(now) != null) {
+            return Translator.getText(InteractWords.Does.TAKE_ROW.key);
+        }
+        String row = quickActionsUsable(player) ? view.quickActions.row(view.quickActions.of(), now) : null;
+        view.quickActions.prompted(row, now);
+        return row;
+    }
+
+    /**
+     * The words of the row of the actions list a tap of the key does with the reticle on found, or
+     * null where it does what it does without the list.
+     */
+    private String actionRow(IsoPlayer player, IsoObject found) {
+        if (!quickActionsUsable(player)) {
+            return null;
+        }
+        long now = System.nanoTime();
+        String row = view.quickActions.row(found, now);
+        return row != null && (view.onMouse() || view.quickActions.padTakes(row, now)) ? row : null;
     }
 
     /** The world menu the key opens where it acts on nothing else, or null. */
@@ -2734,6 +2804,10 @@ public final class FirstPerson {
         ItemContainer loot = lootFor(player, found, use, true);
         if (!climb && view.quickLoot.takes(loot)) {
             view.quickLoot.take(player);
+            return true;
+        }
+        if (!climb && actionRow(player, found) != null) {
+            view.quickActions.pick(found, player);
             return true;
         }
         if (climb) {
@@ -2779,7 +2853,7 @@ public final class FirstPerson {
             return;
         }
         if (!Part.INTERACT_LABEL.on() || player.isAiming() || !player.getCharacterActions().isEmpty()) {
-            view.interactLabel.update(null, null, player, now);
+            view.interactLabel.update(null, null, null, player, now);
             return;
         }
         CentreUse.Use tap = keyUse(player, found);
@@ -2790,7 +2864,7 @@ public final class FirstPerson {
         } else if (tap == null) {
             tap = menuUse(player);
         }
-        view.interactLabel.update(tap, hold == tap || hold == null ? null : hold, player, now);
+        view.interactLabel.update(tap, hold == tap || hold == null ? null : hold, actionRow(player, found), player, now);
     }
 
     /**

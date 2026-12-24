@@ -36,6 +36,7 @@ final class Faults {
             Map.entry("Surroundings", Part.SURROUNDINGS_IN_REFLECTIONS), Map.entry("SurroundingsSchedule", Part.SURROUNDINGS_IN_REFLECTIONS),
             Map.entry("ChunkCentre", Part.HOLD_CHUNK_MAP_CENTRE),
             Map.entry("SetCaptions", Part.CAPTIONS_OVER_SETS),
+            Map.entry("ObjectMenu", Part.QUICK_ACTIONS),
             Map.entry("Props", Part.FURNITURE_DECOR));
 
     /** How many parts have been switched off by a fault, so each view can say so once, and their names on the options screen. */

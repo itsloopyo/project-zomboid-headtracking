@@ -927,7 +927,7 @@ public final class CoreTests {
 
     /** The sets of patches first person alone uses, which FirstPersonEnabled off leaves out while lamps and glass still break. */
     private static final String FIRST_PERSON_SETS = "torch, first person, ragdolls, item models, fine skins, shot, thunder, name tags, speech, set captions, covered, screen grey, far vehicles, loading, chunk marks, "
-            + "window marks, unmarked changes, hushed marks, hearing, waiting composites, between frames, spotting, quick loot, held map";
+            + "window marks, unmarked changes, hushed marks, hearing, waiting composites, between frames, spotting, quick lists, held map";
 
     /** Those and the sets first person shares with TalkingMouths, which the file has off: FirstPersonEnabled off leaves all of them out. */
     private static final String FIRST_PERSON_AND_MOUTH_SETS = FIRST_PERSON_SETS.replace("thunder, ", "thunder, lamps, ").replace("covered, ", "covered, part draw, ");
@@ -964,7 +964,8 @@ public final class CoreTests {
         {"ZombiesSeenAtOnce", "live sight"},
         {"VehiclesSmashThrough", "knockdown"},
         {"ShotsThroughWalls", "none"},
-        {"QuickLoot", "quick loot"},
+        {"QuickLoot", "none"},
+        {"QuickActions", "none"},
         {"HeldMap", "held map"},
     };
 
@@ -1006,6 +1007,10 @@ public final class CoreTests {
         next = nextStart("hills-and-upright-off");
         check(next.contains("left out: car physics" + System.lineSeparator()),
                 "the car physics go once neither hills nor staying upright in turns needs them: " + leftOutLine(next));
+        edit(saved.replace("\r\nQuickLoot=true\r\n", "\r\nQuickLoot=false\r\n").replace("\r\nQuickActions=true\r\n", "\r\nQuickActions=false\r\n"));
+        next = nextStart("quick-lists-off");
+        check(next.contains("left out: quick lists" + System.lineSeparator()),
+                "the wheel and the d-pad are the game's own once neither list beside the crosshair needs them: " + leftOutLine(next));
         edit(saved.replace("FirstPersonEnabled=true", "FirstPersonEnabled=false").replace("ShotsThroughWalls=true", "ShotsThroughWalls=false"));
         next = nextStart("first-person-and-walls-off");
         check(next.contains("left out: " + FIRST_PERSON_AND_MOUTH_SETS.replace("item models, ", "item models, shots through walls, ") + System.lineSeparator()),
@@ -1321,7 +1326,7 @@ public final class CoreTests {
         }
         check(ids.toString().equals("EnableOnStartup WorldSpaceYaw TrackingMode LocalSmoothing RemoteSmoothing AimMode LightMultiplier FirstPersonEnabled ThirdPersonEnabled FieldOfView ThirdPersonFieldOfView MouseLookSpeed StickLookSpeed Quality IsometricQuality "
                         + "Style FirstPerson ThirdPerson FirstPersonInVehicles HillHeight MuzzleFlash Crosshair RegripTwoHandedWeapons SplitScreen CustomiseCharacterHead TorchFollowsHead HearFromTheEye LightningBolts "
-                        + "ShotImpacts FallingDebris LampShadows ColouredGlassLight FarVehiclesAndZombies FarLandDetail ModdedVehicleInteriors QuickRagdolls HitFlinch HitDirection HeadLedViewWhenDown ItemsAsModels FinerSkins LeaveOutScreenGrey WetOnThePlayer AimBlur GranTurismoToneMapping NameTagsAtHeads CaptionsOverSets Highlights InteractLabel InventoryStaysOpen QuickLoot FiguresBehindWalls FirstPersonMelee FirstPersonGuns PeopleInYourVehicle OverarmThrow FishingRod SurroundingsInReflections WatchGlance HeldMap SecondPlayerQuality "
+                        + "ShotImpacts FallingDebris LampShadows ColouredGlassLight FarVehiclesAndZombies FarLandDetail ModdedVehicleInteriors QuickRagdolls HitFlinch HitDirection HeadLedViewWhenDown ItemsAsModels FinerSkins LeaveOutScreenGrey WetOnThePlayer AimBlur GranTurismoToneMapping NameTagsAtHeads CaptionsOverSets Highlights InteractLabel InventoryStaysOpen QuickLoot QuickActions FiguresBehindWalls FirstPersonMelee FirstPersonGuns PeopleInYourVehicle OverarmThrow FishingRod SurroundingsInReflections WatchGlance HeldMap SecondPlayerQuality "
                         + "SecondPlayerIsometricQuality SecondPlayerStyle SecondPlayerFirstPerson SecondPlayerThirdPerson SecondPlayerFirstPersonInVehicles ThirdPlayerQuality ThirdPlayerIsometricQuality "
                         + "ThirdPlayerStyle ThirdPlayerFirstPerson ThirdPlayerThirdPerson ThirdPlayerFirstPersonInVehicles FourthPlayerQuality FourthPlayerIsometricQuality FourthPlayerStyle FourthPlayerFirstPerson "
                         + "FourthPlayerThirdPerson FourthPlayerFirstPersonInVehicles TreeQuality GrassDensity GrassDistance RenderScale ViewDistance ZombiesAndPropsDrawDistance FarTreeDistance RainOnGlass ShadingAndLight "
@@ -1343,7 +1348,7 @@ public final class CoreTests {
             }
         }
         check(page.toString().equals("[Quick settings] EnableOnStartup "
-                        + "[First person] FirstPersonEnabled FirstPersonInVehicles FirstPerson ThirdPersonEnabled ThirdPerson FieldOfView ThirdPersonFieldOfView MouseLookSpeed StickLookSpeed Crosshair HitDirection Highlights InteractLabel InventoryStaysOpen QuickLoot HearFromTheEye HeadLedViewWhenDown NameTagsAtHeads CaptionsOverSets "
+                        + "[First person] FirstPersonEnabled FirstPersonInVehicles FirstPerson ThirdPersonEnabled ThirdPerson FieldOfView ThirdPersonFieldOfView MouseLookSpeed StickLookSpeed Crosshair HitDirection Highlights InteractLabel InventoryStaysOpen QuickLoot QuickActions HearFromTheEye HeadLedViewWhenDown NameTagsAtHeads CaptionsOverSets "
                         + "QuickRagdolls HitFlinch FiguresBehindWalls PeopleInYourVehicle FirstPersonMelee FirstPersonGuns OverarmThrow FishingRod WatchGlance HeldMap HillHeight [Head tracking] TrackingMode AimMode WorldSpaceYaw LocalSmoothing RemoteSmoothing TorchFollowsHead LightMultiplier CustomiseCharacterHead [Graphics] Quality IsometricQuality Style LightningBolts ShotImpacts FallingDebris LampShadows ColouredGlassLight MuzzleFlash WetOnThePlayer AimBlur GranTurismoToneMapping ItemsAsModels FinerSkins "
                         + "LeaveOutScreenGrey SurroundingsInReflections FarVehiclesAndZombies FarLandDetail ModdedVehicleInteriors HiddenWallDecor [Custom graphics] TreeQuality GrassDensity GrassDistance RenderScale ViewDistance ZombiesAndPropsDrawDistance "
                         + "FarTreeDistance RainOnGlass ShadingAndLight Reflections ReflectionScale FullSizeTextures SurfaceDepth SharpShadows WholeFigureShadows FrameBlending Antialiasing Upscaling "

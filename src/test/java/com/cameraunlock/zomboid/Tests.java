@@ -149,6 +149,7 @@ public final class Tests {
         Checks.run("keptPanelsShowAfterThePointerFoldWhileAimingAndAreLetGo", Tests::keptPanelsShowAfterThePointerFoldWhileAimingAndAreLetGo);
         Checks.run("heldInteractTakesAllFromAContainerWithSomethingInIt", Tests::heldInteractTakesAllFromAContainerWithSomethingInIt);
         Checks.run("QuickLootTests", QuickLootTests::run);
+        Checks.run("QuickActionsTests", QuickActionsTests::run);
         Checks.run("transformerHasNoGapOnceEveryPatchIsIn", Tests::transformerHasNoGapOnceEveryPatchIsIn);
         Checks.run("exceptionTheGameCaughtFromTheModIsWrittenOnce", Tests::exceptionTheGameCaughtFromTheModIsWrittenOnce);
         Checks.run("exceptionWhoseCausesLoopIsLookedThroughOnce", Tests::exceptionWhoseCausesLoopIsLookedThroughOnce);
@@ -347,6 +348,7 @@ public final class Tests {
         Checks.run("AimGroundTests", AimGroundTests::run);
         Checks.run("SplitScreenTests", SplitScreenTests::run);
         Checks.run("LuaOriginTests", LuaOriginTests::run);
+        Checks.run("LuaKeyTests", LuaKeyTests::run);
         Checks.run("ChunkCentreTests", ChunkCentreTests::run);
         Checks.run("ChunkLoadsTests", ChunkLoadsTests::run);
         Checks.run("OutfitLayersTests", OutfitLayersTests::run);

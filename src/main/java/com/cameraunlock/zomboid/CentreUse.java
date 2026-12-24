@@ -507,9 +507,14 @@ final class CentreUse {
         return far != null && far.getFloor() != null;
     }
 
+    /** Whether a thing is one the quick actions list is for (QuickActions): a door, a window or a curtain. */
+    static boolean hasActions(IsoObject object) {
+        return isDoor(object) || object instanceof IsoWindow || object instanceof IsoCurtain;
+    }
+
     /** Whether the key hands a thing to the game's click handler: a door, a window, a curtain, a light switch. */
     private static boolean keyActsOn(IsoObject object) {
-        return isDoor(object) || object instanceof IsoWindow || object instanceof IsoCurtain || object instanceof IsoLightSwitch;
+        return hasActions(object) || object instanceof IsoLightSwitch;
     }
 
     private static boolean isDoor(IsoObject object) {

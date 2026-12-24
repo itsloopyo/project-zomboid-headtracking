@@ -136,7 +136,17 @@ enum Part {
                     + "stands beside the crosshair, with the container's weight against what it holds. A tap of the Interact key takes\n"
                     + "the highlighted item, holding it takes everything, and the mouse wheel, or up and down on a controller's d-pad,\n"
                     + "moves the highlight. The inventory key opens the game's panels with the container in the loot panel.\n"
-                    + "false: no list, and a tap of the Interact key on a container shows it in the loot panel."),
+                    + "false: no list, and a tap of the Interact key on a container shows it in the loot panel.",
+            "Takes effect at once. With this and QuickActions both off, the mod stops changing the game's own code for this\n"
+                    + "from the next start."),
+    QUICK_ACTIONS("FirstPerson", "QuickActions", true, true,
+            "true: in first person, with the crosshair on a door, a window or a curtain within reach, a short list of what you\n"
+                    + "can do with it stands beside the crosshair, where there is more than a tap of the Interact key does already: its\n"
+                    + "lock, its curtains, boarding it up and the rest of what the game's own menu has for it. The mouse wheel, or up\n"
+                    + "and down on a controller's d-pad, moves the highlight, and a tap of the Interact key does what is highlighted.\n"
+                    + "false: no list, and the Interact key opens and shuts them as it does without it.",
+            "Takes effect at once. With this and QuickLoot both off, the mod stops changing the game's own code for this\n"
+                    + "from the next start."),
     FIGURES_BEHIND_WALLS("FirstPerson", "FiguresBehindWalls", true, false,
             "true: in first person, a zombie, person or animal against a wall, a shut door or a fence you cannot see through is\n"
                     + "not drawn reaching, leaning or poking through it to your side. false: they are drawn as the game poses them, so a\n"

@@ -176,35 +176,35 @@ public final class Hooks {
         }
         HeldMap.luaLoaded();
         try {
-            QuickLoot.luaLoaded();
+            QuickPanel.luaLoaded();
         } catch (RuntimeException failure) {
-            Log.error("the quick loot list takes no press of a controller's Interact: its prompt could not be wrapped", failure);
+            Log.error("the lists beside the crosshair take no press of a controller's Interact: its prompt could not be wrapped", failure);
         }
     }
 
     /**
      * In place of UIManager.update zooming the game's view for a turn of the mouse wheel, which
-     * the mouse player's quick loot list takes while it is up (QuickLoot.wheel).
+     * the mouse player's quick list takes while it is up (QuickPanel.wheel).
      *
      * @param notch 1 for a notch towards the player, -1 away
      */
     public static void zoomScroll(zombie.core.Core core, int playerIndex, int notch) {
         View view = View.first();
-        if (!view.firstPerson.quickLootWheel(notch)) {
+        if (!view.firstPerson.quickWheel(notch)) {
             core.doZoomScroll(playerIndex, notch);
         }
     }
 
-    /** Called with whether the d-pad of a controller is held up, as the game's Lua asks: see QuickLoot.pad. */
+    /** Called with whether the d-pad of a controller is held up, as the game's Lua asks: see QuickPanel.pad. */
     public static boolean padUp(boolean held, int joypad) {
         View view = padsView(joypad);
-        return view == null ? held : view.firstPerson.quickLootPad(held, true);
+        return view == null ? held : view.firstPerson.quickPad(held, true);
     }
 
-    /** Called with whether the d-pad of a controller is held down, as the game's Lua asks: see QuickLoot.pad. */
+    /** Called with whether the d-pad of a controller is held down, as the game's Lua asks: see QuickPanel.pad. */
     public static boolean padDown(boolean held, int joypad) {
         View view = padsView(joypad);
-        return view == null ? held : view.firstPerson.quickLootPad(held, false);
+        return view == null ? held : view.firstPerson.quickPad(held, false);
     }
 
     /** The view of the player a controller is bound to, or null. */

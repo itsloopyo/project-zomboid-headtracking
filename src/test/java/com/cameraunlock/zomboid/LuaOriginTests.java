@@ -99,7 +99,7 @@ final class LuaOriginTests {
 
     private static void eachChunkHasAFileNameOfItsOwnThatIsNoneOfTheGames() {
         List<String> chunks = List.of("the mod's held map", "the mod's controller preset", "the stick click wheel on the crouch click",
-                "choosing the mod's controller preset", "the quick loot list's controller prompt", "CameraUnlockRewind", "DevScenes helpers");
+                "choosing the mod's controller preset", "the quick lists' controller prompt", "CameraUnlockRewind", "DevScenes helpers");
         Set<String> files = new HashSet<>();
         for (String chunk : chunks) {
             String file = ModLua.fileOf(chunk);

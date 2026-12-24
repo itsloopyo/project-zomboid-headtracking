@@ -38,6 +38,7 @@ final class View {
     final HitDirection hitDirection = new HitDirection();
     final InteractLabel interactLabel = new InteractLabel();
     final QuickLoot quickLoot;
+    final QuickActions quickActions;
     final Ride ride = new Ride(this);
     final KerbSteps kerbSteps = new KerbSteps();
     final BodyLed bodyLed = new BodyLed();
@@ -87,6 +88,7 @@ final class View {
         torchLess = new TorchLess(index);
         muzzleFlash = new MuzzleFlash(index);
         quickLoot = new QuickLoot(index);
+        quickActions = new QuickActions(index);
         headTracking = new HeadTracking(index, fieldOfView, headFollowLight);
         spotting = new Spotting(index);
     }

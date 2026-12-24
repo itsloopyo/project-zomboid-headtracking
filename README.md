@@ -339,6 +339,8 @@ A short line under the crosshair says what `E` will do to what it is on, such as
 
 **Quick loot** - put the crosshair on a container or a body within reach and a list of what is in it shows to the right of the crosshair, under the line that says what `E` does: each item's icon, name and how many there are, with the container's weight against what it holds at the top. Eight rows show at a time and the rest scroll. Turn the mouse wheel to move the highlight, tap `E` to take the highlighted item, and hold `E` to take everything. On a controller, the d-pad's up and down move the highlight, `A` takes the highlighted item and holding `A` takes everything, unless the game has an action of its own on `A` there, such as a stove's or a light switch's, which `A` then does as usual. While the list has something in it, the mouse wheel and the d-pad's up and down only move the highlight. While a menu or panel of the game has your controller, the list is hidden and the d-pad is the menu's. Your character takes the items the way the game's inventory would, walking over first and taking the game's time for each. Press `I` to open the full inventory and loot panel on the container the list is of. On an empty container, `E` opens the loot panel as it does without the list. The list hides while you aim, while the pointer is out and in a vehicle. Untick **Quick loot list** on the options page (`[FirstPerson] QuickLoot`) to turn it off, and `E` on a container then opens the loot panel.
 
+**Door and window actions** - put the crosshair on a door, window or curtain within reach and a list of what you can do with it shows to the right of the crosshair, where there is more to do than what a tap of `E` does already: open or close its curtains, lock or unlock it, barricade it or take the boards down, hang a sheet, smash the window and so on. Picking the barricade action starts placing it, as it does from the game's menu, and a click, or `A` on a controller, then puts it up. The actions are the ones the game's own right-click menu has for it, by the same rules, so locking a door from outside needs its key and barricading needs the tools. An action the game's menu would show greyed out is left out. The first row is what a tap of `E` does without the list, so a tap still opens and shuts things until you move the highlight. Turn the mouse wheel to move it and tap `E`, or on a controller use the d-pad's up and down and `A`. On a window that is boarded up, where a tap does nothing, no row is highlighted until you move to one. Holding `E` on an open window still climbs through. The list hides while your character is busy with something or drags a body, while you aim, while the pointer is out and in a vehicle. While it shows, the mouse wheel and the d-pad's up and down only move the highlight. Untick **Door and window actions** on the options page (`[FirstPerson] QuickActions`) to turn it off.
+
 **Looting** - tick **Keep the inventory open** on the options page (`[FirstPerson] InventoryStaysOpen`) to keep your inventory and the loot panel on the screen while you look around. The loot panel then shows whatever the crosshair is on within reach: a shelf, a fridge or freezer, a body, or the floor for items lying on it. With the crosshair on none of those, it shows a body you stand over. It only picks among the containers the game lists round your character, and if you pick another one in the panel yourself, it stays picked until the crosshair moves on to something else. Press `I` or middle click to bring the pointer out and move items, then press `I` or middle click again, or `Esc`, to go back to looking. While the pointer is out, the panels fold away when it leaves them, the way the game's always do unless you pin them, and they open again as you go back to looking. They fold while you aim and open again when you stop. The option is off by default, and then the panels close as you go back to looking.
 
 **Your watch** - with a watch on a wrist and that hand empty, standing or walking, look down, then turn towards that wrist: the arm comes up and turns the watch to you, showing the time as the game's clock shows it, as figures on a digital watch and as hands on the others. With a watch on each wrist, you see the one you turn towards. Look away and it goes back down. While head tracking is on, only your head's look raises it, never the mouse; with tracking off, the mouse's look does. It doesn't come up while you aim or attack. It is off unless you turn it on, with `WatchGlance=true` or in the mod's options.
@@ -684,12 +686,32 @@ InventoryStaysOpen=false
 ; the highlighted item, holding it takes everything, and the mouse wheel, or up and down on a controller's d-pad,
 ; moves the highlight. The inventory key opens the game's panels with the container in the loot panel.
 ; false: no list, and a tap of the Interact key on a container shows it in the loot panel.
-; Takes effect at once. From the next start, off also stops the mod changing the game's own code for this.
+; Takes effect at once. With this and QuickActions both off, the mod stops changing the game's own code for this
+; from the next start.
 QuickLoot=true
+; true: in first person, with the crosshair on a door, a window or a curtain within reach, a short list of what you
+; can do with it stands beside the crosshair, where there is more than a tap of the Interact key does already: its
+; lock, its curtains, boarding it up and the rest of what the game's own menu has for it. The mouse wheel, or up
+; and down on a controller's d-pad, moves the highlight, and a tap of the Interact key does what is highlighted.
+; false: no list, and the Interact key opens and shuts them as it does without it.
+; Takes effect at once. With this and QuickLoot both off, the mod stops changing the game's own code for this
+; from the next start.
+QuickActions=true
 ; true: in first person, a zombie, person or animal against a wall, a shut door or a fence you cannot see through is
 ; not drawn reaching, leaning or poking through it to your side. false: they are drawn as the game poses them, so a
 ; hand, a shoulder or a head can show through.
 FiguresBehindWalls=true
+; true: in first person, a melee weapon or anything you throw is held up in front of you and swung there. false: your
+; character carries and swings it as the game animates it, the way other players see it, and you see it when your
+; character's hands come into view.
+FirstPersonMelee=true
+; true: in first person, a gun is held up in front of you, aimed down its sights and reloaded there. false: your
+; character carries, aims and reloads it as the game animates it, and the mod's sights, scopes and aim blur are not
+; drawn. A gun fired from a vehicle seat is always held up in front of you, since your body isn't drawn there.
+FirstPersonGuns=true
+; true: in first person, in a vehicle, you see the other players sitting in it with you. false: their seats look empty,
+; as the game never draws anyone inside a vehicle.
+PeopleInYourVehicle=true
 ; true: in first person, a Molotov, a pipe bomb or anything else you throw is drawn back over your shoulder and thrown
 ; overarm. false: it is swung as a one-handed weapon is.
 OverarmThrow=true

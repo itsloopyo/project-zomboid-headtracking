@@ -14,6 +14,7 @@ final class QuickLootTests {
         Checks.run("rowsGroupItemsByNameAsThePaneDoes", QuickLootTests::rowsGroupItemsByNameAsThePaneDoes);
         Checks.run("theHighlightScrollsTheRowsInView", QuickLootTests::theHighlightScrollsTheRowsInView);
         Checks.run("theHighlightStaysOnItsRowAcrossARead", QuickLootTests::theHighlightStaysOnItsRowAcrossARead);
+        Checks.run("aListCanStartWithNoRowHighlighted", QuickLootTests::aListCanStartWithNoRowHighlighted);
         Checks.run("aHeldDpadStepsOnceThenRepeats", QuickLootTests::aHeldDpadStepsOnceThenRepeats);
         Checks.run("aTapTakesARowOnlyFromTheListedContainer", QuickLootTests::aTapTakesARowOnlyFromTheListedContainer);
         Checks.run("weightsAreWrittenToTwoPlaces", QuickLootTests::weightsAreWrittenToTwoPlaces);
@@ -85,6 +86,41 @@ final class QuickLootTests {
         list.step(15);
         list.show(shelf, numbered(10));
         check(list.highlight() == 9 && list.top() == 2, "a list that shrinks under the view scrolls back to its end");
+    }
+
+    private static void aListCanStartWithNoRowHighlighted() {
+        LootList<Thing> list = new LootList<>();
+        Object window = new Object();
+        list.show(window, numbered(3), -1);
+        check(list.highlighted() == null && list.highlight() == -1 && list.top() == 0 && list.inView() == 3, "it is shown with no row highlighted");
+        list.step(-1);
+        check(list.highlighted() == null, "a step up leaves it so");
+        list.step(1);
+        check(list.highlight() == 0, "a step down takes the first row");
+        list.show(window, numbered(3), -1);
+        check(list.highlight() == 0, "which stays highlighted when the list is read again");
+        list.step(-1);
+        check(list.highlighted() == null, "and a step up lets go of it");
+        list.step(3);
+        list.show(window, numbered(2), -1);
+        check(list.highlighted() == null, "a highlighted row that is gone leaves none highlighted, not the one that took its place");
+        list.show(window, numbered(3), 0);
+        check(list.highlight() == 0, "and a list that starts on its first row starts there");
+        list.step(1);
+        list.show(window, rows(new Thing("Item 00", 1, false), new Thing("Other", 1, false)), 0);
+        check(list.highlight() == 0, "where its highlighted row is gone, it goes back to the first");
+        list.show(window, rows(new Thing("Close curtains", 1, false), new Thing("Item 00", 1, false)), 0);
+        check(list.highlighted().name().equals("Close curtains"), "a first row the player never left stays highlighted when it says something else");
+        list.show(window, numbered(2), -1);
+        check(list.highlighted() == null, "and none is highlighted once a list that starts on no row takes over from it");
+        list.show(window, rows(new Thing("A", 1, false), new Thing("B", 1, false), new Thing("C", 1, false)), 0);
+        list.step(2);
+        list.show(window, rows(new Thing("C", 1, false), new Thing("D", 1, false)), 0);
+        check(list.highlighted().name().equals("C"), "a row the player moved to is followed to its new place");
+        list.clear();
+        list.show(new Object(), numbered(2));
+        list.step(-1);
+        check(list.highlight() == 0, "another list after it stops at its first row again");
     }
 
     private static void aHeldDpadStepsOnceThenRepeats() {

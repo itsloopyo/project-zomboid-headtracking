@@ -1,9 +1,9 @@
 package com.cameraunlock.zomboid;
 
 /**
- * When a direction held on a controller's d-pad steps the quick loot list: once as it goes down,
- * then again after FIRST_NANOS and every EVERY_NANOS while it stays down, as the game repeats its
- * own d-pad presses. Asked as often as anything reads the direction; it steps once at each time.
+ * When a direction held on a controller's d-pad steps a list beside the crosshair (QuickPanel):
+ * once as it goes down, then again after FIRST_NANOS and every EVERY_NANOS while it stays down, as
+ * the game repeats its own d-pad presses. Asked as often as anything reads the direction; it steps once at each time.
  *
  * Logic thread only.
  */

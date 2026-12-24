@@ -232,12 +232,12 @@ public final class Agent {
         return waitingComposites.gap();
     }
 
-    /** The patches that hand the mouse wheel and a controller's d-pad up and down to the quick loot list while it is up. */
-    private static PatchTransformer quickLoot;
+    /** The patches that hand the mouse wheel and a controller's d-pad up and down to the list beside the crosshair while one is up. */
+    private static PatchTransformer quickLists;
 
-    /** Why the quick loot list cannot take the wheel and the d-pad on this build of the game, or null once it can. */
-    static String quickLootGap() {
-        return quickLoot.gap();
+    /** Why the lists beside the crosshair cannot take the wheel and the d-pad on this build of the game, or null once it can. */
+    static String quickListsGap() {
+        return quickLists.gap();
     }
 
     /** The patch that leaves the spotting of rooms and the marking of squares seen to Spotting while the first person picture covers the player's view. */
@@ -608,7 +608,7 @@ public final class Agent {
         splitScreen = new PatchTransformer(splitScreenPatches());
         waitingComposites = new PatchTransformer(waitingCompositePatches());
         spotting = new PatchTransformer(spottingPatches());
-        quickLoot = new PatchTransformer(quickLootPatches());
+        quickLists = new PatchTransformer(quickListPatches());
         // A shot breaks lamps and glass, a blast holes doors and fences and a round what it goes through, where ImpactFinder finds it ends.
         Supplier<String> impactsOff = () -> (Rules.rows() & (Rules.BREAKS_LAMPS | Rules.BREAKS_GLASS | Rules.BLAST_HOLES | Rules.BULLET_HOLES)) != 0 ? null
                 : also(off(Part.FIRST_PERSON, Part.SHOT_IMPACTS), "were ShotsBreakLamps, ShotsBreakGlass, BlastHoles and BulletHoles");
@@ -631,6 +631,11 @@ public final class Agent {
             String firstPerson = off(Part.FIRST_PERSON);
             return firstPerson != null || off(Part.NAME_TAGS_AT_HEADS) == null || off(Part.CAPTIONS_OVER_SETS) == null ? firstPerson
                     : Part.NAME_TAGS_AT_HEADS.key + " and " + Part.CAPTIONS_OVER_SETS.key + " were off as the game started";
+        };
+        Supplier<String> quickListsOff = () -> {
+            String firstPerson = off(Part.FIRST_PERSON);
+            return firstPerson != null || off(Part.QUICK_LOOT) == null || off(Part.QUICK_ACTIONS) == null ? firstPerson
+                    : Part.QUICK_LOOT.key + " and " + Part.QUICK_ACTIONS.key + " are off";
         };
         Supplier<String> in = () -> null;
         Supplier<String> hillsOff = offNow(Part.FIRST_PERSON, Part.HILLS_MOVE_VEHICLES);
@@ -681,7 +686,7 @@ public final class Agent {
                 new PatchSet("between frames", new PatchTransformer(betweenFramesPatches()), offNow(Part.FIRST_PERSON, Part.PICTURES_BETWEEN_FRAMES)),
                 new PatchSet("frame threads", new PatchTransformer(frameThreadPatches()), offNow(Part.FRAME_THREADS_KEEP_CORES)),
                 new PatchSet("spotting", spotting, offNow(Part.FIRST_PERSON, Part.SKIP_COVERED_GAME_DRAWING, Part.SPOT_BY_SIGHT)),
-                new PatchSet("quick loot", quickLoot, offNow(Part.FIRST_PERSON, Part.QUICK_LOOT)),
+                new PatchSet("quick lists", quickLists, quickListsOff),
                 new PatchSet("held map", new PatchTransformer(heldMapPatches()), offNow(Part.FIRST_PERSON, Part.HELD_MAP)),
                 new PatchSet("customise character", new PatchTransformer(customiseCharacterPatches()), offNow(Part.CUSTOMISE_CHARACTER_HEAD)),
                 new PatchSet("viewpoint", new PatchTransformer(viewpointPatches()), () -> Tracking.enabled() ? null : "head tracking is off"),
@@ -1077,11 +1082,11 @@ public final class Agent {
     }
 
     /**
-     * The quick loot list (QuickLoot): the turn of the mouse wheel goes to it before it zooms the
+     * The lists beside the crosshair (QuickPanel): the turn of the mouse wheel goes to it before it zooms the
      * game's view, and the d-pad up and down on a controller before the game's Lua opens its
      * wheels for them, while the list is up. Without them the list is not shown.
      */
-    private static List<Patch> quickLootPatches() {
+    private static List<Patch> quickListPatches() {
         String global = "zombie/Lua/LuaManager$GlobalObject";
         return List.of(
                 new Patch(UI, "update calling doZoomScroll", classBytes -> CallSite.replaceEach(classBytes,

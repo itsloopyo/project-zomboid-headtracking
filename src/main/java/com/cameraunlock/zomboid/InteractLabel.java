@@ -38,7 +38,7 @@ final class InteractLabel {
     private final InteractWords.Fade fade = new InteractWords.Fade();
     /** What the line was last worded from, so it is worded again only when that changes. */
     private CentreUse.Use wordedTap, wordedHold;
-    private String wordedKey, worded;
+    private String wordedRow, wordedKey, worded;
     /** What the key's name was last made from: the player's binding, or the controller's button. */
     private boolean keyOnController;
     private Core.KeyBinding keyBinding;
@@ -46,21 +46,23 @@ final class InteractLabel {
     private String keyText;
 
     /**
-     * Takes what a tap and a hold of the key would do this frame, either null for nothing.
-     * Logic thread.
+     * Takes what a tap and a hold of the key would do this frame, either null for nothing. row:
+     * the words of the row of the actions list a tap does in place of tap (QuickActions.row), or
+     * null. Logic thread.
      */
-    void update(CentreUse.Use tap, CentreUse.Use hold, IsoPlayer player, long now) {
-        if (tap == null && hold == null) {
+    void update(CentreUse.Use tap, CentreUse.Use hold, String row, IsoPlayer player, long now) {
+        if (tap == null && hold == null && row == null) {
             fade.update(null, false, now);
             return;
         }
         String key = key(player);
-        boolean again = same(tap, wordedTap) && same(hold, wordedHold) && Objects.equals(key, wordedKey);
+        boolean again = same(tap, wordedTap) && same(hold, wordedHold) && Objects.equals(row, wordedRow) && Objects.equals(key, wordedKey);
         if (!again) {
             wordedTap = tap;
             wordedHold = hold;
+            wordedRow = row;
             wordedKey = key;
-            worded = InteractWords.line(key, words(tap), words(hold));
+            worded = InteractWords.line(key, row != null ? row : words(tap), words(hold));
             if (FirstPerson.TRACE && worded != null) {
                 Log.info("interact label: " + worded);
             }
@@ -73,6 +75,7 @@ final class InteractLabel {
         fade.clear();
         wordedTap = null;
         wordedHold = null;
+        wordedRow = null;
         wordedKey = null;
         worded = null;
     }
@@ -109,7 +112,7 @@ final class InteractLabel {
     }
 
     /** What a use comes to in the game's words, or null where it does nothing to name. */
-    private static String words(CentreUse.Use use) {
+    static String words(CentreUse.Use use) {
         if (use == null || use.does() == null) {
             return null;
         }
