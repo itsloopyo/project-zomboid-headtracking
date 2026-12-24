@@ -50,9 +50,22 @@ public final class Controls {
 
     private final AimInput aim = new AimInput();
     private boolean stockAim, filteredAim, attackDown;
-    private boolean interactDown, interactTaken, windowHeld;
-    private long interactSince;
-    private static final long CLIMB_HOLD_NANOS = 400_000_000L;
+    private final InteractPress interactPress = new InteractPress(new InteractPress.Reticle() {
+        @Override
+        public boolean looking() {
+            return view.firstPerson.lookCaptured();
+        }
+
+        @Override
+        public boolean holdable() {
+            return view.firstPerson.holdableAtCentre();
+        }
+
+        @Override
+        public boolean use(boolean held) {
+            return view.firstPerson.useAtCentre(held);
+        }
+    });
 
     /** Where the clean aim meets the world, in the game's own axes: tiles and floor levels. */
     private float aimPointX, aimPointY, aimPointLevel;
@@ -387,41 +400,11 @@ public final class Controls {
     }
 
     /**
-     * Called with whether the Interact key is down. A press with the mouse
-     * turning the view goes first to what the middle of the view is on. When
-     * something there takes it the game is not told of the key until it is
-     * let go, or its own handler would act a second time on whatever the
-     * character's body faces.
+     * Called with whether the Interact key is down, and whether the game has the character's
+     * Interact button on: see InteractPress.
      */
-    public boolean interactKey(boolean stock) {
-        if (!stock) {
-            if (windowHeld) {
-                windowHeld = false;
-                // Not where the look let go between the press and now: a panel came up, or the game paused.
-                if (view.firstPerson.lookCaptured()) {
-                    view.firstPerson.useAtCentre(false);
-                }
-            }
-            interactDown = false;
-            interactTaken = false;
-            return false;
-        }
-        if (!interactDown) {
-            interactDown = true;
-            interactSince = System.nanoTime();
-            // Where holding the key does something a tap does not (FirstPerson.holdUse), the key waits to see if it is held: on a
-            // window that can be climbed through a tap opens or shuts it and holding climbs, as in the game's own view; on a
-            // container with something in it a tap shows it in the loot panel and holding takes all of it; and on a hole shot
-            // through something a body fits through, holding climbs through it. A tap then acts as the key comes up.
-            windowHeld = view.firstPerson.lookCaptured() && view.firstPerson.holdableAtCentre();
-            interactTaken = windowHeld || view.firstPerson.lookCaptured() && view.firstPerson.useAtCentre(false);
-        } else if (windowHeld && System.nanoTime() - interactSince >= CLIMB_HOLD_NANOS) {
-            windowHeld = false;
-            if (view.firstPerson.lookCaptured()) {
-                view.firstPerson.useAtCentre(true);
-            }
-        }
-        return !interactTaken;
+    public boolean interactKey(boolean stock, boolean active) {
+        return interactPress.read(stock, active, System.nanoTime());
     }
 
     /**

@@ -549,7 +549,7 @@ public final class Hooks {
     /** Called with whether a character's Interact button is down. */
     public static boolean interactKey(boolean stock, CharacterInputComponent input) {
         View view = of(input);
-        return view == null ? stock : view.controls.interactKey(stock);
+        return view == null ? stock : view.controls.interactKey(stock, input.isInteractButtonActive());
     }
 
     /** Called with whether the game's own view has an object under the mouse pointer for a click to act on. */

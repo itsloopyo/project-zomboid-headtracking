@@ -351,6 +351,7 @@ public final class Tests {
         Checks.run("ChunkLoadsTests", ChunkLoadsTests::run);
         Checks.run("OutfitLayersTests", OutfitLayersTests::run);
         Checks.run("DoubleTapTests", DoubleTapTests::run);
+        Checks.run("InteractPressTests", InteractPressTests::run);
         Checks.run("InteractWordsTests", InteractWordsTests::run);
         Checks.run("ClickRulesTests", ClickRulesTests::run);
         Checks.run("WoundsTests", WoundsTests::run);

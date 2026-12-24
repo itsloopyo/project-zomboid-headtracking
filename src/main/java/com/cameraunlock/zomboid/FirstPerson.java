@@ -2794,12 +2794,13 @@ public final class FirstPerson {
     }
 
     /**
-     * Whether the game takes no Interact key from the player now: paused, or busy with what sets
-     * its ignore-context-key flag. The key path asks too: a window press held into a pause still
-     * reaches the climb when its hold runs out, and the flag does not stop the key reaching the mod.
+     * Whether the game takes no Interact key from the player now: paused, busy with what sets its
+     * ignore-context-key flag, or with a controller that a menu has or that is placing something.
+     * The key path asks too: a window press held into a pause still reaches the climb when its hold
+     * runs out, and the flag does not stop the key reaching the mod.
      */
     private static boolean keyRefused(IsoPlayer player) {
-        return GameTime.isGamePaused() || player.isIgnoreContextKey();
+        return GameTime.isGamePaused() || player.isIgnoreContextKey() || !player.getCharacterInputComponent().isInteractButtonActive();
     }
 
     /** The height of the floor a player stands on, in tiles above level 0. */
