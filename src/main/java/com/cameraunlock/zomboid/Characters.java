@@ -1,6 +1,8 @@
 package com.cameraunlock.zomboid;
 
-import zombie.iso.Vector2;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -393,6 +395,7 @@ public final class Characters {
     /** Render thread, as the picture stops being drawn: the models last noted are the game's to let go of. */
     void setDown() {
         walkers.forget();
+        forgetOwnBody();
         noted.clear();
         notedFrames++;
         notedIn = null;
@@ -449,6 +452,8 @@ public final class Characters {
      * the zombie their corpse rose as (FirstPerson.own), for the frame being drawn.
      */
     IsoGameCharacter own;
+    /** How far the viewer's figure is drawn turned from the way the game has it: see SmoothMotion.Look.aslant. Set as own is. */
+    float aslant;
 
     /** Whether there is anything to draw this frame, asked as each picture begins. The noted models of an earlier frame are dropped. */
     boolean ready() {
@@ -812,8 +817,11 @@ public final class Characters {
      * Draws the viewer's body without their head into the bound target, in the light the frame's
      * scene has for what the viewer holds (SkyState.held).
      * False if the viewer is not among the models.
+     *
+     * @param camera   what the mod holds up before the eye and the vehicle sat in are seen from
+     * @param bodyFrom what the body is seen from on foot
      */
-    boolean drawViewer(ViewCamera.Pose camera, float[] held, float tanHalfFieldOfView, float aspect, float nearFrom, float far) {
+    boolean drawViewer(ViewCamera.Pose camera, ViewCamera.Pose bodyFrom, float[] held, float tanHalfFieldOfView, float aspect, float nearFrom, float far) {
         holding = null;
         carrying = false;
         leftCarried = false;
@@ -847,7 +855,11 @@ public final class Characters {
                     settleTheWeapon(data, camera);
                     settleTheTask(data, camera);
                 }
-                drawOwnBody(data, camera, tanHalfFieldOfView, aspect, nearFrom, far);
+                drawOwnBody(data, bodyFrom, tanHalfFieldOfView, aspect, nearFrom, far);
+                if (holding != null) {
+                    ViewCamera.view(camera, eyeView);
+                    CharacterDraw.looking(eyeView);
+                }
                 return true;
             }
         }
@@ -1311,6 +1323,133 @@ public final class Characters {
     /** How far behind the middle of what the mod's hand holds the middle of the hand is, in metres. */
     private static final float HELD_IN = 0.03f;
 
+    /** How the viewer's own body stood in the last frames, for it to be drawn as it is between two of them. */
+    private final PoseHistory ownPoses = new PoseHistory();
+    /** Whether the picture being drawn has it stand as ownPoses does, and not as its frame does. */
+    private boolean ownBetween;
+    /** The bones of each part as it stands between two frames, and the frame's own, which are put back once it is drawn. */
+    private FloatBuffer[] bonesBetween = new FloatBuffer[0], gamesBones = new FloatBuffer[0];
+    private float[] mixed = new float[0];
+    private final float[] hangsAt = new float[16];
+
+    private ModelSlotRenderData ownData() {
+        for (int i = 0; notedNow() && i < noted.size(); i++) {
+            ModelSlotRenderData data = noted.get(i);
+            if (data.character != null && data.character == own && !data.inVehicle) {
+                return data;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Notes how the viewer's own body stands in a frame drawn for the first time.
+     *
+     * @param eye where the frame has the eye
+     * @param yaw the way the frame's view faces, less the head's own turn
+     * @param at  the time the movement of those on foot stands at in the frame: SmoothMotion.Place.at
+     */
+    void noteOwnBody(ViewCamera.Pose eye, float yaw, double at) {
+        ModelSlotRenderData data = ownData();
+        if (data == null) {
+            forgetOwnBody();
+            return;
+        }
+        PoseHistory.Stood stood = ownPoses.frame(data.character, at);
+        stood.x = data.x - eye.exactX();
+        stood.y = data.y - eye.exactY();
+        stood.up = standsUp(data, System.nanoTime()) - eye.exactUp();
+        stood.angle = data.animPlayerAngle + aslant;
+        stood.yaw = yaw;
+        for (int i = 0; i < parts(data).size(); i++) {
+            ModelInstanceRenderData part = parts(data).get(i);
+            if (part.model == null) {
+                continue;
+            }
+            if (part.model.isStatic) {
+                ownPoses.part(part.modelInstance, part.model, part.xfrm.get(hangsAt));
+            } else if (part.matrixPalette != null) {
+                ownPoses.part(part.modelInstance, part.model, part.matrixPalette);
+            }
+        }
+    }
+
+    /** Has the viewer's own body drawn as its frame has it, and nothing before it known. */
+    void forgetOwnBody() {
+        ownPoses.forget();
+        ownBetween = false;
+    }
+
+    /**
+     * Has the viewer's own body stand as it did a frame before a moment, for one picture.
+     *
+     * @param lead how far the picture is past the time given with the last frame, seconds
+     * @param yaw  the way the frame's view faces
+     * @return how far the view the body is seen from is turned from the frame's
+     */
+    float ownBodyStands(double lead, float yaw) {
+        ownBetween = ownPoses.stand(lead);
+        return ownBetween ? ownPoses.turnedFrom(yaw) : 0f;
+    }
+
+    /** Whether the viewer's own body moves by itself, and a picture between two frames shows it another way. */
+    boolean ownBodyStirs() {
+        return ownPoses.stirs();
+    }
+
+    /** Puts the bones of the viewer's own body where they are between two frames. */
+    private void mixBones(ModelSlotRenderData data) {
+        int count = parts(data).size();
+        if (bonesBetween.length < count) {
+            bonesBetween = Arrays.copyOf(bonesBetween, count + 8);
+            gamesBones = new FloatBuffer[count + 8];
+        }
+        // All of them first: putBonesBack goes through every one, whatever is thrown here.
+        for (int i = 0; i < count; i++) {
+            gamesBones[i] = parts(data).get(i).matrixPalette;
+        }
+        for (int i = 0; i < count; i++) {
+            ModelInstanceRenderData part = parts(data).get(i);
+            if (part.model == null || !part.model.isStatic && part.matrixPalette == null) {
+                continue;
+            }
+            int length = part.model.isStatic ? 16 : part.matrixPalette.limit();
+            if (mixed.length < length) {
+                mixed = new float[length];
+            }
+            if (!ownPoses.part(part.modelInstance, part.model, mixed, length)) {
+                continue;
+            }
+            if (part.model.isStatic) {
+                part.xfrm.set(mixed);
+                // A part the game draws takes its place from here: see drawOnOwn.
+                part.properties.SetMatrix4("transform", part.xfrm);
+                continue;
+            }
+            FloatBuffer bones = bonesBetween[i];
+            if (bones == null || bones.capacity() < length) {
+                bones = bonesBetween[i] = ByteBuffer.allocateDirect(length * Float.BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            }
+            bones.clear();
+            bones.put(mixed, 0, length).flip();
+            part.matrixPalette = bones;
+        }
+    }
+
+    /** Puts the bones mixBones moved back where the frame has them. */
+    private void putBonesBack(ModelSlotRenderData data) {
+        for (int i = 0; i < parts(data).size(); i++) {
+            ModelInstanceRenderData part = parts(data).get(i);
+            part.matrixPalette = gamesBones[i];
+            gamesBones[i] = null;
+            if (part.model != null && part.model.isStatic && ownPoses.lastFrames(part.modelInstance, part.model, hangsAt)) {
+                part.xfrm.set(hangsAt);
+                part.properties.SetMatrix4("transform", part.xfrm);
+            }
+        }
+    }
+
+    /** @param camera the frame's eye, turned to see the body from (SmoothMotion.look), and moved here to where the body then stands from it */
     private void drawOwnBody(ModelSlotRenderData data, ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float nearFrom, float far) {
         ViewCamera.projection(tanHalfFieldOfView, aspect, nearFrom, far, projection);
         // In full light, as everyone else is: the picture does the lighting, once,
@@ -1319,15 +1458,27 @@ public final class Characters {
         data.ambientR = 1f;
         data.ambientG = 1f;
         data.ambientB = 1f;
+        float up = standsUp(data, System.nanoTime()), angle = data.animPlayerAngle;
+        if (ownBetween) {
+            camera.eyeAt(data.x - ownPoses.x(), data.y - ownPoses.y(), up - ownPoses.up());
+        }
         ViewCamera.view(camera, eyeView);
         CharacterDraw.looking(eyeView);
         // Put back whatever the draw does: the other view's people are drawn by the same flag.
         CharacterDraw.fromTheEye = true;
         try {
-            character(data, standsUp(data, System.nanoTime()), fromEye(camera), true, false, holding != null, heldBoth, 0f);
+            if (ownBetween) {
+                data.animPlayerAngle = ownPoses.angle() - aslant;
+                mixBones(data);
+            }
+            character(data, up, fromEye(camera), true, false, holding != null, heldBoth, 0f);
         } finally {
             CharacterDraw.fromTheEye = false;
             CharacterDraw.release();
+            if (ownBetween) {
+                data.animPlayerAngle = angle;
+                putBonesBack(data);
+            }
         }
         data.ambientR = red;
         data.ambientG = green;
@@ -2790,13 +2941,7 @@ public final class Characters {
      */
     private void character(ModelSlotRenderData data, float up, float[] viewMatrix, boolean own, boolean casting, boolean held, boolean bothHands, float fromEye) {
         // Run on a forward diagonal, the game turns the player to the way they go; drawn, they face the view, as a mirror should show.
-        boolean aslant = data.character == viewer && view.controls.runsAslant();
-        float angle = data.animPlayerAngle;
-        if (aslant) {
-            // Turned by how far the game has the player off the view, whatever the angle's own zero is.
-            Vector2 ahead = data.character.getForwardDirection();
-            angle += view.firstPerson.yaw() - (float) Math.atan2(ahead.y, ahead.x);
-        }
+        float angle = data.character == viewer ? data.animPlayerAngle + aslant : data.animPlayerAngle;
         place(data.x, data.y, up, angle, CHARACTER_SCALE);
         multiplyPlaced(viewMatrix, combined);
         if (!casting && data.character == viewer && (own && !held || kind == BY_EYE && view.pipeline.viewerShown)) {

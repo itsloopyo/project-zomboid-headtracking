@@ -714,6 +714,8 @@ final class Pipeline {
      * from, which move with the eye: the rest of the world is drawn from where the eye is by now.
      */
     final ViewCamera.Pose own = new ViewCamera.Pose();
+    /** The same for the viewer's own body on foot, which is drawn between the last two frames: see PoseHistory. */
+    final ViewCamera.Pose ownBody = new ViewCamera.Pose();
     /** The headlights and the light the viewer carries, moved as far as the picture is from the frame's own view, or null for them as the frame has them. */
     float[] beamsShown, carriedShown;
     /** The aim, turned as far as the picture is from the frame's own view. */
@@ -5844,7 +5846,7 @@ final class Pipeline {
             GL11.glDisable(GL_BLEND);
             view.characters.repainted = true;
             smoothSkins(true);
-            view.characters.drawViewer(camera, state.held, tanHalfFieldOfView, aspect, OWN_NEAR, far);
+            view.characters.drawViewer(camera, ownBody, state.held, tanHalfFieldOfView, aspect, OWN_NEAR, far);
             smoothSkins(false);
             view.characters.repainted = false;
         }
@@ -5855,7 +5857,7 @@ final class Pipeline {
         CharacterDraw.bare = !seated;
         // The fishing line is drawn from the rod's tip only when the rod was placed in this drawing of the viewer.
         view.viewModel.rodPlaced = false;
-        boolean own = !outside && !viewerShown && view.characters.drawViewer(camera, state.held, tanHalfFieldOfView, aspect, OWN_NEAR, far);
+        boolean own = !outside && !viewerShown && view.characters.drawViewer(camera, ownBody, state.held, tanHalfFieldOfView, aspect, OWN_NEAR, far);
         CharacterDraw.bare = false;
         smoothSkins(false);
         FloatBuffer glass = own && seated ? view.characters.cabin.panes : null;

@@ -15,6 +15,7 @@ final class SmoothMotionTests {
         Checks.run("aLightCarriedGoesWithTheEye", SmoothMotionTests::aLightCarriedGoesWithTheEye);
         Checks.run("whatIsHitchedKeepsItsPlaceBehindTheEye", SmoothMotionTests::whatIsHitchedKeepsItsPlaceBehindTheEye);
         Checks.run("theViewTurnsOnWithTheMouseAndTheHead", SmoothMotionTests::theViewTurnsOnWithTheMouseAndTheHead);
+        Checks.run("theBodyOnFootDoesNotPitchWithTheView", SmoothMotionTests::theBodyOnFootDoesNotPitchWithTheView);
         Checks.run("aQuickTurnOfTheMouseIsFollowedToTheFramesLastPicture", SmoothMotionTests::aQuickTurnOfTheMouseIsFollowedToTheFramesLastPicture);
         Checks.run("aFrameIsBuiltForEveryPictureItMayBeDrawnTurnedTo", SmoothMotionTests::aFrameIsBuiltForEveryPictureItMayBeDrawnTurnedTo);
         Checks.run("onlyWorkAnotherThreadWaitsForHoldsAPictureUp", SmoothMotionTests::onlyWorkAnotherThreadWaitsForHoldsAPictureUp);
@@ -203,13 +204,15 @@ final class SmoothMotionTests {
         SmoothMotion.Look look = look();
         for (boolean mouse : new boolean[] {false, true}) {
             look.mouse = mouse;
-            ViewCamera.Pose frame = built(look, look.yaw, look.headYaw), world = new ViewCamera.Pose(), own = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
+            ViewCamera.Pose frame = built(look, look.yaw, look.headYaw), world = new ViewCamera.Pose(), own = new ViewCamera.Pose(), body = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
             world.set(frame);
             own.set(frame);
+            body.set(frame);
             ViewCamera.clean(aim, 10, 20, 1.6, look.yaw, look.pitch);
-            SmoothMotion.look(look, 0, look.cursorX, look.cursorY, 1.5f, world, own, aim);
+            SmoothMotion.look(look, 0, look.cursorX, look.cursorY, 1.5f, world, own, body, aim);
             same(world, frame, "the world is seen as the frame has it");
-            same(own, frame, "and so is the viewer's own body");
+            same(own, frame, "and so is what the mod holds up");
+            same(body, frame, "and the viewer's own body");
         }
     }
 
@@ -230,10 +233,10 @@ final class SmoothMotionTests {
     private static void theViewTurnsOnWithTheMouseAndTheHead() {
         SmoothMotion.Look look = look();
         look.mouse = true;
-        ViewCamera.Pose world = built(look, look.yaw, look.headYaw), own = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
+        ViewCamera.Pose world = built(look, look.yaw, look.headYaw), own = new ViewCamera.Pose(), body = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
         own.set(world);
         ViewCamera.clean(aim, 10, 20, 1.6, look.yaw, look.pitch);
-        SmoothMotion.look(look, 0.01, look.cursorX + 40, look.cursorY, 1.5f, world, own, aim);
+        SmoothMotion.look(look, 0.01, look.cursorX + 40, look.cursorY, 1.5f, world, own, body, aim);
         float on = (float) (0.05 * (1 - Math.exp(-0.2)));
         same(world, built(look, look.yaw + 0.04f, look.headYaw + on), "the world turns by the mouse's 40 pixels and the head's own rate, and not the mouse's rate");
         same(own, built(look, look.yaw, look.headYaw + on), "the hands turn with the mouse, so only the head turns the view of them");
@@ -241,10 +244,27 @@ final class SmoothMotionTests {
         look.tilt[0] = look.tilt[4] = look.tilt[8] = 1f;
         look.headAboutUp = false;
         own.set(built(look, look.yaw, look.headYaw));
-        SmoothMotion.look(look, 0.01, look.cursorX + 40, look.cursorY, 1.5f, world, own, aim);
+        SmoothMotion.look(look, 0.01, look.cursorX + 40, look.cursorY, 1.5f, world, own, body, aim);
         same(own, built(look, look.yaw + 0.04f, look.headYaw + on), "in a seat the cabin stays, and the mouse turns the view of it");
-        SmoothMotion.look(look, 0.01, look.cursorX + 4000, look.cursorY, 1.5f, world, own, aim);
+        SmoothMotion.look(look, 0.01, look.cursorX + 4000, look.cursorY, 1.5f, world, own, body, aim);
         same(world, built(look, look.yaw + SmoothMotion.TURN_MOST, look.headYaw + on), "never past what the world is built for");
+    }
+
+    /** The game's body stays level as the view pitches. Drawn fixed to the screen, it stood still between the game's frames and leapt at each. */
+    private static void theBodyOnFootDoesNotPitchWithTheView() {
+        SmoothMotion.Look look = look();
+        look.mouse = true;
+        look.headYawRate = 0f;
+        ViewCamera.Pose frame = built(look, look.yaw, look.headYaw), world = new ViewCamera.Pose(), own = new ViewCamera.Pose(), body = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
+        ViewCamera.Pose wanted = new ViewCamera.Pose();
+        for (ViewCamera.Pose pose : new ViewCamera.Pose[] {world, own, body, aim}) {
+            pose.set(frame);
+        }
+        SmoothMotion.look(look, 0.01, look.cursorX + 40, look.cursorY + 20, 1.5f, world, own, body, aim);
+        ViewCamera.clean(wanted, 10, 20, 1.6, look.yaw, look.pitch - 0.02f);
+        ViewCamera.turn(wanted, look.headYaw, look.headPitch, look.headRoll, look.headAboutUp);
+        same(body, wanted, "the view of the body pitches on, and faces as its frames do");
+        same(own, frame, "and what the mod holds up stays with the view");
     }
 
     /**
@@ -264,13 +284,13 @@ final class SmoothMotionTests {
                 motion.room(look, 0f, now);
                 motion.rates(look, 0f, now);
             }
-            ViewCamera.Pose world = built(look, look.yaw, look.headYaw), own = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
+            ViewCamera.Pose world = built(look, look.yaw, look.headYaw), own = new ViewCamera.Pose(), body = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
             own.set(world);
             aim.set(world);
             int pixels = Math.round(speed * 0.046f / look.perPixel);
-            SmoothMotion.look(look, 0, look.cursorX + pixels, look.cursorY, 1.5f, world, own, aim);
+            SmoothMotion.look(look, 0, look.cursorX + pixels, look.cursorY, 1.5f, world, own, body, aim);
             same(world, built(look, look.yaw + pixels * look.perPixel, look.headYaw), "300 degrees a second is followed for two frames");
-            SmoothMotion.look(look, 0, look.cursorX - pixels, look.cursorY, 1.5f, world, own, aim);
+            SmoothMotion.look(look, 0, look.cursorX - pixels, look.cursorY, 1.5f, world, own, body, aim);
             same(world, built(look, look.yaw - way * SmoothMotion.TURN_MOST, look.headYaw), "the other way only as far as the world is always built");
             for (int i = 0; i < 20; i++, now += frame) {
                 motion.room(look, 0f, now);

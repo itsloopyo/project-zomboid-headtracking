@@ -11451,8 +11451,7 @@ final class WorldScene {
         }
 
         /** Has everyone else on foot go on to where they are as the picture comes up. False if nobody of the frame does. */
-        private boolean walkersGoOn() {
-            double lead = view.walking.lead(walking, BetweenFrames.comesUp());
+        private boolean walkersGoOn(double lead) {
             if (!BetweenFrames.again) {
                 view.characters.noteWalkers(walking.at);
             }
@@ -11479,6 +11478,7 @@ final class WorldScene {
             }
             view.characters.viewer = viewer;
             view.characters.own = viewer == null ? null : own;
+            view.characters.aslant = place.look.aslant;
 
             GL11.glGetIntegerv(GL_VIEWPORT, viewport);
             if (viewport[2] <= 0 || viewport[3] <= 0) {
@@ -11579,8 +11579,13 @@ final class WorldScene {
             view.pipeline.figureRooms = figureRooms;
             drawnFrom.set(camera);
             view.pipeline.own.set(camera);
+            view.pipeline.ownBody.set(camera);
             view.pipeline.aimShown.set(aim);
-            boolean carried = !viewerShown && Part.PICTURES_BETWEEN_FRAMES.on();
+            boolean carried = !viewerShown && Part.PICTURES_BETWEEN_FRAMES.on(), bodyApart = carried && SmoothMotion.bodyGoesBetween(seated, place.look, walking);
+            double walkingLead = 0;
+            if (!bodyApart) {
+                view.characters.forgetOwnBody();
+            }
             if (carried) {
                 long now = BetweenFrames.comesUp();
                 if (!BetweenFrames.again) {
@@ -11589,7 +11594,8 @@ final class WorldScene {
                 if (place.look.known) {
                     boolean mouse = place.look.mouse && BetweenFrames.readCursor();
                     SmoothMotion.look(place.look, (now - place.look.firstDrawn) / 1e9, mouse ? BetweenFrames.cursorX : place.look.cursorX,
-                            mouse ? BetweenFrames.cursorY : place.look.cursorY, FirstPerson.PITCH_LIMIT, drawnFrom, view.pipeline.own, view.pipeline.aimShown);
+                            mouse ? BetweenFrames.cursorY : place.look.cursorY, FirstPerson.PITCH_LIMIT, drawnFrom, view.pipeline.own, view.pipeline.ownBody,
+                            view.pipeline.aimShown);
                 }
                 double lead = view.smooth.lead(place, now);
                 SmoothMotion.carry(drawnFrom, place, lead);
@@ -11598,12 +11604,19 @@ final class WorldScene {
                     carrySeat(lead);
                 }
                 carryLights(lead);
+                walkingLead = view.walking.lead(walking, now);
+                if (bodyApart) {
+                    if (!BetweenFrames.again) {
+                        view.characters.noteOwnBody(camera, place.look.yaw, walking.at);
+                    }
+                    SmoothMotion.turn(view.pipeline.ownBody, view.characters.ownBodyStands(walkingLead, place.look.yaw));
+                }
             }
             view.crosshair.seenFrom(camera, seated ? camera : view.pipeline.own, tanHalfFieldOfView, aspect);
             try {
                 if (carried) {
-                    boolean walkersGoOn = walkersGoOn();
-                    BetweenFrames.picture(place.goesOn() || walkersGoOn, place.look.known && place.look.mouse);
+                    boolean walkersGoOn = walkersGoOn(walkingLead);
+                    BetweenFrames.picture(place.goesOn() || walkersGoOn || view.characters.ownBodyStirs(), place.look.known && place.look.mouse);
                 }
                 view.pipeline.draw(shown, drawnFrom, sky, tanHalfFieldOfView, near, FAR, fogEnd * FOG_START, fogEnd, exposure, viewport);
             } finally {

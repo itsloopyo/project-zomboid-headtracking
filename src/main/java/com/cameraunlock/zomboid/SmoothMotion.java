@@ -91,6 +91,10 @@ final class SmoothMotion {
         }
         /** When the frame's picture was first drawn. Render thread. */
         long firstDrawn;
+        /** Whether the character's head has the view or is handing it back (BodyLed), or the character is dead: yaw is not the way it faces then. */
+        boolean byHead;
+        /** How far the viewer's figure is drawn turned from the way the game has it, to face the view: see Controls.runsAslant. */
+        float aslant;
     }
 
     /** A turn goes on at its own rate for about this long past the frame that had it, slowing: a head or a stick may have stopped since. */
@@ -226,16 +230,27 @@ final class SmoothMotion {
     }
 
     /**
+     * Whether the viewer's own body may be drawn between the last two frames. In a vehicle it goes with the seat, and
+     * with the view the head's own the body is seen from as its frame has it.
+     */
+    static boolean bodyGoesBetween(boolean seated, Look look, Place walking) {
+        return !seated && walking.moves && !look.byHead;
+    }
+
+    /**
      * Turns a frame's view on to the moment it is drawn at: by the mouse as it is now, or on at the
      * rate it was turning, and the head on at its own.
      *
      * @param since   how long ago the frame was first drawn, seconds
      * @param cursorX where the mouse is now, with cursorY
      * @param world   the frame's pose, turned to see the world from
-     * @param own     the frame's pose, turned to see the viewer's own body, hands and vehicle from
+     * @param own     the frame's pose, turned to see what the mod holds up before the eye from, and the viewer's vehicle
+     * @param body    the frame's pose, turned to see the viewer's own body from on foot, as the game has it: it never
+     *                pitches with the view, and which way it faces is by the frames it is drawn between (PoseHistory)
      * @param aim     the frame's aim, turned as the world is
      */
-    static void look(Look look, double since, int cursorX, int cursorY, float pitchMost, ViewCamera.Pose world, ViewCamera.Pose own, ViewCamera.Pose aim) {
+    static void look(Look look, double since, int cursorX, int cursorY, float pitchMost, ViewCamera.Pose world, ViewCamera.Pose own, ViewCamera.Pose body,
+            ViewCamera.Pose aim) {
         float on = (float) (TURNS_ON_SECONDS * (1 - Math.exp(-since / TURNS_ON_SECONDS)));
         float yaw = look.mouse ? (cursorX - look.cursorX) * look.perPixel : look.yawRate * on;
         float pitch = look.mouse ? -(cursorY - look.cursorY) * look.perPixel : look.pitchRate * on;
@@ -244,6 +259,7 @@ final class SmoothMotion {
         face(look, yaw, pitch, on, world);
         // The hands and the weapon on foot turn with the mouse, and the vehicle's cabin stays as it is.
         face(look, look.riding ? yaw : 0f, look.riding ? pitch : 0f, on, own);
+        face(look, look.riding ? yaw : 0f, pitch, on, body);
         if (yaw != 0f || pitch != 0f) {
             ViewCamera.clean(aim, aim.exactX(), aim.exactY(), aim.exactUp(), look.yaw + yaw, look.pitch + pitch);
         }

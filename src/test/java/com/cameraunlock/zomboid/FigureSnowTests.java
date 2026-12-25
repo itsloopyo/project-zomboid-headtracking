@@ -156,7 +156,7 @@ final class FigureSnowTests {
         String drawing = source("Characters.java").replaceAll("\\s+", "");
         check(drawing.contains("if(!casting){floatdust=SnowCarried.on(view.index,data.character);CharacterDraw.snowed(dust);"), "everyone drawn into a picture is told what they carry, and no shadow");
         check(count(drawing, "floatdust=SnowCarried.on(view.index,data.character);") == 4 && count(drawing, "OwnArms.snowed(dust);") == 2, "so are those who ride with the viewer, and the viewer's own arms, with a weapon and at a task");
-        check(count(drawing, "CharacterDraw.looking(eyeView);") == 7, "every view people are drawn through says which way is up");
+        check(count(drawing, "CharacterDraw.looking(eyeView);") == 8, "every view people are drawn through says which way is up");
     }
 
     /**

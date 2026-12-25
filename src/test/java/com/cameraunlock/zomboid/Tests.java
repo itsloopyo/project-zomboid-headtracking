@@ -412,6 +412,7 @@ public final class Tests {
         Checks.run("ShaderTests", ShaderTests::run);
         MethodSizeTests.run();
         SmoothMotionTests.run();
+        PoseHistoryTests.run();
         WalkersTests.run();
         Checks.tally();
     }

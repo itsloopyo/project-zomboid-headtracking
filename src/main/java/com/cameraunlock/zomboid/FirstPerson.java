@@ -1408,6 +1408,7 @@ public final class FirstPerson {
             scene.place.moves = false;
             scene.walking.moves = false;
             scene.place.look.known = false;
+            scene.place.look.aslant = aslant(player);
             fly(player, scene, floorUp);
         }
         scene.round = worldRound(player, scene, now);
@@ -3268,7 +3269,8 @@ public final class FirstPerson {
             }
         }
         SmoothMotion.Look look = scene.place.look;
-        look.known = !pictureBehind && !GameTime.isGamePaused() && !player.isDead() && !bodyLeads && view.bodyLed.share() <= 0f && !view.bodyLed.holding()
+        look.byHead = player.isDead() || view.bodyLed.share() > 0f || view.bodyLed.holding();
+        look.known = !pictureBehind && !GameTime.isGamePaused() && !bodyLeads && !look.byHead
                 && !view.crosshair.marksTheWorld() && !Online.joined();
         look.yaw = yaw;
         look.pitch = pitch;
@@ -3281,11 +3283,24 @@ public final class FirstPerson {
         look.cursorX = lastRawX;
         look.cursorY = lastRawY;
         look.perPixel = LookSpeed.radiansPerPixel() * view.fieldOfView.zoom() * view.scope.turn();
+        look.aslant = aslant(player);
         view.smooth.rates(look, heading, System.nanoTime());
         if (player.isAiming() && !view.controls.turnedOnly()) {
             // The game's own reticle is on the screen where this frame put it.
             look.headYawRate = look.headPitchRate = look.headRollRate = 0f;
         }
+    }
+
+    /**
+     * How far the player's figure is drawn turned from the way the game has it. Run on a forward diagonal, the
+     * game turns the player to the way they go; drawn, they face the view, as a mirror should show.
+     */
+    private float aslant(IsoPlayer player) {
+        if (!view.controls.runsAslant()) {
+            return 0f;
+        }
+        Vector2 ahead = player.getForwardDirection();
+        return yaw - (float) Math.atan2(ahead.y, ahead.x);
     }
 
     /** Whether rooms are spotted and squares marked seen by what the view sees (Spotting), the game's view being left undrawn: SpotBySight. */
