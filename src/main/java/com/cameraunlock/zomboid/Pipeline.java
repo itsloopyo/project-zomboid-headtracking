@@ -1786,7 +1786,8 @@ final class Pipeline {
         }
         // Dust is what the lit air is made of, so it is drawn where that is, and after the steadying,
         // which would take a speck that has moved for flicker. A vehicle's cabin is not in the shadow maps.
-        if (!overhead && shadedAndLit && !seated) {
+        // Not in a headset: a speck is a dot of one eye's picture and seldom of the other's, and a clear sky was full of white points.
+        if (!overhead && shadedAndLit && !seated && eyes == null) {
             drawDust(camera, state, tanHalfFieldOfView, aspect, near, far);
         }
         stage(STAGE_SKY);
