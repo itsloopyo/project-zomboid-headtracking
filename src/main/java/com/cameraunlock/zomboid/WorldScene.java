@@ -11526,10 +11526,16 @@ final class WorldScene {
             view.pipeline.bothAspect = stands.cone.aspect;
             int[] whole = {0, 0, headset.width, headset.height};
             try {
+                if (Quality.sizeIsOurs(view.index)) {
+                    view.pipeline.eyePace.begin(System.nanoTime());
+                } else {
+                    view.pipeline.eyePace.leave();
+                }
                 walkersGoOn(walkingLead);
                 view.pipeline.draw(shown, drawnFrom, sky, tanHalfFieldOfView, near, FAR, fogEnd * FOG_START, fogEnd, exposure, whole);
             } finally {
                 view.pipeline.eyes = null;
+                view.pipeline.eyePace.end(view.pipeline.eyesDrawn);
                 view.characters.bothEyesDrawn();
                 view.characters.putBack();
             }

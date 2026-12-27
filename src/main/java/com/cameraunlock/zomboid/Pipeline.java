@@ -401,6 +401,7 @@ final class Pipeline {
     private float centreX, centreY;
     /** For a headset, what each eye's picture is drawn from and into; null on a monitor. Set for one draw. */
     HeadsetRoom.EyePicture[] eyes;
+    final EyePace eyePace = new EyePace();
     /** Whether the last picture asked for was drawn for each of them. */
     boolean eyesDrawn;
     final MarkDepth markDepth = new MarkDepth();
@@ -1476,6 +1477,10 @@ final class Pipeline {
             }
         }
         float scale = SCALE * Quality.scale(view.index, viewport[2], viewport[3]);
+        if (eyes != null && Quality.sizeIsOurs(view.index)) {
+            eyePace.mode(System.nanoTime(), Math.round((double) viewport[2] * scale * viewport[3] * scale));
+            scale *= eyePace.share();
+        }
         int wide = Math.round(viewport[2] * scale), high = Math.round(viewport[3] * scale);
         if (wide != width || high != height) {
             String refused = resize(wide, high);
@@ -7647,7 +7652,7 @@ final class Pipeline {
                     + "), the driver having had none for " + what;
             return false;
         }
-        giveBackSized();
+        giveBackSized(false);
         width = 0;
         height = 0;
         if (nearMap != 0) {
@@ -7880,7 +7885,7 @@ final class Pipeline {
                 return;
             }
             if (sized) {
-                giveBackSized();
+                giveBackSized(false);
                 width = 0;
                 height = 0;
                 giveBack(mirrored);
@@ -8042,7 +8047,7 @@ final class Pipeline {
      * numbers out again for the next ones made, so whoever told a texture of these apart by its
      * number is told they are gone: a target of their own still holds the one given back.
      */
-    private void giveBackSized() {
+    private void giveBackSized(boolean keepsLight) {
         for (Lent set : SIZED) {
             giveBack(set);
         }
@@ -8056,9 +8061,11 @@ final class Pipeline {
                 meterBuffers[i] = 0;
             }
         }
-        meteredLight = Float.NaN;
-        meteredUpper = Float.NaN;
-        developed.forget();
+        if (!keepsLight) {
+            meteredLight = Float.NaN;
+            meteredUpper = Float.NaN;
+            developed.forget();
+        }
         view.heldDepth.forgetTarget();
     }
 
@@ -8066,7 +8073,8 @@ final class Pipeline {
     private String resize(int newWidth, int newHeight) {
         // The last size's are given back first. Left alone they are held until the game
         // ends, a set for every size the picture has been.
-        giveBackSized();
+        // A headset's eyes change size as the card keeps up or does not, in a scene that has not changed: its light is still what was measured.
+        giveBackSized(eyes != null);
         width = newWidth;
         height = newHeight;
         making = whole;

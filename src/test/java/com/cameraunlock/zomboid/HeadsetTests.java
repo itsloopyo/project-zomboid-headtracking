@@ -36,7 +36,15 @@ final class HeadsetTests {
         Checks.run("aSearchThatThrowsIsNotMadeAgain", HeadsetTests::aSearchThatThrowsIsNotMadeAgain);
         Checks.run("aLabelIsOnItsThingWithTheLeanHeldBack", HeadsetTests::aLabelIsOnItsThingWithTheLeanHeldBack);
         Checks.run("theHudsFrameIsHandedOver", HeadsetTests::theHudsFrameIsHandedOver);
+        Checks.run("theEyesAreDrawnSmallerUntilTheyAreInTime", HeadsetTests::theEyesAreDrawnSmallerUntilTheyAreInTime);
+        Checks.run("aProcessorThatIsLateDoesNotShrinkTheEyes", HeadsetTests::aProcessorThatIsLateDoesNotShrinkTheEyes);
         Checks.run("theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone", HeadsetTests::theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone);
+        Checks.run("aModeThatDrawsMoreComesDownAsFarAsMedium", HeadsetTests::aModeThatDrawsMoreComesDownAsFarAsMedium);
+        Checks.run("aCrowdThatComesAndGoesDoesNotKeepChangingTheEyes", HeadsetTests::aCrowdThatComesAndGoesDoesNotKeepChangingTheEyes);
+        Checks.run("aProcessorThatIsLateNowMoreAndNowLessDoesNotShrinkTheEyes", HeadsetTests::aProcessorThatIsLateNowMoreAndNowLessDoesNotShrinkTheEyes);
+        Checks.run("aDriverThatHoldsTheProcessorUpForTheCardDoesNotStopTheEyesGettingSmaller", HeadsetTests::aDriverThatHoldsTheProcessorUpForTheCardDoesNotStopTheEyesGettingSmaller);
+        Checks.run("aCrowdStillGatheringDoesNotStopTheEyesGettingSmaller", HeadsetTests::aCrowdStillGatheringDoesNotStopTheEyesGettingSmaller);
+        Checks.run("aHitchDoesNotShrinkTheEyes", HeadsetTests::aHitchDoesNotShrinkTheEyes);
     }
 
     private static void theMarkGoesByWhatThePictureHasThere() {
@@ -57,11 +65,147 @@ final class HeadsetTests {
         check(source("Pipeline.java").contains("if(eyes!=null&&first){markDepth.ask(sceneDepth,camera,aimShown,"), "the picture is asked for it, once a picture and in a headset alone");
     }
 
+    /** Gives a pace pictures at 90 a second for a while, each taking the card what the size drawn makes of `whole` milliseconds, `fixed` of them whatever the size. */
+    private static long paced(EyePace pace, long now, double seconds, double whole, double fixed) {
+        for (long until = now + (long) (seconds * 1e9); now < until; now += EyePace.PICTURE_NANOS) {
+            pace.took(now, (long) ((fixed + (whole - fixed) * pace.share() * pace.share()) * 1e6), 3_000_000L);
+        }
+        return now;
+    }
+
+    private static void theEyesAreDrawnSmallerUntilTheyAreInTime() {
+        double most = EyePace.PICTURE_NANOS * EyePace.EYES_MOST / 1e6;
+        EyePace pace = new EyePace();
+        long now = paced(pace, 1, 20, 6, 2);
+        near(pace.share(), 1, "a picture in time is drawn whole");
+        now = paced(pace, now, 20, 12.5, 4);
+        double takes = 4 + 8.5 * pace.share() * pace.share();
+        check(pace.share() < 1f && takes <= most, "one that is late is drawn smaller until it is in time: " + takes + " ms");
+        float held = pace.share();
+        now = paced(pace, now, 60, 12.5, 4);
+        near(pace.share(), held, "and stays at that size, not going back and forth");
+        now = paced(pace, now, 20, 60, 30);
+        near(pace.share(), EyePace.LEAST, "never smaller than the least, however late");
+        now = paced(pace, now, 3, 5, 2);
+        near(pace.share(), EyePace.LEAST, "not larger again at once");
+        paced(pace, now, 180, 5, 2);
+        near(pace.share(), 1, "but in the end, with time to spare");
+        check(source("Pipeline.java").contains("if(eyes!=null&&Quality.sizeIsOurs(view.index)){eyePace.mode(System.nanoTime(),Math.round((double)viewport[2]*scale*viewport[3]*scale));scale*=eyePace.share();}"), "a monitor's picture and Custom's size are left alone");
+    }
+
+    private static void aModeThatDrawsMoreComesDownAsFarAsMedium() {
+        long high = 3_686_400L, medium = Math.round(high * 0.64);
+        EyePace pace = new EyePace();
+        pace.mode(1, medium);
+        long now = paced(pace, 1, 30, 40, 4);
+        near(pace.share(), EyePace.LEAST, "Medium at its smallest");
+        double was = medium * pace.share() * pace.share();
+        pace.mode(now, high);
+        double is = high * pace.share() * pace.share();
+        check(Math.abs(is - was) < was * 0.15, "a change of mode leaves the eyes about the size they were: " + is + " pixels after " + was);
+        float at = pace.share();
+        paced(pace, now, 1.9, 40, 4);
+        near(pace.share(), at, "and is not judged while its textures are made");
+        EyePace fresh = new EyePace();
+        fresh.mode(1, high);
+        paced(fresh, 1, 30, 40, 4);
+        check(high * fresh.share() * fresh.share() < was * 1.05 && high * fresh.share() * fresh.share() > was * 0.85, "High may be as small as Medium: " + fresh.share());
+        fresh.mode(now, 900_000L);
+        check(fresh.share() >= EyePace.LEAST, "and a mode that draws little is not made smaller than its own least");
+    }
+
+    private static void aCrowdThatComesAndGoesDoesNotKeepChangingTheEyes() {
+        EyePace pace = new EyePace();
+        long now = 1;
+        int changes = 0;
+        for (int crowd = 0; crowd < 12; crowd++) {
+            float before = pace.share();
+            now = paced(pace, now, 5, 13, 4);
+            changes += pace.share() != before ? 1 : 0;
+            before = pace.share();
+            now = paced(pace, now, 5, 5, 2);
+            changes += pace.share() != before ? 1 : 0;
+        }
+        check(changes <= 5, "a crowd every ten seconds for two minutes changes the size a few times at most: " + changes);
+    }
+
+    private static void aProcessorThatIsLateDoesNotShrinkTheEyes() {
+        EyePace pace = new EyePace();
+        long now = 1;
+        int small = 0, all = 0, tries = 0;
+        for (; now < 120_000_000_000L; now += 14_000_000L) {
+            float was = pace.share();
+            pace.took(now, 14_000_000L, 3_000_000L);
+            tries += pace.share() < was ? 1 : 0;
+            small += pace.share() < 1f ? 1 : 0;
+            all++;
+        }
+        check(small < all / 10, "a size that saves nothing is given up again: small in " + small + " of " + all);
+        check(tries <= 5, "and tried less and less often: " + tries + " times in two minutes");
+        paced(pace, now, 170, 12.5, 4);
+        check(pace.share() < 1f, "and tried again later, once the card is what is late");
+    }
+
     private static void theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone() {
         String characters = source("Characters.java");
         check(characters.contains("ArmHolds.bodysShoulders=shouldersKnown&&view.pipeline.eyes!=null&&!view.pipeline.seated?shoulders:null;"), "on a monitor and in a seat the arms start where they always did");
         check(characters.contains("if(view.pipeline.eyes!=null&&holding!=null){noteShoulders(data);}"), "the body's shoulders are noted as it is drawn under something held up");
         check(source("WorldScene.java").contains("view.characters.bothEyesDrawn();"), "and used from the next picture on, the same for both eyes");
+    }
+
+    /** The card's time then is the processor's, and goes up and down with it: a smaller size once looked proven by that, and stayed. */
+    private static void aProcessorThatIsLateNowMoreAndNowLessDoesNotShrinkTheEyes() {
+        java.util.Random random = new java.util.Random(5);
+        EyePace pace = new EyePace();
+        long now = 1, takes = 14_000_000L;
+        int small = 0, all = 0;
+        for (int i = 0; now < 300_000_000_000L; i++, now += 14_000_000L) {
+            if (i % 70 == 0) {
+                takes = (long) (14_000_000L * (1 + 0.1 * random.nextGaussian()));
+            }
+            pace.took(now, takes, takes - 500_000L);
+            small += pace.share() < 1f ? 1 : 0;
+            all++;
+        }
+        check(small < all / 10 && pace.share() == 1f, "the eyes keep their size but for a try now and then: small in " + small + " of " + all);
+        pace = new EyePace();
+        for (long until = now + 5_000_000_000L; now < until; now += EyePace.PICTURE_NANOS) {
+            pace.took(now, (long) (10_000_000L * pace.share() * pace.share()), 8_600_000L);
+        }
+        check(pace.share() < 1f, "a busy processor that is in time does not keep the card from being helped");
+    }
+
+    /** Seen in a quiet place in Medium: 11.6 ms on the card and 10.8 on the processor, in time once the eyes were 0.85 of their size. */
+    private static void aDriverThatHoldsTheProcessorUpForTheCardDoesNotStopTheEyesGettingSmaller() {
+        EyePace pace = new EyePace();
+        long now = 1;
+        for (; now < 10_000_000_000L; now += EyePace.PICTURE_NANOS) {
+            double card = 3 + 8.6 * pace.share() * pace.share();
+            pace.took(now, (long) (card * 1e6), (long) ((card - 0.8) * 1e6));
+        }
+        double takes = 3 + 8.6 * pace.share() * pace.share();
+        check(takes <= EyePace.PICTURE_NANOS * EyePace.EYES_MOST / 1e6, "in time: " + takes + " ms");
+    }
+
+    private static void aCrowdStillGatheringDoesNotStopTheEyesGettingSmaller() {
+        EyePace pace = new EyePace();
+        long now = 1;
+        for (int i = 0; i < 90 * 8; i++, now += EyePace.PICTURE_NANOS) {
+            double whole = Math.min(9.6 + i / 90.0, 14);
+            pace.took(now, (long) ((3 + (whole - 3) * pace.share() * pace.share()) * 1e6), 3_000_000L);
+        }
+        double takes = 3 + 11 * pace.share() * pace.share();
+        check(takes <= EyePace.PICTURE_NANOS * EyePace.EYES_MOST / 1e6, "in time seconds after a crowd gathered: " + takes + " ms");
+    }
+
+    private static void aHitchDoesNotShrinkTheEyes() {
+        EyePace pace = new EyePace();
+        long now = 1;
+        for (int i = 0; i < 900; i++) {
+            now += EyePace.PICTURE_NANOS;
+            pace.took(now, i % 30 == 0 ? 80_000_000L : 6_000_000L, 3_000_000L);
+        }
+        near(pace.share(), 1, "a slow picture now and then is not the size's doing");
     }
 
     private static void headStartIsLookedForUntilItIsThere() {

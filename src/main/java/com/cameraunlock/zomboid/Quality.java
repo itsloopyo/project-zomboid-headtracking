@@ -808,6 +808,11 @@ final class Quality {
         return share * (float) Math.sqrt((double) MOST_PRESET_PIXELS / pixels);
     }
 
+    /** Whether the size the view is drawn at is the mode's to say: false in Custom, whose RenderScale row is the player's. */
+    static boolean sizeIsOurs(int view) {
+        return shown.held[view];
+    }
+
     /** How many texels a shadow map is across. */
     static int shadowSize(int view) {
         return shown.pictures[view].sharpShadows ? 4096 : 2048;
