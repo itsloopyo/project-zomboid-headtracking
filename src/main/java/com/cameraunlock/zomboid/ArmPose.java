@@ -25,6 +25,8 @@ final class ArmPose {
      * has no elbow to bend at, and no way round for its upper arm to be turned.
      */
     static final float STRAIGHTEST = 0.985f;
+    /** The same for an arm drawn longer to reach a hand from a shoulder that stays: a little more bent than STRAIGHTEST. */
+    static final float REACHED_AT = 0.96f;
     /**
      * How many times the length the model has it the upper arm is drawn, at the least and at
      * the most. Within these it is whatever puts the elbow where the hand would have it, with
@@ -74,12 +76,14 @@ final class ArmPose {
      * @param left     whether this is the left arm: the same hand, mirrored
      * @param round    whether what is held is round about the line across the hand, a handle: the palm is then put
      *                 wherever round it brings the forearm nearest to where it is to come from, and `out` is not used
+     * @param stays    whether the shoulder stays where it is asked for, at the end of a body that is in view: the upper arm
+     *                 is then as long as reaches the hand from there, past UPPER_LONGEST if it has to be
      * @param skins    the answer: for each bone the matrix that takes a corner of the model at rest to where it is drawn
      * @param said     the answer: what BENT, TWISTED, ELBOW, WRIST, GAVE and DRAWN name
      * @return false if the lines given make no frame or the arm has no elbow, with the answers not to be used
      */
     static boolean solve(ArmModel model, float scale, float[] weights, float[] centre, float[] across, float[] out,
-            float[] shoulder, float[] from, boolean left, boolean round, float[] skins, float[] said) {
+            float[] shoulder, float[] from, boolean left, boolean round, boolean stays, float[] skins, float[] said) {
         // The left arm is the right one in a mirror: what is asked is mirrored, the right arm placed, and the answer mirrored back.
         float side = left ? -1f : 1f;
         float[] c = {centre[0] * side, centre[1], centre[2]};
@@ -126,9 +130,13 @@ final class ArmPose {
         // what it can. An arm has its elbow where its two bones meet, and of all the places
         // they can meet from where the shoulder then is, the one nearest that.
         float[] asked = s.clone(), toElbow = new float[3];
-        float drawnBy = Math.clamp(apart(s, elbow) / (model.upperLength * scale), UPPER_SHORTEST, UPPER_LONGEST);
+        float longest = UPPER_LONGEST;
+        if (stays) {
+            longest = Math.max(longest, (apart(s, wrist) / REACHED_AT - reach) / (model.upperLength * scale));
+        }
+        float drawnBy = Math.clamp(apart(s, elbow) / (model.upperLength * scale), UPPER_SHORTEST, longest);
         float upperLong = model.upperLength * drawnBy * scale;
-        if (unit(elbow[0] - s[0], elbow[1] - s[1], elbow[2] - s[2], toElbow)) {
+        if (!stays && unit(elbow[0] - s[0], elbow[1] - s[1], elbow[2] - s[2], toElbow)) {
             float gives = Math.clamp(apart(s, elbow) - upperLong, -SHOULDER_GIVES * scale, SHOULDER_GIVES * scale);
             for (int axis = 0; axis < 3; axis++) {
                 s[axis] += toElbow[axis] * gives;

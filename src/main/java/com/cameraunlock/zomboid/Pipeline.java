@@ -1567,6 +1567,7 @@ final class Pipeline {
                 drawThroughScope(state, far, fogStart, fogEnd, figures);
                 stage(STAGE_SCOPE);
             }
+            view.characters.look(eyes != null && seated ? camera : null);
             if (eyes == null) {
                 eyePicture(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd, exposure, viewport, drawTarget, figures, glassInView, true, true);
                 view.crosshair.draw(viewport[0], viewport[1], viewport[2], viewport[3], rodTip(), sceneDepth, near, far);
@@ -6096,13 +6097,15 @@ final class Pipeline {
             GL11.glDisable(GL_DEPTH_TEST);
             if (ownCabinDrawn) {
                 drawOwnCabin(camera, state);
-                drawRiders(camera, tanHalfFieldOfView, aspect, near, far, true);
+                drawRiders(camera, tanHalfFieldOfView, aspect, near, far, true, Own.arms() && OwnArms.model() != null);
                 drawWheelArms(camera, tanHalfFieldOfView, aspect, near, far, cabinFrame.model, cabinFrame.fitted.wheel, cabinFrame.steer, true);
             } else if (seated && (!view.ride.riders.isEmpty() || sat.moddedWheel != null || view.characters.holding())) {
                 lend(aboard);
                 swapAboard();
                 try {
-                    drawRiders(camera, tanHalfFieldOfView, aspect, near, far, false);
+                    // The cabin the figures' program builds has arms of its own on its wheel.
+                    drawRiders(camera, tanHalfFieldOfView, aspect, near, far, false,
+                            sat.moddedWheel != null ? Own.arms() && OwnArms.model() != null : Cabins.wheel(view.ride) != null);
                     if (sat.moddedWheel != null) {
                         moddedWheelFrame(camera, sat.moddedWheel, sat.axes);
                         drawWheelArms(camera, tanHalfFieldOfView, aspect, near, far, moddedArmsFrame, moddedArmsWheel, 0f, false);
@@ -6226,7 +6229,10 @@ final class Pipeline {
             }
             return;
         }
-        if (!cabinArms.place(model, scale, frame, wheel, camera, steer)) {
+        if (view.characters.looksBehind) {
+            return;
+        }
+        if (!cabinArms.place(model, scale, frame, wheel, camera, steer, view.characters.shouldersInSeat())) {
             if (!armsUnplacedSaid) {
                 armsUnplacedSaid = true;
                 Log.info("the driver's arms are not drawn: at a scale of " + scale + " they do not reach the wheel");
@@ -6249,15 +6255,16 @@ final class Pipeline {
      * The others who ride with the viewer, each in their seat, lit as the driver's arms are and against
      * the depth of what is drawn of the vehicle, so its seats and its dash are before what they hide.
      *
-     * @param ownMap as drawWheelArms takes it
+     * @param ownMap    as drawWheelArms takes it
+     * @param wheelHeld as Characters.drawRiders takes it
      */
-    private void drawRiders(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float near, float far, boolean ownMap) {
+    private void drawRiders(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float near, float far, boolean ownMap, boolean wheelHeld) {
         if (view.ride.riders.isEmpty()) {
             return;
         }
         clearOwnTarget();
         CharacterDraw.bare = true;
-        boolean any = view.characters.drawRiders(camera, tanHalfFieldOfView, aspect, HELD_NEAR, far);
+        boolean any = view.characters.drawRiders(camera, tanHalfFieldOfView, aspect, HELD_NEAR, far, wheelHeld);
         CharacterDraw.bare = false;
         if (any) {
             lightInTheCabin(near, ownMap);

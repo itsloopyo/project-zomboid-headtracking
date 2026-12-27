@@ -17,6 +17,7 @@ import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.core.skinnedmodel.animation.Keyframe;
 import zombie.core.skinnedmodel.model.SkinningBone;
 import zombie.core.skinnedmodel.model.SkinningData;
+import zombie.inventory.types.HandWeapon;
 
 /**
  * The other players in the vehicle a viewer sits in, who in first person are seen in their seats.
@@ -66,6 +67,15 @@ final class Riders {
     static boolean with(View view, IsoPlayer other) {
         return Part.PEOPLE_IN_YOUR_VEHICLE.on() && view.ride.seated && view.firstPerson.active() && other != view.player() && !(other instanceof IsoAnimal)
                 && other.getVehicle() != null && other.getVehicle() == view.ride.sat && !other.isInvisible();
+    }
+
+    /**
+     * Whether a player is a view's own, sat in a vehicle and seen through a headset, where a look down shows whether there
+     * is a body. Not while they aim a weapon out of it: the game may read where the shot starts off the pose.
+     */
+    static boolean self(View view, IsoPlayer other) {
+        return other == view.player() && view.ride.seated && view.firstPerson.inHeadset() && view.viewModel.held == null
+                && !(other.isAiming() && other.getPrimaryHandItem() instanceof HandWeapon);
     }
 
     /** The game's sitting animation laid out by bone. */
@@ -189,7 +199,8 @@ final class Riders {
                 p.boneTurn.turn(animation, calf, (float) Math.sin(SHINS_OUT / 2), 0f, 0f, (float) Math.cos(SHINS_OUT / 2));
             }
         }
-        if (rider.driving() && !rider.armed()) {
+        // The viewer's own arms on the wheel are the mod's, from where the shoulders are sat back in the seat (CabinArms).
+        if (rider.driving() && !rider.armed() && !(rider.self() && Own.arms())) {
             holdTheWheel(p, animation, skeleton, joint, Cabins.wheelTurn(p.steering));
         }
         return true;
@@ -437,6 +448,40 @@ final class Riders {
         out[3] = out[7] = out[11] = 0f;
         out[15] = 1f;
     }
+
+    /**
+     * Where a shoulder of a model stood by seat is from the eye of its seat: ahead, left and up, in tiles.
+     *
+     * @param head     where the head's joint is in the model
+     * @param shoulder where the shoulder is in the model, times size
+     */
+    static void shoulderFromEye(float[] head, float[] shoulder, float size, boolean left, float[] out) {
+        out[0] = -JOINT_BEHIND - (shoulder[2] - head[2] * size) * SCALE;
+        out[1] = Math.abs(shoulder[0] - head[0] * size) * (left ? SCALE : -SCALE);
+        out[2] = -JOINT_BELOW + (shoulder[1] - head[1] * size) * SCALE;
+    }
+
+    /**
+     * Whether a view out of a seat faces so far behind that the viewer's own body is not drawn: the eye is at a face
+     * that is not there, and past the shoulder it looks into the open neck.
+     *
+     * @param axes the vehicle's ahead, aside and above in the world, three numbers each: it may lie on its roof
+     * @param was  what this said of the frame before: it takes a few degrees more to change
+     */
+    static boolean looksBehind(ViewCamera.Pose camera, float[] axes, boolean was) {
+        float forwardAbove = along(camera.forwardX, camera.forwardY, camera.forwardUp, axes, 6), upAbove = along(camera.upX, camera.upY, camera.upUp, axes, 6);
+        // The heading within the vehicle, which straight up and straight down only the view's up still tells.
+        float ahead = along(camera.forwardX, camera.forwardY, camera.forwardUp, axes, 0) * upAbove - along(camera.upX, camera.upY, camera.upUp, axes, 0) * forwardAbove;
+        float aside = along(camera.forwardX, camera.forwardY, camera.forwardUp, axes, 3) * upAbove - along(camera.upX, camera.upY, camera.upUp, axes, 3) * forwardAbove;
+        return ahead < (was ? BEHIND_UNTIL : BEHIND_FROM) * Math.hypot(ahead, aside);
+    }
+
+    private static float along(float x, float y, float up, float[] axes, int axis) {
+        return x * axes[axis] + y * axes[axis + 1] + up * axes[axis + 2];
+    }
+
+    /** The cosines of 100 degrees and of 90. */
+    private static final float BEHIND_FROM = -0.174f, BEHIND_UNTIL = 0f;
 
     /** Called as a save or a server is left. */
     static void forget() {

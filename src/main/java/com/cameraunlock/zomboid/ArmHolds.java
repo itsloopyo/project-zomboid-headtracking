@@ -667,7 +667,7 @@ final class ArmHolds {
             if (hand.comesFrom) {
                 turnedPlace(hand.from, 0f, scale, fromAim, from);
             }
-            if (!ArmPose.solve(model, scale, weights, hand.at, across, hand.out, shoulder, from, side == 1, false, skins[side], said[side])) {
+            if (!ArmPose.solve(model, scale, weights, hand.at, across, hand.out, shoulder, from, side == 1, false, bodysShoulders != null, skins[side], said[side])) {
                 return false;
             }
         }
@@ -1272,11 +1272,21 @@ final class ArmHolds {
         return out;
     }
 
+    /**
+     * While the viewer's arms are drawn for a headset, where the body drawn under them has its shoulders, right then left,
+     * in tiles in the aim's axes, and null otherwise. A monitor's picture never shows where an arm starts, so there the
+     * shoulders are where the arm looks best. A headset's does, and an arm that started off the body ended in an open sleeve
+     * in front of it. Render thread.
+     */
+    static float[][] bodysShoulders;
+
     /** Where an arm on this weapon starts and where its forearm is to seem to come from, in the view, with the weapon raised `aim` of the way to the sights. */
     private static void starts(Weapon weapon, int side, float scale, float turned, float aim, float[] fromAim, float[] shoulder, float[] from) {
         starts(weapon.firearm() && !weapon.handgun(), side, scale, turned, aim, fromAim, shoulder, from);
         if (side == 1 && weapon.spear()) {
-            turnedPlace(SPEAR_SHOULDER, turned, scale, fromAim, shoulder);
+            if (bodysShoulders == null) {
+                turnedPlace(SPEAR_SHOULDER, turned, scale, fromAim, shoulder);
+            }
             turnedPlace(SPEAR_FROM, turned, scale, fromAim, from);
         }
     }
@@ -1294,7 +1304,11 @@ final class ArmHolds {
     private static void starts(boolean longGun, int side, float scale, float turned, float aim, float[] fromAim, float[] shoulder, float[] from) {
         float sign = side == 1 ? -1f : 1f;
         float[] at = longGun ? longShoulder(side, aim) : new float[] {SHOULDER[0] * sign, SHOULDER[1], SHOULDER[2]};
-        turnedPlace(at, turned, scale, fromAim, shoulder);
+        if (bodysShoulders == null) {
+            turnedPlace(at, turned, scale, fromAim, shoulder);
+        } else {
+            ViewModelMath.place(fromAim, bodysShoulders[side][0], bodysShoulders[side][1], bodysShoulders[side][2], shoulder);
+        }
         turnedPlace(longGun && side == 1 ? LONG_FROM : FROM[side], turned, scale, fromAim, from);
     }
 
@@ -1353,7 +1367,7 @@ final class ArmHolds {
     private static boolean solve(ArmModel model, float scale, Hold hold, float[] shoulder, float[] from, int side, float[][] skins, float[][] said) {
         float[] turn = new float[9];
         for (int pass = 0; ; pass++) {
-            if (!ArmPose.solve(model, scale, hold.weights, hold.at, hold.across, hold.out, shoulder, from, side == 1, hold.round, skins[side], said[side])) {
+            if (!ArmPose.solve(model, scale, hold.weights, hold.at, hold.across, hold.out, shoulder, from, side == 1, hold.round, bodysShoulders != null, skins[side], said[side])) {
                 return false;
             }
             float asked = said[side][ArmPose.ASKED];

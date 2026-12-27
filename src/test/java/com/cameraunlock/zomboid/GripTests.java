@@ -23,6 +23,8 @@ final class GripTests {
         Checks.run("oddMeshesHaveNoShapeAndSayWhy", GripTests::oddMeshesHaveNoShapeAndSayWhy);
         Checks.run("rightHandClosesRoundAPistolsGripAlongItsRake", () -> rightHandClosesRoundAPistolsGripAlongItsRake(model));
         Checks.run("leftHandWrapsTheRightOnAPistolHeldInBoth", () -> leftHandWrapsTheRightOnAPistolHeldInBoth(model));
+        Checks.run("armsStartAtTheBodysShouldersInAHeadset", () -> armsStartAtTheBodysShouldersInAHeadset(model));
+        Checks.run("placesInTheViewAreFoundInTheAimsAxes", GripTests::placesInTheViewAreFoundInTheAimsAxes);
         Checks.run("leftHandIsUnderTheForeEndsUnderside", () -> leftHandIsUnderTheForeEndsUnderside(model));
         Checks.run("armsOnAPistolComeUpFromUnderThePictureUnturned", () -> armsOnAPistolComeUpFromUnderThePictureUnturned(model));
         Checks.run("armsOnALongGunTurnNoFurtherThanAForearmTurns", () -> armsOnALongGunTurnNoFurtherThanAForearmTurns(model));
@@ -238,6 +240,43 @@ final class GripTests {
         // The left hand is round the grip only when it is free.
         ArmHolds.Doing one = new ArmHolds.Doing(1f, false, ArmActs.HANDGUN, -1f, ArmActs.HOLDING, 0f, 0f, 1f, -1f, true, -1f, -1f, 2f, 0f);
         check(ArmHolds.place(model, SCALE, pistol, one, SAME, skins, said, new ArmHolds.Carried(), new ArmHolds.Settled()) == 1, "with the left hand not free the pistol is held in the right alone");
+    }
+
+    /** In a headset the arms start at the shoulders of the body drawn under them, wherever the head is turned: their open ends showed beside it. */
+    private static void armsStartAtTheBodysShouldersInAHeadset(ArmModel model) throws java.io.IOException {
+        ArmHolds.Doing both = new ArmHolds.Doing(1f, true, ArmActs.HANDGUN, -1f, ArmActs.HOLDING, 0f, 0f, 1f, -1f, true, -1f, -1f, 2f, 0f);
+        float[][] skins = new float[2][model.bones.length * 16], said = new float[2][ArmPose.SAYS];
+        // Beside the eye, and as far behind it as a hand on a bat's handle is out of the arm's own reach.
+        for (float behind : new float[] {0.16f, 0.5f}) {
+            float[][] body = {{0.17f * SCALE, -0.27f * SCALE, behind * SCALE}, {-0.17f * SCALE, -0.27f * SCALE, behind * SCALE}};
+            joinsTheBody(model, both, body, skins, said);
+        }
+    }
+
+    private static void joinsTheBody(ArmModel model, ArmHolds.Doing both, float[][] body, float[][] skins, float[][] said) throws java.io.IOException {
+        ArmHolds.bodysShoulders = body;
+        try {
+            check(ArmHolds.place(model, SCALE, pistolHeld(true), both, SAME, skins, said, new ArmHolds.Carried(), new ArmHolds.Settled()) == 2, "a pistol is held in both hands from the body's shoulders");
+        } finally {
+            ArmHolds.bodysShoulders = null;
+        }
+        int upper = model.bone("upperarm01");
+        for (int side = 0; side < 2; side++) {
+            float[] starts = placed(skins[side], upper, model.shoulder), elbow = placed(skins[side], upper, model.elbow);
+            float[] wrist = placed(skins[side], model.fore, model.hand);
+            check(ArmPose.apart(elbow, placed(skins[side], model.fore, model.elbow)) < 0.001f * SCALE
+                    && ArmPose.apart(wrist, placed(skins[side], model.wrist, model.hand)) < 0.001f * SCALE, "arm " + side + " has no gap at its elbow or its wrist");
+            check(ArmPose.apart(starts, body[side]) < 0.001f * SCALE, "arm " + side + " starts at the body's shoulder: " + ArmPose.apart(starts, body[side]) / SCALE + " m off");
+        }
+    }
+
+    /** What is seen in the view is found in the aim's axes again, for a view turned and moved off the aim. */
+    private static void placesInTheViewAreFoundInTheAimsAxes() {
+        float cos = (float) Math.cos(0.7f), sin = (float) Math.sin(0.7f);
+        float[] fromAim = {cos, sin, 0f, 0f, -sin, cos, 0f, 0f, 0f, 0f, 1f, 0f, 0.3f, -0.1f, 0.2f, 1f}, seen = new float[3], back = new float[3];
+        ViewModelMath.place(fromAim, 0.4f, -0.5f, 0.6f, seen);
+        ViewModelMath.intoAim(fromAim, seen, back);
+        check(ArmPose.apart(back, new float[] {0.4f, -0.5f, 0.6f}) < 1e-5f, "a place in the view is the same place in the aim's axes");
     }
 
     /**

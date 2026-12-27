@@ -859,6 +859,15 @@ public final class Tests {
             check(arm.foreUv[sample * 2] > 1f / 3f && arm.foreUv[sample * 2] < 2f / 3f, "the forearm is read between its own two rings");
             check(arm.upperUv[sample * 2] < 1f / 3f, "the upper arm on its own side of the elbow");
         }
+        check(arm.shoulder == null, "a mesh of an arm alone does not say where it joins a body");
+        // The upper arm's ring made the body's, and the forearm's first the upper arm's: they meet between those two.
+        for (int corner = 0; corner < 4; corner++) {
+            kinds[corner] = 0;
+            kinds[4 + corner] = CharacterDraw.UPPER;
+        }
+        Limb joined = Limb.read(places, uvs, kinds, elements, elements.length, 0);
+        check(near(joined.shoulder[0], 0.5f) && near(joined.shoulder[1], 0f) && near(joined.shoulder[2], 0f), "the shoulder is midway between the body's ring and the upper arm's");
+        check(near(joined.elbow[0], 1.5f), "and the elbow still between the upper arm's and the forearm's");
         Limb other = Limb.read(places, uvs, kinds, elements, elements.length, 1);
         check(other.wrist == null && other.elbow == null && other.foreUv == null && other.upperUv == null, "a mesh with nothing of the left arm says nothing of it");
     }

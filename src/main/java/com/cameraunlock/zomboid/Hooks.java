@@ -1102,7 +1102,7 @@ public final class Hooks {
             return stock;
         }
         View view = drawing();
-        return view != null && (Riders.with(view, player) || view.player() == player && view.firstPerson.active() && view.viewModel.held != null);
+        return view != null && (Riders.with(view, player) || Riders.self(view, player) || view.player() == player && view.firstPerson.active() && view.viewModel.held != null);
     }
 
     /**

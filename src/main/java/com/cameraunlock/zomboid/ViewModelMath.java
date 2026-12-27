@@ -217,6 +217,14 @@ final class ViewModelMath {
         out[2] = matrix[2] * x + matrix[6] * y + matrix[10] * z;
     }
 
+    /** A place in the view in the aim's axes: fromAim turns and moves, and this undoes it. */
+    static void intoAim(float[] fromAim, float[] seen, float[] out) {
+        float x = seen[0] - fromAim[12], y = seen[1] - fromAim[13], z = seen[2] - fromAim[14];
+        for (int axis = 0; axis < 3; axis++) {
+            out[axis] = fromAim[axis * 4] * x + fromAim[axis * 4 + 1] * y + fromAim[axis * 4 + 2] * z;
+        }
+    }
+
     /** Where a matrix puts a point. */
     static void place(float[] matrix, float x, float y, float z, float[] out) {
         out[0] = matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12];

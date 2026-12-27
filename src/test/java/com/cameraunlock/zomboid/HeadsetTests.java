@@ -35,6 +35,14 @@ final class HeadsetTests {
         Checks.run("aSearchThatThrowsIsNotMadeAgain", HeadsetTests::aSearchThatThrowsIsNotMadeAgain);
         Checks.run("aLabelIsOnItsThingWithTheLeanHeldBack", HeadsetTests::aLabelIsOnItsThingWithTheLeanHeldBack);
         Checks.run("theHudsFrameIsHandedOver", HeadsetTests::theHudsFrameIsHandedOver);
+        Checks.run("theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone", HeadsetTests::theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone);
+    }
+
+    private static void theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone() {
+        String characters = source("Characters.java");
+        check(characters.contains("ArmHolds.bodysShoulders=shouldersKnown&&view.pipeline.eyes!=null&&!view.pipeline.seated?shoulders:null;"), "on a monitor and in a seat the arms start where they always did");
+        check(characters.contains("if(view.pipeline.eyes!=null&&holding!=null){noteShoulders(data);}"), "the body's shoulders are noted as it is drawn under something held up");
+        check(source("WorldScene.java").contains("view.characters.bothEyesDrawn();"), "and used from the next picture on, the same for both eyes");
     }
 
     private static void headStartIsLookedForUntilItIsThere() {

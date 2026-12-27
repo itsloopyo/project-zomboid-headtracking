@@ -849,6 +849,8 @@ public final class Characters {
         ownOutside = held[HeldLight.OUTSIDE] > 0.5f;
         System.arraycopy(held, HeldLight.CABIN, ownAmbient, 0, 3);
         System.arraycopy(held, HeldLight.STOOD, ownStood, 0, 3);
+        seatShouldersKnown = false;
+        ArmHolds.bodysShoulders = shouldersKnown && view.pipeline.eyes != null && !view.pipeline.seated ? shoulders : null;
         if (view.pipeline.seated) {
             // The body is not drawn from a seat, so a weapon raised out of a window is held by
             // the hands drawHeld draws on it and by nothing else.
@@ -916,8 +918,10 @@ public final class Characters {
      * Draws everyone else in the vehicle the viewer sits in, unlit, into the bound target, sat as
      * Riders poses them with the head where the eye of someone in that seat is. False if there is no
      * one to draw.
+     *
+     * @param wheelHeld whether arms are drawn on the wheel apart from any body
      */
-    boolean drawRiders(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float nearFrom, float far) {
+    boolean drawRiders(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float nearFrom, float far, boolean wheelHeld) {
         boolean any = false;
         List<Ride.Rider> riders = view.ride.riders;
         for (int i = 0; i < noted.size(); i++) {
@@ -932,6 +936,9 @@ public final class Characters {
                 }
             }
             if (rider == null || !Riders.head(data.animPlayer, riderHead)) {
+                continue;
+            }
+            if (rider.self() && looksBehind) {
                 continue;
             }
             if (!any) {
@@ -957,7 +964,10 @@ public final class Characters {
             CharacterDraw.begin(data, combined, projection, false, fromViewer(rider.ahead(), rider.aside(), 0f), Float.POSITIVE_INFINITY);
             float dust = SnowCarried.on(view.index, data.character);
             CharacterDraw.snowed(dust);
-            for (int part = 0; part < parts(data).size(); part++) {
+            if (rider.self()) {
+                drawOwnSeated(data, wheelHeld && view.ride.driving);
+            }
+            for (int part = 0; part < parts(data).size() && !rider.self(); part++) {
                 ModelInstanceRenderData model = parts(data).get(part);
                 // A weapon is in view while it is aimed out of the seat, and is put by for the ride.
                 if (!rider.armed() && (inHand(model.modelInstance) || inLeftHand(model.modelInstance)) || CharacterDraw.part(model)) {
@@ -975,6 +985,65 @@ public final class Characters {
             data.alpha = alpha;
         }
         return any;
+    }
+
+    /** Whether the viewer looks behind them out of a seat with a headset on, where neither their body is drawn nor their arms on the wheel. */
+    boolean looksBehind;
+
+    /**
+     * Works out looksBehind once for both eyes, one of whose lenses may face further round than the other's.
+     *
+     * @param middle where the middle of the head is drawn from, or null without a headset or a seat
+     */
+    void look(ViewCamera.Pose middle) {
+        looksBehind = middle != null && Riders.looksBehind(middle, view.pipeline.seatedAxes, looksBehind);
+    }
+
+    /** Where the viewer's own body drawn in the seat has its shoulders: see CabinArms.place. */
+    private final float[][] seatShoulders = new float[2][3];
+    private boolean seatShouldersKnown;
+
+    /** Those shoulders, right then left, from drawRiders until the frame is done, or null where the body was not drawn. */
+    float[][] shouldersInSeat() {
+        return seatShouldersKnown ? seatShoulders : null;
+    }
+
+    /** The viewer's own body in the seat, begun: no head, nothing in its hands, and without the arms that the mod draws apart. */
+    private void drawOwnSeated(ModelSlotRenderData data, boolean wheelHeld) {
+        boolean apart = CharacterDraw.cuts() && (wheelHeld || oneHanded);
+        boolean both = wheelHeld;
+        CharacterDraw.fromTheEye = true;
+        try {
+            for (int part = 0; part < parts(data).size(); part++) {
+                ModelInstanceRenderData model = parts(data).get(part);
+                if (onHead(model.modelInstance) || inHand(model.modelInstance) || inLeftHand(model.modelInstance)) {
+                    continue;
+                }
+                CharacterDraw.release();
+                if (apart ? CharacterDraw.piece(model, both, false) : CharacterDraw.part(model)) {
+                    continue;
+                }
+                unshifted(model.modelInstance);
+                GL11.glDepthMask(true);
+                drawPart(model, data);
+            }
+        } finally {
+            CharacterDraw.fromTheEye = false;
+        }
+        if (!wheelHeld) {
+            return;
+        }
+        for (int side = 0; side < 2; side++) {
+            boolean found = false;
+            for (int part = 0; part < parts(data).size() && !found; part++) {
+                found = CharacterDraw.shoulder(parts(data).get(part), side == 1, data.finalScale, shoulder);
+            }
+            if (!found) {
+                return;
+            }
+            Riders.shoulderFromEye(riderHead, shoulder, data.finalScale, side == 1, seatShoulders[side]);
+        }
+        seatShouldersKnown = true;
     }
 
     /** False if the vehicle sat in is not among the models. */
@@ -1493,6 +1562,9 @@ public final class Characters {
                 mixBones(data);
             }
             character(data, up, fromEye(camera), true, false, holding != null, heldBoth, 0f);
+            if (view.pipeline.eyes != null && holding != null) {
+                noteShoulders(data);
+            }
         } finally {
             CharacterDraw.fromTheEye = false;
             CharacterDraw.release();
@@ -1504,6 +1576,40 @@ public final class Characters {
         data.ambientR = red;
         data.ambientG = green;
         data.ambientB = blue;
+    }
+
+    /** Where the viewer's own body last had its shoulders, right then left, in tiles in the aim's axes: see ArmHolds.bodysShoulders. */
+    private final float[][] shoulders = new float[2][3], shouldersNoted = new float[2][3];
+    private boolean shouldersKnown, shouldersSeen;
+
+    /**
+     * Notes where the body just drawn has its shoulders, for the arms on what is held up: they are placed before the body
+     * is drawn, so they start where it had them a picture ago, which in the aim's axes is as good as where it has them.
+     * Both eyes go by the same ones: see bothEyesDrawn.
+     */
+    private void noteShoulders(ModelSlotRenderData data) {
+        for (int side = 0; side < 2; side++) {
+            boolean found = false;
+            for (int part = 0; part < parts(data).size() && !found; part++) {
+                found = CharacterDraw.shoulder(parts(data).get(part), side == 1, data.finalScale, shoulder);
+            }
+            if (!found) {
+                shouldersSeen = false;
+                return;
+            }
+            ViewModelMath.place(combined, shoulder[0], shoulder[1], shoulder[2], shoulder);
+            ViewModelMath.intoAim(fromAim, shoulder, shouldersNoted[side]);
+        }
+        shouldersSeen = true;
+    }
+
+    /** A headset's picture is done: the next one's arms start where this one's body had its shoulders, if it was drawn under something held up. */
+    void bothEyesDrawn() {
+        for (int side = 0; side < 2; side++) {
+            System.arraycopy(shouldersNoted[side], 0, shoulders[side], 0, 3);
+        }
+        shouldersKnown = shouldersSeen;
+        shouldersSeen = false;
     }
 
     /** The bone the game hangs what is in the right hand from. */
@@ -1670,6 +1776,9 @@ public final class Characters {
             wristThrough *= HAND_FITS;
         }
         float[] at = side == 1 ? ViewModel.LEFT_SHOULDER : ViewModel.RIGHT_SHOULDER;
+        if (ArmHolds.bodysShoulders != null) {
+            at = ArmHolds.bodysShoulders[side];
+        }
         ViewModelMath.place(fromAim, at[0], at[1], at[2], shoulder);
         if (side == 1 && fitted) {
             // At the hip the left elbow is out to the side, as for any gun. With the sights up

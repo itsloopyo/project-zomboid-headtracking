@@ -1390,15 +1390,15 @@ final class CharacterDraw {
         final int modification;
         /** Zero for a mesh the picture cannot draw, which is left to the game. The vertex array holds the other two and how the vertices are read. */
         final int vertices, indices, array, count;
-        /** The right arm and the left, and the bone of each hand: null for a mesh that is not drawn. */
+        /** The right arm and the left, and the bone of each hand and upper arm: null for a mesh that is not drawn. */
         final Limb[] limbs;
-        final int[] handBone;
+        final int[] handBone, upperBone;
         /** How far over the surface one whole width of the texture goes, and one whole height: null for a mesh that is not drawn. */
         final float[] lay;
         /** What this mesh was found to be made of in each texture it has been drawn in. */
         final HashMap<String, Integer> wears = new HashMap<>();
 
-        Copy(VertexBufferObject from, int modification, int vertices, int indices, int array, int count, Limb[] limbs, int[] handBone, float[] lay) {
+        Copy(VertexBufferObject from, int modification, int vertices, int indices, int array, int count, Limb[] limbs, int[] handBone, int[] upperBone, float[] lay) {
             this.from = from;
             this.modification = modification;
             this.vertices = vertices;
@@ -1407,6 +1407,7 @@ final class CharacterDraw {
             this.count = count;
             this.limbs = limbs;
             this.handBone = handBone;
+            this.upperBone = upperBone;
             this.lay = lay;
         }
     }
@@ -1877,6 +1878,11 @@ final class CharacterDraw {
         return kinds;
     }
 
+    private static int boneOf(SkinningData skeleton, String name) {
+        Integer bone = skeleton.boneIndices.get(name);
+        return bone != null && bone >= 0 && bone < BONES ? bone : -1;
+    }
+
     private static void mark(SkinningData skeleton, String name, int[] kinds, int kind) {
         Integer bone = skeleton.boneIndices.get(name);
         if (bone != null && bone >= 0 && bone < BONES) {
@@ -1924,6 +1930,29 @@ final class CharacterDraw {
         out[WRIST_ACROSS] = limb.wristAcross * finalScale;
         out[WRIST_THROUGH] = limb.wristThrough * finalScale;
         out[ELBOW_WIDE] = limb.elbowWide * finalScale;
+        return true;
+    }
+
+    /**
+     * Where an arm joins the body, from a part of a person whose mesh has both, in the axes the person is stood
+     * from, at the scale given. False for a part that has not.
+     */
+    static boolean shoulder(ModelInstanceRenderData part, boolean left, float finalScale, float[] out) {
+        Model model = part.model;
+        if (off || model == null || model.isStatic || model.mesh == null || part.matrixPalette == null) {
+            return false;
+        }
+        Copy copy = copy(model);
+        int side = left ? 1 : 0;
+        if (copy == null || copy.count == 0 || copy.upperBone[side] < 0 || copy.limbs[side].shoulder == null) {
+            return false;
+        }
+        float[] from = copy.limbs[side].shoulder;
+        for (int axis = 0; axis < 3; axis++) {
+            int row = copy.upperBone[side] * 16 + axis * 4;
+            FloatBuffer palette = part.matrixPalette;
+            out[axis] = (palette.get(row) * from[0] + palette.get(row + 1) * from[1] + palette.get(row + 2) * from[2] + palette.get(row + 3)) * finalScale;
+        }
         return true;
     }
 
@@ -2582,7 +2611,7 @@ final class CharacterDraw {
                 : count == 0 ? "it has no triangles" : null;
         if (lacks != null) {
             Log.info("the model " + name + " is left to the game's own draw: " + lacks);
-            return new Copy(buffer, modification, 0, 0, 0, 0, null, null, null);
+            return new Copy(buffer, modification, 0, 0, 0, 0, null, null, null, null);
         }
 
         GL15.glBindBuffer(GL_ARRAY_BUFFER, handle.vboId);
@@ -2594,7 +2623,7 @@ final class CharacterDraw {
             if (elements[corner] < 0 || elements[corner] >= vertices) {
                 GL15.glBindBuffer(GL_ARRAY_BUFFER, 0);
                 Log.info("the model " + name + " is left to the game's own draw: a triangle names vertex " + elements[corner] + " of " + vertices);
-                return new Copy(buffer, modification, 0, 0, 0, 0, null, null, null);
+                return new Copy(buffer, modification, 0, 0, 0, 0, null, null, null, null);
             }
         }
 
@@ -2611,14 +2640,14 @@ final class CharacterDraw {
             if (!Float.isFinite(places[vertex * 3]) || !Float.isFinite(places[vertex * 3 + 1]) || !Float.isFinite(places[vertex * 3 + 2])) {
                 GL15.glBindBuffer(GL_ARRAY_BUFFER, 0);
                 Log.info("the model " + name + " is left to the game's own draw: vertex " + vertex + " has a place that is not a number");
-                return new Copy(buffer, modification, 0, 0, 0, 0, null, null, null);
+                return new Copy(buffer, modification, 0, 0, 0, 0, null, null, null, null);
             }
         }
         int[] one = firstAt(places);
         float[] smooth = smoothNormals(places, normals, elements, count, one);
         float[] along = along(places, uvs, elements, count, one);
         Limb[] limbs = {new Limb(), new Limb()};
-        int[] handBone = {-1, -1};
+        int[] handBone = {-1, -1}, upperBone = {-1, -1};
         if (skeleton != null) {
             int[] boneKinds = kinds(skeleton);
             int[] kinds = new int[vertices];
@@ -2635,8 +2664,8 @@ final class CharacterDraw {
             }
             for (int side = 0; side < 2; side++) {
                 limbs[side] = Limb.read(places, uvs, kinds, elements, count, side);
-                Integer bone = skeleton.boneIndices.get(HAND_BONES[side][0]);
-                handBone[side] = bone != null && bone >= 0 && bone < BONES ? bone : -1;
+                handBone[side] = boneOf(skeleton, HAND_BONES[side][0]);
+                upperBone[side] = boneOf(skeleton, UPPER_ARM_BONE[side]);
             }
         }
         FloatBuffer made = ByteBuffer.allocateDirect(vertices * STRIDE).order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -2667,7 +2696,7 @@ final class CharacterDraw {
         GL15.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices);
         GL15.glBufferData(GL_ELEMENT_ARRAY_BUFFER, elements.length == count ? elements : Arrays.copyOf(elements, count), GL_STATIC_DRAW);
         GL30.glBindVertexArray(bound);
-        return new Copy(buffer, modification, ours, indices, array, count, limbs, handBone, laid(places, uvs, elements, count));
+        return new Copy(buffer, modification, ours, indices, array, count, limbs, handBone, upperBone, laid(places, uvs, elements, count));
     }
 
     /** Which vertex is the first at each place a mesh has a vertex: a mesh holds a corner several times over where its texture has a seam there. */

@@ -107,9 +107,9 @@ final class Ride {
      * from the ground under the vehicle's middle, along the vehicle's own three axes (stands), in
      * tiles, whether they are at the wheel and whether they are aiming a weapon.
      */
-    record Rider(IsoPlayer who, float ahead, float aside, float above, boolean driving, boolean armed) {}
+    record Rider(IsoPlayer who, float ahead, float aside, float above, boolean driving, boolean armed, boolean self) {}
 
-    /** Everyone Riders.with the viewer. Set whole each frame on the logic thread, and read by the threads that pose and draw. */
+    /** Everyone Riders.with the viewer, and in a headset the viewer. Set whole each frame on the logic thread, and read by the threads that pose and draw. */
     volatile List<Rider> riders = List.of();
     private final double[] riderEye = new double[3];
 
@@ -287,7 +287,7 @@ final class Ride {
     private List<Rider> ridersIn(BaseVehicle vehicle, float floorUp) {
         List<Rider> found = List.of();
         for (int seat = 0; seat < vehicle.getMaxPassengers(); seat++) {
-            if (!(vehicle.getCharacter(seat) instanceof IsoPlayer other) || !Riders.with(view, other)) {
+            if (!(vehicle.getCharacter(seat) instanceof IsoPlayer other) || !Riders.with(view, other) && !Riders.self(view, other)) {
                 continue;
             }
             seatTheEye(vehicle, seat, floorUp, riderEye);
@@ -297,7 +297,7 @@ final class Ride {
                 found = new ArrayList<>();
             }
             found.add(new Rider(other, (float) (axes[0] * x + axes[1] * y + axes[2] * up), (float) (axes[3] * x + axes[4] * y + axes[5] * up),
-                    (float) (axes[6] * x + axes[7] * y + axes[8] * up), seat == 0, other.isAiming() && other.getPrimaryHandItem() instanceof HandWeapon));
+                    (float) (axes[6] * x + axes[7] * y + axes[8] * up), seat == 0, other.isAiming() && other.getPrimaryHandItem() instanceof HandWeapon, other == view.player()));
         }
         return found;
     }

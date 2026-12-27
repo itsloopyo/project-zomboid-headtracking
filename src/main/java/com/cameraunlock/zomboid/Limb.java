@@ -9,6 +9,8 @@ final class Limb {
 
     /** The middles of the wrist and of the elbow, or null in a mesh that does not reach across one, and how far its skin stands off the elbow. */
     float[] wrist, elbow;
+    /** The middle of where the upper arm joins the body, or null in a mesh that does not reach across it. */
+    float[] shoulder;
     float elbowWide;
     /**
      * The shape of the wrist seen along the forearm, in a mesh that has both and whose wrist is not flat: the line
@@ -25,8 +27,9 @@ final class Limb {
     /**
      * What a mesh has of one arm. Each vertex is taken to belong to the bone that has most of
      * it. The wrist is where triangles reach from the hand's vertices to the forearm's, and
-     * the elbow where they reach from the forearm's to the upper arm's: the middle of each is
-     * the mean of those triangles' corners. The colour of what is worn on a length of the arm
+     * the elbow where they reach from the forearm's to the upper arm's, and the shoulder where
+     * they reach from the upper arm's to the body's: the middle of each is the mean of those
+     * triangles' corners. The colour of what is worn on a length of the arm
      * is read at the middles of the triangles nearest half way along it, which are inside the
      * texture's piece for that length and not on its edge.
      *
@@ -36,7 +39,7 @@ final class Limb {
     static Limb read(float[] places, float[] uvs, int[] kinds, int[] elements, int count, int side) {
         int hand = side * CharacterDraw.KINDS + CharacterDraw.HAND, fore = side * CharacterDraw.KINDS + CharacterDraw.FORE, upper = side * CharacterDraw.KINDS + CharacterDraw.UPPER;
         Limb limb = new Limb();
-        boolean[] atWrist = new boolean[kinds.length], atElbow = new boolean[kinds.length];
+        boolean[] atWrist = new boolean[kinds.length], atElbow = new boolean[kinds.length], atShoulder = new boolean[kinds.length];
         // How many of each triangle's corners are the forearm's, and the upper arm's.
         int[] ofFore = new int[count / 3], ofUpper = new int[count / 3];
         for (int corner = 0; corner + 2 < count; corner += 3) {
@@ -50,6 +53,7 @@ final class Limb {
             for (int of = 0; of < 3; of++) {
                 atWrist[elements[corner + of]] |= hands > 0 && fores > 0;
                 atElbow[elements[corner + of]] |= fores > 0 && uppers > 0;
+                atShoulder[elements[corner + of]] |= uppers > 0 && hands + fores + uppers < 3;
             }
             ofFore[corner / 3] = fores;
             ofUpper[corner / 3] = uppers;
@@ -73,6 +77,7 @@ final class Limb {
             limb.elbow = new float[] {elbow[0], elbow[1], elbow[2]};
             limb.elbowWide = elbow[3];
         }
+        limb.shoulder = middle(places, atShoulder);
         limb.foreUv = worn(places, uvs, elements, ofFore, wrist != null && elbow != null
                 ? new float[] {(wrist[0] + elbow[0]) / 2f, (wrist[1] + elbow[1]) / 2f, (wrist[2] + elbow[2]) / 2f} : null);
         limb.upperUv = worn(places, uvs, elements, ofUpper, null);

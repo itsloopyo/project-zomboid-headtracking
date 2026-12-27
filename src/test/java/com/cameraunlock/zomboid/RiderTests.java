@@ -8,6 +8,8 @@ final class RiderTests {
 
     static void run() {
         Checks.run("aRidersHeadIsAtTheirSeatHoweverTheVehicleLies", RiderTests::aRidersHeadIsAtTheirSeatHoweverTheVehicleLies);
+        Checks.run("theViewersShouldersInTheSeatAreWhereTheBodyIsDrawn", RiderTests::theViewersShouldersInTheSeatAreWhereTheBodyIsDrawn);
+        Checks.run("aViewersOwnBodyIsNotDrawnOnceTheyLookBehind", RiderTests::aViewersOwnBodyIsNotDrawnOnceTheyLookBehind);
         Checks.run("anElbowBendsWithTheArmAsLongAsItIs", RiderTests::anElbowBendsWithTheArmAsLongAsItIs);
         Checks.run("aTurnTakesOneWayToAnother", RiderTests::aTurnTakesOneWayToAnother);
         Checks.run("aDriversHandsGoRoundWithTheWheel", RiderTests::aDriversHandsGoRoundWithTheWheel);
@@ -37,6 +39,62 @@ final class RiderTests {
         Riders.seat(axes, 0f, 0f, 0f, head, size, m);
         near(m[0], 0, "side x");
         near(m[1], -scale, "side y");
+    }
+
+    /** The mod's arms on the wheel start at these, and the body they belong to is stood by seat: a different answer from each leaves a sleeve open beside it. */
+    private static void aViewersOwnBodyIsNotDrawnOnceTheyLookBehind() {
+        float c = (float) Math.cos(0.7), s = (float) Math.sin(0.7);
+        // On its wheels, on its side, on its roof and nose up.
+        for (float[] lies : new float[][] {{c, s, 0, 0, 0, 1}, {c, s, 0, -s, c, 0}, {c, s, 0, 0, 0, -1}, {0.6f * c, 0.6f * s, 0.8f, -0.8f * c, -0.8f * s, 0.6f}}) {
+            float[] axes = new float[9];
+            Cabins.axes(lies[0], lies[1], lies[2], lies[3], lies[4], lies[5], axes);
+            looksRound(axes);
+        }
+    }
+
+    private static void looksRound(float[] axes) {
+        for (int pitch : new int[] {-89, -60, 0, 60}) {
+            for (int turned = -180; turned <= 180; turned += 5) {
+                double yaw = Math.toRadians(turned), p = Math.toRadians(pitch);
+                float[] forward = {(float) (Math.cos(yaw) * Math.cos(p)), (float) (Math.sin(yaw) * Math.cos(p)), (float) Math.sin(p)};
+                float[] up = {(float) (-Math.cos(yaw) * Math.sin(p)), (float) (-Math.sin(yaw) * Math.sin(p)), (float) Math.cos(p)};
+                ViewCamera.Pose pose = new ViewCamera.Pose();
+                pose.forwardX = forward[0] * axes[0] + forward[1] * axes[3] + forward[2] * axes[6];
+                pose.forwardY = forward[0] * axes[1] + forward[1] * axes[4] + forward[2] * axes[7];
+                pose.forwardUp = forward[0] * axes[2] + forward[1] * axes[5] + forward[2] * axes[8];
+                pose.upX = up[0] * axes[0] + up[1] * axes[3] + up[2] * axes[6];
+                pose.upY = up[0] * axes[1] + up[1] * axes[4] + up[2] * axes[7];
+                pose.upUp = up[0] * axes[2] + up[1] * axes[5] + up[2] * axes[8];
+                int off = Math.abs(turned);
+                if (off != 100) {
+                    Checks.check(Riders.looksBehind(pose, axes, false) == off > 100, "looking " + turned + " round and " + pitch + " up, having looked ahead");
+                }
+                if (off != 90) {
+                    Checks.check(Riders.looksBehind(pose, axes, true) == off > 90, "looking " + turned + " round and " + pitch + " up, having looked behind");
+                }
+            }
+        }
+    }
+
+    private static void theViewersShouldersInTheSeatAreWhereTheBodyIsDrawn() {
+        float[] head = {0.02f, 0.8f, -0.05f}, m = new float[16], axes = new float[9], got = new float[3];
+        float size = 1.1f;
+        Cabins.axes(0.8f, 0f, 0.6f, -0.6f, 0f, 0.8f, axes);
+        Riders.seat(axes, 0f, 0f, 0f, head, size, m);
+        for (float x : new float[] {-0.12f, 0.16f}) {
+            float[] shoulder = {x * size, 0.7f * size, 0.01f * size};
+            float[] drawn = new float[3];
+            for (int i = 0; i < 3; i++) {
+                float at = m[i] * shoulder[0] + m[4 + i] * shoulder[1] + m[8 + i] * shoulder[2] + m[12 + i];
+                for (int axis = 0; axis < 3; axis++) {
+                    drawn[axis] += at * axes[axis * 3 + i];
+                }
+            }
+            Riders.shoulderFromEye(head, shoulder, size, drawn[1] > 0, got);
+            near(got[0], drawn[0], "ahead");
+            near(got[1], drawn[1], "to the side");
+            near(got[2], drawn[2], "up");
+        }
     }
 
     private static void anElbowBendsWithTheArmAsLongAsItIs() {

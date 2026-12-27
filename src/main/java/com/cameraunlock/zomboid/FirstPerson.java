@@ -311,6 +311,11 @@ public final class FirstPerson {
     private final Headset.Frame headset = new Headset.Frame();
     /** Whether this frame is drawn for the headset's eyes. */
     private boolean inHeadset;
+
+    boolean inHeadset() {
+        return inHeadset;
+    }
+
     private final HeadsetRoom.Steady steady = new HeadsetRoom.Steady();
     /** The way the headset's room faces: the aim turns freely in it, and takes it along from the edge of the view. */
     private float roomYaw;

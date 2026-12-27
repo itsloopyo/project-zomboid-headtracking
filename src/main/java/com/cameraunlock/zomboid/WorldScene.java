@@ -11530,6 +11530,7 @@ final class WorldScene {
                 view.pipeline.draw(shown, drawnFrom, sky, tanHalfFieldOfView, near, FAR, fogEnd * FOG_START, fogEnd, exposure, whole);
             } finally {
                 view.pipeline.eyes = null;
+                view.characters.bothEyesDrawn();
                 view.characters.putBack();
             }
             // The pipeline returns without a picture while it is being made ready, and once it cannot draw.

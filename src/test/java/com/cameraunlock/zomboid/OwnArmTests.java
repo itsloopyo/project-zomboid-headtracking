@@ -321,7 +321,7 @@ final class OwnArmTests {
         float[] skins = new float[model.bones.length * 16], said = new float[ArmPose.SAYS];
         int exact = 0, short3 = 0, long3 = 0;
         for (float ahead = 0.02f; ahead < 1.5f; ahead += 0.04f) {
-            check(ArmPose.solve(model, SCALE, only(model, "grip"), new float[] {0.13f, -0.14f, -ahead}, across, out, shoulder, pole, false, false, skins, said), "a hand has an arm however far off it is: " + ahead);
+            check(ArmPose.solve(model, SCALE, only(model, "grip"), new float[] {0.13f, -0.14f, -ahead}, across, out, shoulder, pole, false, false, false, skins, said), "a hand has an arm however far off it is: " + ahead);
             float[] starts = placed(skins, model.upper, model.shoulder), elbow = placed(skins, model.upper, model.elbow), wrist = placed(skins, model.fore, model.hand);
             float drawn = said[ArmPose.DRAWN], upper = model.upperLength * drawn * SCALE;
             check(near(ArmPose.apart(elbow, wrist), model.foreLength * SCALE, 1e-4f) && near(ArmPose.apart(starts, elbow), upper, 1e-4f),
@@ -380,7 +380,7 @@ final class OwnArmTests {
             float[] c = {centre[0] * side, centre[1], centre[2]}, a = {across[0] * side, across[1], across[2]}, o = {out[0] * side, out[1], out[2]};
             float[] s = {shoulder[0] * side, shoulder[1], shoulder[2]}, f = {from[0] * side, from[1], from[2]};
             String pose = round ? "handle" : "fore";
-            check(ArmPose.solve(model, SCALE, only(model, pose), c, a, o, s, f, left, round, skins, said) && ArmPose.wrist(model, SCALE, only(model, pose), c, a, o, f, left, round, wrist),
+            check(ArmPose.solve(model, SCALE, only(model, pose), c, a, o, s, f, left, round, false, skins, said) && ArmPose.wrist(model, SCALE, only(model, pose), c, a, o, f, left, round, wrist),
                     "a hand is placed with an arm and without");
             check(near(wrist[0], said[ArmPose.WRIST], 1e-5f) && near(wrist[1], said[ArmPose.WRIST + 1], 1e-5f) && near(wrist[2], said[ArmPose.WRIST + 2], 1e-5f),
                     "its wrist is in the same place either way, " + (left ? "left" : "right") + (round ? " on a handle" : " on a fore-end"));
@@ -646,7 +646,7 @@ final class OwnArmTests {
         for (int lean = 10; lean <= 60; lean += 10) {
             float[] wheel = {Cabins.EYE_BEHIND, 0f, -Cabins.EYE_ABOVE, (float) Math.cos(Math.toRadians(-lean)), 0f, (float) Math.sin(Math.toRadians(-lean)), Cabins.WHEEL_RADIUS};
             CabinArms arms = new CabinArms();
-            check(arms.place(model, SCALE, frame, wheel, camera, 0f), "both hands reach a wheel leaning " + lean);
+            check(arms.place(model, SCALE, frame, wheel, camera, 0f, null), "both hands reach a wheel leaning " + lean);
             for (int side = 0; side < 2; side++) {
                 float[] said = arms.said[side];
                 // The right arm's outside is the view's right, the left arm's its left.
@@ -708,7 +708,7 @@ final class OwnArmTests {
         // The forearm is asked to come from where the elbow rests.
         float[] shoulder = model.shoulder.clone(), pole = model.elbow.clone();
         float[] skins = new float[model.bones.length * 16], said = new float[ArmPose.SAYS];
-        check(ArmPose.solve(model, 1f, only(model, "grip"), model.holds[pose], model.across, model.out, shoulder, pole, false, false, skins, said), "the arm at rest can be placed");
+        check(ArmPose.solve(model, 1f, only(model, "grip"), model.holds[pose], model.across, model.out, shoulder, pole, false, false, false, skins, said), "the arm at rest can be placed");
         for (int bone : new int[] {model.upper, model.upperTwist, model.fore, model.foreTwist, model.wrist}) {
             for (int i = 0; i < 16; i++) {
                 check(near(skins[bone * 16 + i], i % 5 == 0 ? 1f : 0f, 2e-3f), "the bone " + model.bones[bone] + " is left where it rests");
@@ -723,7 +723,7 @@ final class OwnArmTests {
         float[] centre = {0.13f, -0.14f, -0.27f}, across = {0f, 0.98f, -0.2f}, out = {-1f, 0f, 0f};
         float[] shoulder = {0.14f, -0.16f, 0.05f}, pole = {0.25f, -0.42f, 0.09f};
         float[] skins = new float[model.bones.length * 16], said = new float[ArmPose.SAYS];
-        check(ArmPose.solve(model, scale, only(model, "grip"), centre, across, out, shoulder, pole, false, false, skins, said), "a hand on a grip before the eye has an arm");
+        check(ArmPose.solve(model, scale, only(model, "grip"), centre, across, out, shoulder, pole, false, false, false, skins, said), "a hand on a grip before the eye has an arm");
         float[] held = placed(skins, model.wrist, model.holds[model.pose("grip")]);
         check(ArmPose.apart(held, centre) < 1e-4f, "what the hand holds is where it was asked for");
         float[] thumbSide = placed(skins, model.wrist, new float[] {model.holds[model.pose("grip")][0] + model.across[0], model.holds[model.pose("grip")][1] + model.across[1],
@@ -746,9 +746,9 @@ final class OwnArmTests {
     private static void leftArmIsTheRightOneInAMirror(ArmModel model) {
         float[] skins = new float[model.bones.length * 16], mirrored = new float[model.bones.length * 16], said = new float[ArmPose.SAYS], other = new float[ArmPose.SAYS];
         check(ArmPose.solve(model, 0.74f, only(model, "fore"), new float[] {0.05f, -0.1f, -0.5f}, new float[] {0f, 0f, -1f}, new float[] {-0.5f, 0.8f, 0f},
-                new float[] {0.14f, -0.16f, 0.05f}, new float[] {0.3f, -0.4f, 0f}, false, false, skins, said), "a right arm is placed");
+                new float[] {0.14f, -0.16f, 0.05f}, new float[] {0.3f, -0.4f, 0f}, false, false, false, skins, said), "a right arm is placed");
         check(ArmPose.solve(model, 0.74f, only(model, "fore"), new float[] {-0.05f, -0.1f, -0.5f}, new float[] {0f, 0f, -1f}, new float[] {0.5f, 0.8f, 0f},
-                new float[] {-0.14f, -0.16f, 0.05f}, new float[] {-0.3f, -0.4f, 0f}, true, false, mirrored, other), "and a left one asked for in its mirror");
+                new float[] {-0.14f, -0.16f, 0.05f}, new float[] {-0.3f, -0.4f, 0f}, true, false, false, mirrored, other), "and a left one asked for in its mirror");
         for (int i = 0; i < skins.length; i++) {
             // The first row of a matrix is what it makes of x.
             check(near(mirrored[i], i % 4 == 0 ? -skins[i] : skins[i], 1e-5f), "every bone of the left arm is the right one's with x the other way");
@@ -762,9 +762,9 @@ final class OwnArmTests {
         float[] weights = new float[model.poses.length];
         weights[model.pose("open")] = 0.5f;
         weights[model.pose("handle")] = 0.5f;
-        check(ArmPose.solve(model, 1f, only(model, "open"), centre, across, out, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, open, said)
-                && ArmPose.solve(model, 1f, only(model, "handle"), centre, across, out, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, fist, said)
-                && ArmPose.solve(model, 1f, weights, centre, across, out, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, half, said), "an arm is placed with its hand open, shut and between");
+        check(ArmPose.solve(model, 1f, only(model, "open"), centre, across, out, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, false, open, said)
+                && ArmPose.solve(model, 1f, only(model, "handle"), centre, across, out, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, false, fist, said)
+                && ArmPose.solve(model, 1f, weights, centre, across, out, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, false, half, said), "an arm is placed with its hand open, shut and between");
         int tip = model.bone("finger3-3"), knuckle = model.bone("finger3-1");
         float[] tipRests = {model.rests[tip * 16 + 12], model.rests[tip * 16 + 13], model.rests[tip * 16 + 14]};
         float[] knuckleRests = {model.rests[knuckle * 16 + 12], model.rests[knuckle * 16 + 13], model.rests[knuckle * 16 + 14]};
@@ -783,8 +783,8 @@ final class OwnArmTests {
     private static void forearmTurnsWithTheHandAlongItsLength(ArmModel model) {
         float[] centre = {0.1f, -0.14f, -0.35f}, pole = {0.25f, -0.42f, 0.09f}, skins = new float[model.bones.length * 16];
         float[] palmDown = new float[ArmPose.SAYS], palmIn = new float[ArmPose.SAYS];
-        check(ArmPose.solve(model, 0.74f, only(model, "open"), centre, new float[] {-1f, 0f, 0f}, new float[] {0f, -1f, 0f}, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, skins, palmDown)
-                && ArmPose.solve(model, 0.74f, only(model, "open"), centre, new float[] {0f, 1f, 0f}, new float[] {-1f, 0f, 0f}, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, skins, palmIn),
+        check(ArmPose.solve(model, 0.74f, only(model, "open"), centre, new float[] {-1f, 0f, 0f}, new float[] {0f, -1f, 0f}, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, false, skins, palmDown)
+                && ArmPose.solve(model, 0.74f, only(model, "open"), centre, new float[] {0f, 1f, 0f}, new float[] {-1f, 0f, 0f}, new float[] {0.14f, -0.16f, 0.05f}, pole, false, false, false, skins, palmIn),
                 "a hand is placed palm down and palm inwards");
         float turned = Math.abs(palmDown[ArmPose.TWISTED] - palmIn[ArmPose.TWISTED]);
         check(turned > Math.toRadians(50) && turned < Math.toRadians(130), "between the two the forearm turns about a quarter turn along its length, and said " + Math.toDegrees(turned));

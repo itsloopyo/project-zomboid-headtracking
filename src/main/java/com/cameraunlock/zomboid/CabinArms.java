@@ -40,9 +40,11 @@ final class CabinArms {
      *
      * @param scale the arm model's metres to tiles
      * @param m     from the interior's frame to the world less the eye (CabinDraw.Frame.model)
+     * @param shoulders where the driver's body drawn in the seat has its shoulders, right then left, in tiles from the eye at
+     *                  rest, for the arms to start at, or null where no body is drawn
      * @param w     the wheel in the interior's frame: its middle, the way its column runs away from the driver, and how far out from its middle a hand holds its rim
      */
-    boolean place(ArmModel model, float scale, float[] m, float[] w, ViewCamera.Pose camera, float steer) {
+    boolean place(ArmModel model, float scale, float[] m, float[] w, ViewCamera.Pose camera, float steer, float[][] shoulders) {
         float ax = w[3], ay = w[4], az = w[5];
         // The wheel's own up, square to its column, and its left.
         float ux = -az * ax, uy = -az * ay, uz = 1f - az * az;
@@ -72,10 +74,11 @@ final class CabinArms {
             }
             float[] centre = view(m, camera, w[0] + grip[0], w[1] + grip[1], w[2] + grip[2], true);
             float[] across = view(m, camera, thumb[0], thumb[1], thumb[2], false);
-            float[] shoulder = view(m, camera, SHOULDER[0] * scale, sign * SHOULDER[1] * scale, SHOULDER[2] * scale, true);
+            float[] shoulder = shoulders == null ? view(m, camera, SHOULDER[0] * scale, sign * SHOULDER[1] * scale, SHOULDER[2] * scale, true)
+                    : view(m, camera, shoulders[side][0], shoulders[side][1], shoulders[side][2], true);
             float[] from = view(m, camera, FROM[0] * scale, sign * FROM[1] * scale, FROM[2] * scale, true);
             float[] out = {across[1], -across[0], 0f};
-            if (!ArmPose.solve(model, scale, weights, centre, across, out, shoulder, from, side == 1, true, skins[side], said[side])) {
+            if (!ArmPose.solve(model, scale, weights, centre, across, out, shoulder, from, side == 1, true, shoulders != null, skins[side], said[side])) {
                 return false;
             }
         }
