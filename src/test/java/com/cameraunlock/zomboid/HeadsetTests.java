@@ -29,6 +29,27 @@ final class HeadsetTests {
         aTurningHeadHasRoomOnline();
         theMarkIsWhereTheCleanAimIs();
         aFrameIsForTheWindowUntilSaidOtherwise();
+        theMarkIsOnTheShotWithTheLeanHeldBack();
+    }
+
+    /** The mark was 5.7 degrees off what the aim met: the picture's head was held off a wall and the headset's was not. */
+    private static void theMarkIsOnTheShotWithTheLeanHeldBack() {
+        HeadsetRoom.Stands stands = stands(0.4f, 0.6f, -0.2f);
+        stands.leanMost = 0.1f;
+        Headset.Frame headset = headset();
+        headset.headAt[0] = 0.4f;
+        System.arraycopy(about('y', 20), 0, headset.headTurn, 0, 4);
+        HeadsetRoom.Placed placed = new HeadsetRoom.Placed();
+        HeadsetRoom.place(stands, headset, 0f, 0f, new SmoothMotion.Place(), 0, 0f, placed, pictures());
+        float[] mark = new float[3], met = new float[3], from = new float[3];
+        HeadsetRoom.mark(placed, headset, 3f, mark);
+        ViewCamera.Pose aim = placed.aim, head = placed.middle;
+        HeadsetRoom.inRoom(placed.room, aim.exactX() + aim.forwardX * 3.0, aim.exactY() + aim.forwardY * 3.0, aim.exactUp() + aim.forwardUp * 3.0, met);
+        HeadsetRoom.inRoom(placed.room, head.exactX(), head.exactY(), head.exactUp(), from);
+        near(from[0], 0.1, "the picture's head is held to 0.1 m");
+        for (int i = 0; i < 3; i++) {
+            near(mark[i] - headset.headAt[i], met[i] - from[i], "the mark from the headset's head is what the aim met from the picture's, axis " + i);
+        }
     }
 
     private static void aWaitingHeadsetIsGivenPictures() {

@@ -3339,6 +3339,7 @@ public final class FirstPerson {
     /** Where on the HUD's panel a place in the world is seen from the head, or false where the panel is not in the way of it. */
     private boolean onPanel(int index, float x, float y, float up, float[] ndc) {
         HeadsetRoom.inRoom(room, x, y, up, aimedPlace);
+        HeadsetRoom.asSeen(aimedPlace, headset.headAt, leaned);
         return HeadsetRoom.onPanel(headset, aimedPlace, panelShape(index), ndc);
     }
 

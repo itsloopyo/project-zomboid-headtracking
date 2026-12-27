@@ -262,20 +262,17 @@ public final class HeadsetView {
     /**
      * The world has been drawn for both eyes.
      *
-     * @param view  whose world it is
-     * @param room  where the room stood for them
-     * @param head  where the middle of the head was
-     * @param aim   the aim as they were drawn with it
-     * @param along how far along it what it hits is, in tiles, or below 0 for no mark
+     * @param view   whose world it is
+     * @param placed where everything stood for them
+     * @param along  how far along the aim what it hits is, in tiles, or below 0 for no mark
      */
-    static void drew(View view, ViewCamera.Pose room, ViewCamera.Pose head, ViewCamera.Pose aim, float along) {
+    static void drew(View view, HeadsetRoom.Placed placed, float along) {
         worldDrawn = true;
         drawnFor = view;
-        drawnFrom.set(head);
+        drawnFrom.set(placed.middle);
         pictures.aimed = along >= 0f;
         if (pictures.aimed) {
-            HeadsetRoom.inRoom(room, aim.exactX() + aim.forwardX * (double) along, aim.exactY() + aim.forwardY * (double) along,
-                    aim.exactUp() + aim.forwardUp * (double) along, pictures.aim);
+            HeadsetRoom.mark(placed, frame, along, pictures.aim);
         }
     }
 

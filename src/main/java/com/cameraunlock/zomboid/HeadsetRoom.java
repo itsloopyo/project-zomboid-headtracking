@@ -50,6 +50,7 @@ final class HeadsetRoom {
         /** The room where the picture has it, the head's middle in it, and the aim. */
         final ViewCamera.Pose room = new ViewCamera.Pose(), middle = new ViewCamera.Pose(), aim = new ViewCamera.Pose();
         private final ViewCamera.Pose still = new ViewCamera.Pose(), aimBefore = new ViewCamera.Pose(), aimStill = new ViewCamera.Pose(), head = new ViewCamera.Pose();
+        /** Where in the room the head is drawn from: as far out as the walls let it lean. */
         private final float[] at = new float[3];
     }
 
@@ -117,6 +118,24 @@ final class HeadsetRoom {
         out[0] = at[0] * share;
         out[1] = at[1];
         out[2] = at[2] * share;
+    }
+
+    /**
+     * Has a place in the room be where the headset has to be told it is: it takes what it is told to be seen from where
+     * the head is, and the picture has it seen from where the walls held the head back to.
+     */
+    static void asSeen(float[] place, float[] headAt, float[] heldAt) {
+        for (int i = 0; i < 3; i++) {
+            place[i] += headAt[i] - heldAt[i];
+        }
+    }
+
+    /** Where the headset draws the mark on what the aim meets, that far along it in tiles. */
+    static void mark(Placed placed, Headset.Frame headset, float along, float[] out) {
+        ViewCamera.Pose aim = placed.aim;
+        inRoom(placed.room, aim.exactX() + aim.forwardX * (double) along, aim.exactY() + aim.forwardY * (double) along,
+                aim.exactUp() + aim.forwardUp * (double) along, out);
+        asSeen(out, headset.headAt, placed.at);
     }
 
     /** Turns a pose about the upright through another's eye. */
