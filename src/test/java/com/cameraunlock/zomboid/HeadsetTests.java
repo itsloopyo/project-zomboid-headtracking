@@ -22,23 +22,42 @@ final class HeadsetTests {
         Checks.run("walkHasNoBobAndACrouchIsQuick", HeadsetTests::walkHasNoBobAndACrouchIsQuick);
         Checks.run("placeAheadIsInTheMiddleOfThePanel", HeadsetTests::placeAheadIsInTheMiddleOfThePanel);
         Checks.run("headStartsStructsAreReadAndWrittenWhereItHasThem", HeadsetTests::headStartsStructsAreReadAndWrittenWhereItHasThem);
-        aWaitingHeadsetIsGivenPictures();
-        everyEyeHasThePeopleInIt();
-        eachEyesAirIsItsOwn();
-        nothingIsShownThatWasNotDrawn();
-        aTurningHeadHasRoomOnline();
-        theMarkIsWhereTheCleanAimIs();
-        aFrameIsForTheWindowUntilSaidOtherwise();
-        theMarkIsOnTheShotWithTheLeanHeldBack();
-        headStartIsLookedForUntilItIsThere();
-        aLinkThatThrowsLeavesTheGameWithoutVr();
+        Checks.run("aWaitingHeadsetIsGivenPictures", HeadsetTests::aWaitingHeadsetIsGivenPictures);
+        Checks.run("everyEyeHasThePeopleInIt", HeadsetTests::everyEyeHasThePeopleInIt);
+        Checks.run("eachEyesAirIsItsOwn", HeadsetTests::eachEyesAirIsItsOwn);
+        Checks.run("nothingIsShownThatWasNotDrawn", HeadsetTests::nothingIsShownThatWasNotDrawn);
+        Checks.run("aTurningHeadHasRoomOnline", HeadsetTests::aTurningHeadHasRoomOnline);
+        Checks.run("theMarkIsWhereTheCleanAimIs", HeadsetTests::theMarkIsWhereTheCleanAimIs);
+        Checks.run("aFrameIsForTheWindowUntilSaidOtherwise", HeadsetTests::aFrameIsForTheWindowUntilSaidOtherwise);
+        Checks.run("theMarkIsOnTheShotWithTheLeanHeldBack", HeadsetTests::theMarkIsOnTheShotWithTheLeanHeldBack);
+        Checks.run("headStartIsLookedForUntilItIsThere", HeadsetTests::headStartIsLookedForUntilItIsThere);
+        Checks.run("aLinkThatThrowsLeavesTheGameWithoutVr", HeadsetTests::aLinkThatThrowsLeavesTheGameWithoutVr);
+        Checks.run("anOldHudKeepsToAFrameHeadStartKnows", HeadsetTests::anOldHudKeepsToAFrameHeadStartKnows);
+        Checks.run("aSearchThatThrowsIsNotMadeAgain", HeadsetTests::aSearchThatThrowsIsNotMadeAgain);
+        Checks.run("aLabelIsOnItsThingWithTheLeanHeldBack", HeadsetTests::aLabelIsOnItsThingWithTheLeanHeldBack);
+        Checks.run("theHudsFrameIsHandedOver", HeadsetTests::theHudsFrameIsHandedOver);
+    }
+
+    private static void anOldHudKeepsToAFrameHeadStartKnows() {
+        HeadsetView.Lately lately = new HeadsetView.Lately();
+        lately.began(1);
+        check(lately.nearest(1) == 1, "the frame begun is the HUD's own");
+        lately.began(2);
+        check(lately.nearest(1) == 1 && lately.nearest(0) == 1, "and so is the one before");
+        for (int frame = 3; frame <= 6; frame++) {
+            lately.began(frame);
+        }
+        check(lately.nearest(1) == 1, "with five begun since it is known still");
+        lately.began(7);
+        check(lately.nearest(1) == 2, "with six begun since it is left for the oldest that is known");
+        lately.began(8);
+        check(lately.nearest(1) == 3 && lately.nearest(8) == 8, "however old it is");
     }
 
     private static void headStartIsLookedForUntilItIsThere() {
-        HeadsetView.Search search = new HeadsetView.Search();
         int[] looked = new int[1], asked = new int[1];
         boolean[] there = new boolean[1];
-        java.util.function.LongFunction<Headset> at = now -> search.look(now, () -> {
+        HeadsetView.Search search = new HeadsetView.Search(() -> {
             looked[0]++;
             return there[0];
         }, () -> {
@@ -46,25 +65,64 @@ final class HeadsetTests {
             return null;
         });
         long again = HeadsetView.Search.AGAIN_NANOS;
-        at.apply(-5L);
-        at.apply(again - 10L);
+        search.look(-5L);
+        search.look(again - 10L);
         check(looked[0] == 1, "not looked for at every picture");
-        at.apply(again);
+        search.look(again);
         check(looked[0] == 2 && asked[0] == 0, "looked for again while it is not there");
         there[0] = true;
-        at.apply(2 * again);
-        at.apply(4 * again);
+        search.look(2 * again);
+        search.look(4 * again);
         check(looked[0] == 3 && asked[0] == 1, "found, it is asked once, with no VR in it either");
 
-        HeadsetView.Search threw = new HeadsetView.Search();
+    }
+
+    /** Looking for it throws, and the frame goes on. */
+    private static void aSearchThatThrowsIsNotMadeAgain() {
+        HeadsetView.Search before = HeadsetView.search;
+        int[] asked = new int[1];
         try {
-            threw.look(0L, () -> true, () -> {
-                throw new IllegalStateException("no such function");
-            });
-            check(false, "what finding it threw is not kept quiet");
-        } catch (IllegalStateException expected) {
-            check(threw.look(9 * again, () -> true, () -> new Thrower("")) == null, "and it is not looked for again");
+            for (Throwable thrown : new Throwable[] {new IllegalStateException("no such function"), new UnsatisfiedLinkError("no such library")}) {
+                asked[0] = 0;
+                HeadsetView.headset = null;
+                HeadsetView.search = new HeadsetView.Search(() -> true, () -> {
+                    asked[0]++;
+                    if (thrown instanceof Error error) {
+                        throw error;
+                    }
+                    throw (RuntimeException) thrown;
+                });
+                HeadsetView.begin();
+                check(asked[0] == 1 && HeadsetView.headset == null && !HeadsetView.isUp(), "finding it threw, and the game goes on");
+                check(HeadsetView.search.look(Long.MAX_VALUE) == null && asked[0] == 1, "and it is not looked for again");
+            }
+        } finally {
+            HeadsetView.closing();
+            HeadsetView.search = before;
         }
+    }
+
+    /** A label over a thing 3 m off was put on the panel as if the headset's head were where the walls held the picture's. */
+    private static void aLabelIsOnItsThingWithTheLeanHeldBack() {
+        Headset.Frame headset = headset();
+        headset.headAt[0] = 0.4f;
+        float[] held = {0.1f, 0f, 0f}, out = new float[2];
+        check(HeadsetRoom.onPanel(headset, held, new float[] {0.1f, 0f, -3f}, 16f / 9f, out), "a thing straight ahead of the picture's head");
+        near(out[0], 0.4 / 1.4, "is on the panel straight ahead of the headset's");
+    }
+
+    /** What is handed over as the HUD's frame, and not only how it is chosen. */
+    private static void theHudsFrameIsHandedOver() {
+        long first = 1_000_000L;
+        for (int i = 0; i < HeadsetView.Lately.KEPT; i++) {
+            HeadsetView.lately.began(first + i);
+        }
+        HeadsetRoom.Placed placed = new HeadsetRoom.Placed();
+        HeadsetView.drew(null, placed, -1f, first + 4);
+        check(HeadsetView.pictures.hudFrame == first + 4, "the frame the HUD was laid out by");
+        HeadsetView.drew(null, placed, -1f, first - 1);
+        check(HeadsetView.pictures.hudFrame == first, "or the oldest HeadStart knows");
+        HeadsetView.closing();
     }
 
     /** A headset one of whose calls throws, by name. */
@@ -108,7 +166,7 @@ final class HeadsetTests {
         try {
             for (String at : new String[] {"begin", "end", "cannotBe", "begin end"}) {
                 Thrower thrower = new Thrower(at);
-                HeadsetView.search = new HeadsetView.Search();
+                HeadsetView.search = new HeadsetView.Search(() -> false, () -> null);
                 HeadsetView.headset = thrower;
                 HeadsetView.begun = false;
                 if (at.equals("cannotBe")) {
@@ -429,15 +487,15 @@ final class HeadsetTests {
     private static void placeAheadIsInTheMiddleOfThePanel() {
         Headset.Frame headset = headset();
         float[] out = new float[2];
-        check(HeadsetRoom.onPanel(headset, new float[] {0f, 0f, -10f}, 16f / 9f, out), "a place ahead is on the panel");
+        check(HeadsetRoom.onPanel(headset, headset.headAt, new float[] {0f, 0f, -10f}, 16f / 9f, out), "a place ahead is on the panel");
         near(out[0], 0, "across");
         near(out[1], 0, "up");
-        check(HeadsetRoom.onPanel(headset, new float[] {1.4f, 0f, -2f}, 16f / 9f, out), "its edge is on it");
+        check(HeadsetRoom.onPanel(headset, headset.headAt, new float[] {1.4f, 0f, -2f}, 16f / 9f, out), "its edge is on it");
         near(out[0], 1, "the right edge");
         headset.headAt[0] = 0.5f;
-        check(HeadsetRoom.onPanel(headset, new float[] {0f, 0f, -4f}, 16f / 9f, out), "seen from the side");
+        check(HeadsetRoom.onPanel(headset, headset.headAt, new float[] {0f, 0f, -4f}, 16f / 9f, out), "seen from the side");
         near(out[0], 0.25 / 1.4, "a place behind the panel is on it where the line to it goes through");
-        check(!HeadsetRoom.onPanel(headset, new float[] {0f, 0f, 3f}, 16f / 9f, out), "a place behind the head is not");
+        check(!HeadsetRoom.onPanel(headset, headset.headAt, new float[] {0f, 0f, 3f}, 16f / 9f, out), "a place behind the head is not");
     }
 
     private static void headStartsStructsAreReadAndWrittenWhereItHasThem() {
@@ -460,6 +518,7 @@ final class HeadsetTests {
             check(out.panelTurn[0] == 132 && out.panelWidth == 148 && out.panelDistance == 152 && out.aimLeft == 156 && out.aimRight == 160, "the panel and the aim's reach");
             Headset.Pictures shown = new Headset.Pictures();
             shown.frame = 5;
+            shown.hudFrame = 4;
             shown.left = 1;
             shown.right = 2;
             shown.eyeWidth = 3;
@@ -473,11 +532,12 @@ final class HeadsetTests {
             MemorySegment to = arena.allocate(HeadsetLink.PICTURES_BYTES, 8);
             HeadsetLink.write(shown, to);
             int[] wanted = {1, 2, 3, 4, 6, 7, 8, HeadsetLink.AIM | HeadsetLink.HUD_ALPHA_SQUARED};
-            check(to.get(ValueLayout.JAVA_LONG, 0) == 5, "the frame shown");
+            check(HeadsetLink.PICTURES_BYTES == 64, "the size of the pictures");
+            check(to.get(ValueLayout.JAVA_LONG, 0) == 5 && to.get(ValueLayout.JAVA_LONG, 8) == 4, "the frame shown and the HUD's");
             for (int i = 0; i < wanted.length; i++) {
-                check(to.get(ValueLayout.JAVA_INT, 8 + 4L * i) == wanted[i], "number " + i + " of the pictures");
+                check(to.get(ValueLayout.JAVA_INT, 16 + 4L * i) == wanted[i], "number " + i + " of the pictures");
             }
-            check(to.get(ValueLayout.JAVA_FLOAT, 48) == -9f && to.get(ValueLayout.JAVA_FLOAT, 52) == 0.5f, "the aim and its ring");
+            check(to.get(ValueLayout.JAVA_FLOAT, 56) == -9f && to.get(ValueLayout.JAVA_FLOAT, 60) == 0.5f, "the aim and its ring");
         }
     }
 }

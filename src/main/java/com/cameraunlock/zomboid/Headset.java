@@ -62,6 +62,8 @@ interface Headset {
     final class Pictures {
         /** Headset.Frame.frame of what the eyes were drawn from, or 0 for a flat picture, which is screen alone. */
         long frame;
+        /** Headset.Frame.frame of the one whose panel what the HUD marks in the world was laid out by. Not read in a flat picture. */
+        long hudFrame;
         int left, right, eyeWidth, eyeHeight;
         /** The HUD over nothing, or the whole screen of a flat picture. */
         int screen, screenWidth, screenHeight;

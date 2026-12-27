@@ -32,6 +32,8 @@ final class HeadsetRoom {
     static final class Stands {
         /** Whether the frame is drawn for a headset's eyes. */
         boolean drawn;
+        /** Headset.Frame.frame of the one the frame was made by, and what the HUD marks in the world laid out by. */
+        long madeBy;
         /** The room: at the character's eyes, level but for the vehicle sat in, facing bodyYaw. */
         final ViewCamera.Pose room = new ViewCamera.Pose();
         float bodyYaw, aimYaw, aimPitch;
@@ -178,9 +180,11 @@ final class HeadsetRoom {
 
     /**
      * Where a place in the room is seen on the HUD's panel from the head: across and up it, -1 to 1 from edge to edge.
-     * False with the panel not in the way of it.
+     * False with the panel not in the way of it. The picture has the place seen from heldAt, where the walls let the head be.
      */
-    static boolean onPanel(Headset.Frame headset, float[] place, float shape, float[] out) {
+    static boolean onPanel(Headset.Frame headset, float[] heldAt, float[] seen, float shape, float[] out) {
+        float[] place = seen.clone();
+        asSeen(place, headset.headAt, heldAt);
         float[] turn = headset.panelTurn, right = new float[3], up = new float[3], back = new float[3];
         axes(turn, right, up, back);
         float far = headset.panelDistance;

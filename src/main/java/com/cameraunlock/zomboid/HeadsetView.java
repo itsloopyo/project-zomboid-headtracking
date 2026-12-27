@@ -61,13 +61,13 @@ public final class HeadsetView {
 
     // Render thread.
     static Headset headset;
-    static Search search = new Search();
+    static Search search = new Search(HeadsetLink::isThere, HeadsetLink::find);
     private static int state = Headset.OFF;
     private static final Headset.Frame frame = new Headset.Frame();
     private static long begunAt;
     static boolean begun;
     private static boolean worldDrawn, worldShown;
-    private static final Headset.Pictures pictures = new Headset.Pictures();
+    static final Headset.Pictures pictures = new Headset.Pictures();
     private static final HeadsetRoom.EyePicture[] eyes = {new HeadsetRoom.EyePicture(), new HeadsetRoom.EyePicture()};
     private static final int[] eyeTexture = new int[2], eyeTarget = new int[2];
     private static int eyeWide, eyeHigh, screenTexture, screenTarget, screenWide, screenHigh;
@@ -82,11 +82,18 @@ public final class HeadsetView {
     /** Looks for HeadStart's DLL, which may come into the game after the mod has, until it is there. */
     static final class Search {
         static final long AGAIN_NANOS = 3_000_000_000L;
+        private final BooleanSupplier isThere;
+        private final Supplier<Headset> find;
         private boolean begun, over;
         private long lookedAt;
 
+        Search(BooleanSupplier isThere, Supplier<Headset> find) {
+            this.isThere = isThere;
+            this.find = find;
+        }
+
         /** The headset, or null while there is none. Once HeadStart is there it is asked once, whatever it then has. */
-        Headset look(long now, BooleanSupplier isThere, Supplier<Headset> find) {
+        Headset look(long now) {
             if (over || begun && now - lookedAt < AGAIN_NANOS) {
                 return null;
             }
@@ -99,6 +106,37 @@ public final class HeadsetView {
         }
     }
 
+    /**
+     * The last frames begun, which are the ones HeadStart still knows. It leaves out a whole picture whose HUD belongs to
+     * an older one, and the HUD of a slow game is older while its last frame is drawn again and again.
+     */
+    static final class Lately {
+        static final int KEPT = 6;
+        private final long[] begun = new long[KEPT];
+        private int next;
+
+        void began(long frame) {
+            begun[next] = frame;
+            next = (next + 1) % KEPT;
+        }
+
+        /** The frame itself while it is known, or else the oldest that is. */
+        long nearest(long frame) {
+            long oldest = 0L;
+            for (int i = 0; i < KEPT; i++) {
+                long one = begun[(next + i) % KEPT];
+                if (one != 0L && one == frame) {
+                    return frame;
+                }
+                if (oldest == 0L) {
+                    oldest = one;
+                }
+            }
+            return oldest;
+        }
+    }
+
+    static final Lately lately = new Lately();
     private static boolean scriptedAsked;
 
     private static Headset look() {
@@ -109,7 +147,7 @@ public final class HeadsetView {
                 return scripted;
             }
         }
-        return search.look(System.nanoTime(), HeadsetLink::isThere, HeadsetLink::find);
+        return search.look(System.nanoTime());
     }
 
     static boolean up(int state) {
@@ -187,6 +225,7 @@ public final class HeadsetView {
         begun = takesPictures(state);
         worldDrawn = false;
         if (state == Headset.WORLD) {
+            lately.began(frame.frame);
             synchronized (told) {
                 told.set(frame);
             }
@@ -309,8 +348,10 @@ public final class HeadsetView {
      * @param view   whose world it is
      * @param placed where everything stood for them
      * @param along  how far along the aim what it hits is, in tiles, or below 0 for no mark
+     * @param madeBy which of the headset's frames the HUD was laid out by
      */
-    static void drew(View view, HeadsetRoom.Placed placed, float along) {
+    static void drew(View view, HeadsetRoom.Placed placed, float along, long madeBy) {
+        pictures.hudFrame = lately.nearest(madeBy);
         worldDrawn = true;
         drawnFor = view;
         drawnFrom.set(placed.middle);

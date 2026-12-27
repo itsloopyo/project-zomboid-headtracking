@@ -22,12 +22,12 @@ final class HeadsetLink implements Headset {
     /** The version of the interface this is written for: any later one still has it. */
     static final int VERSION = 1;
 
-    static final int FRAME_BYTES = 168, EYE_BYTES = 44, PICTURES_BYTES = 56;
+    static final int FRAME_BYTES = 168, EYE_BYTES = 44, PICTURES_BYTES = 64;
     private static final int FRAME_WIDTH = 8, FRAME_HEIGHT = 12, FRAME_HEAD_AT = 16, FRAME_HEAD_TURN = 28, FRAME_EYES = 44, FRAME_PANEL_TURN = 132,
             FRAME_PANEL_WIDTH = 148, FRAME_PANEL_DISTANCE = 152, FRAME_AIM_LEFT = 156, FRAME_AIM_RIGHT = 160;
     private static final int EYE_AT = 0, EYE_TURN = 12, EYE_LEFT = 28, EYE_RIGHT = 32, EYE_UP = 36, EYE_DOWN = 40;
-    private static final int PICTURES_LEFT = 8, PICTURES_RIGHT = 12, PICTURES_EYE_WIDTH = 16, PICTURES_EYE_HEIGHT = 20, PICTURES_SCREEN = 24,
-            PICTURES_SCREEN_WIDTH = 28, PICTURES_SCREEN_HEIGHT = 32, PICTURES_FLAGS = 36, PICTURES_AIM = 40, PICTURES_RING = 52;
+    private static final int PICTURES_HUD_FRAME = 8, PICTURES_LEFT = 16, PICTURES_RIGHT = 20, PICTURES_EYE_WIDTH = 24, PICTURES_EYE_HEIGHT = 28, PICTURES_SCREEN = 32,
+            PICTURES_SCREEN_WIDTH = 36, PICTURES_SCREEN_HEIGHT = 40, PICTURES_FLAGS = 44, PICTURES_AIM = 48, PICTURES_RING = 60;
     static final int AIM = 1, HUD_ALPHA_SQUARED = 2;
     private static final int BUSY = 0, TAKEN = 1;
 
@@ -168,6 +168,7 @@ final class HeadsetLink implements Headset {
 
     static void write(Pictures shown, MemorySegment to) {
         to.set(ValueLayout.JAVA_LONG, 0, shown.frame);
+        to.set(ValueLayout.JAVA_LONG, PICTURES_HUD_FRAME, shown.hudFrame);
         to.set(INT, PICTURES_LEFT, shown.left);
         to.set(INT, PICTURES_RIGHT, shown.right);
         to.set(INT, PICTURES_EYE_WIDTH, shown.eyeWidth);

@@ -3288,6 +3288,7 @@ public final class FirstPerson {
 
     /** Hands the frame what its pictures are placed by. */
     private void stand(BaseVehicle vehicle, HeadsetRoom.Stands stands) {
+        stands.madeBy = headset.frame;
         stands.room.set(room);
         stands.bodyYaw = roomYaw;
         stands.aimYaw = yaw;
@@ -3339,8 +3340,7 @@ public final class FirstPerson {
     /** Where on the HUD's panel a place in the world is seen from the head, or false where the panel is not in the way of it. */
     private boolean onPanel(int index, float x, float y, float up, float[] ndc) {
         HeadsetRoom.inRoom(room, x, y, up, aimedPlace);
-        HeadsetRoom.asSeen(aimedPlace, headset.headAt, leaned);
-        return HeadsetRoom.onPanel(headset, aimedPlace, panelShape(index), ndc);
+        return HeadsetRoom.onPanel(headset, leaned, aimedPlace, panelShape(index), ndc);
     }
 
     /** The HUD's panel as a picture: seen from the room's middle, where it faces. */
