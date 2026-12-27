@@ -22,8 +22,8 @@ import org.lwjgl.opengl.GL15;
  * and metres right, up and back), `sway DEGREES SECONDS` (the head going round by that and back on top) and `save PREFIX`
  * (what is shown next is written to PREFIX-left.png, -right.png and -screen.png, once for each name).
  *
- * With -Dcameraunlock.zomboid.headstart=DLL in its place, HeadStart's own DLL is loaded into the game from there, as
- * HeadStart would have done before it started the mod, and its headset is the one the game is drawn for.
+ * `link DLL` loads HeadStart's own DLL into the game from there, as HeadStart would have done, and from then on its headset
+ * is the one the game is drawn for, and the file is read no more.
  */
 final class DevHeadset implements Headset {
     private static final int GL_TEXTURE_2D = 0x0DE1, GL_RGBA = 0x1908, GL_UNSIGNED_BYTE = 0x1401, GL_PIXEL_PACK_BUFFER = 0x88EB,
@@ -46,20 +46,26 @@ final class DevHeadset implements Headset {
     }
 
     static Headset scripted() {
-        String headStarts = System.getProperty("cameraunlock.zomboid.headstart");
-        if (headStarts != null) {
-            loadHeadStarts(headStarts);
-            return null;
-        }
         String file = System.getProperty("cameraunlock.zomboid.headset");
         return file == null ? null : new DevHeadset(Path.of(file));
     }
 
     @SuppressWarnings("restricted")
-    private static void loadHeadStarts(String library) {
+    private static Headset linkedTo(String library) {
         System.load(library);
         Log.info("loaded HeadStart's " + library);
+        if (!HeadsetLink.isThere()) {
+            throw new IllegalStateException("HeadStart's DLL is loaded and not found: " + library);
+        }
+        Headset link = HeadsetLink.find();
+        if (link == null) {
+            throw new IllegalStateException("no VR in " + library);
+        }
+        return link;
     }
+
+    /** HeadStart's own headset, once the script has gone over to it. */
+    private Headset link;
 
     private void read() {
         try {
@@ -93,6 +99,7 @@ final class DevHeadset implements Headset {
                         swaySeconds = Double.parseDouble(said[2]);
                     }
                     case "save" -> save = said[1];
+                    case "link" -> link = linkedTo(said[1]);
                     default -> throw new IllegalArgumentException(script + ": " + line);
                 }
             }
@@ -104,7 +111,12 @@ final class DevHeadset implements Headset {
 
     @Override
     public int begin(Frame out) {
-        read();
+        if (link == null) {
+            read();
+        }
+        if (link != null) {
+            return link.begin(out);
+        }
         if (state != WORLD && state != FLAT) {
             return state;
         }
@@ -177,6 +189,10 @@ final class DevHeadset implements Headset {
 
     @Override
     public void show(Pictures pictures) {
+        if (link != null) {
+            link.show(pictures);
+            return;
+        }
         shown++;
         long now = System.nanoTime();
         if (now - shownFrom > 5_000_000_000L) {
@@ -233,11 +249,19 @@ final class DevHeadset implements Headset {
 
     @Override
     public void end() {
+        if (link != null) {
+            link.end();
+            return;
+        }
         Log.info("scripted headset: no more pictures");
     }
 
     @Override
     public void cannotBe(String why) {
+        if (link != null) {
+            link.cannotBe(why);
+            return;
+        }
         state = FAILED;
     }
 }

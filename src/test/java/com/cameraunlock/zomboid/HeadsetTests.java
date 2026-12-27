@@ -30,6 +30,110 @@ final class HeadsetTests {
         theMarkIsWhereTheCleanAimIs();
         aFrameIsForTheWindowUntilSaidOtherwise();
         theMarkIsOnTheShotWithTheLeanHeldBack();
+        headStartIsLookedForUntilItIsThere();
+        aLinkThatThrowsLeavesTheGameWithoutVr();
+    }
+
+    private static void headStartIsLookedForUntilItIsThere() {
+        HeadsetView.Search search = new HeadsetView.Search();
+        int[] looked = new int[1], asked = new int[1];
+        boolean[] there = new boolean[1];
+        java.util.function.LongFunction<Headset> at = now -> search.look(now, () -> {
+            looked[0]++;
+            return there[0];
+        }, () -> {
+            asked[0]++;
+            return null;
+        });
+        long again = HeadsetView.Search.AGAIN_NANOS;
+        at.apply(-5L);
+        at.apply(again - 10L);
+        check(looked[0] == 1, "not looked for at every picture");
+        at.apply(again);
+        check(looked[0] == 2 && asked[0] == 0, "looked for again while it is not there");
+        there[0] = true;
+        at.apply(2 * again);
+        at.apply(4 * again);
+        check(looked[0] == 3 && asked[0] == 1, "found, it is asked once, with no VR in it either");
+
+        HeadsetView.Search threw = new HeadsetView.Search();
+        try {
+            threw.look(0L, () -> true, () -> {
+                throw new IllegalStateException("no such function");
+            });
+            check(false, "what finding it threw is not kept quiet");
+        } catch (IllegalStateException expected) {
+            check(threw.look(9 * again, () -> true, () -> new Thrower("")) == null, "and it is not looked for again");
+        }
+    }
+
+    /** A headset one of whose calls throws, by name. */
+    private static final class Thrower implements Headset {
+        private final String at;
+        private int ended, state = WAITING;
+
+        Thrower(String at) {
+            this.at = at;
+        }
+
+        private void does(String what) {
+            if (at.contains(what)) {
+                throw new IllegalStateException(what);
+            }
+        }
+
+        @Override
+        public int begin(Frame out) {
+            does("begin");
+            return state;
+        }
+
+        @Override
+        public void show(Pictures pictures) {}
+
+        @Override
+        public void end() {
+            ended++;
+            does("end");
+        }
+
+        @Override
+        public void cannotBe(String why) {
+            does("cannotBe");
+        }
+    }
+
+    private static void aLinkThatThrowsLeavesTheGameWithoutVr() {
+        HeadsetView.Search before = HeadsetView.search;
+        try {
+            for (String at : new String[] {"begin", "end", "cannotBe", "begin end"}) {
+                Thrower thrower = new Thrower(at);
+                HeadsetView.search = new HeadsetView.Search();
+                HeadsetView.headset = thrower;
+                HeadsetView.begun = false;
+                if (at.equals("cannotBe")) {
+                    HeadsetView.refused = "a test";
+                } else if (at.equals("end")) {
+                    HeadsetView.begin();
+                    check(HeadsetView.headset == thrower, "it is taken up while it waits");
+                    // VR is switched off.
+                    thrower.state = Headset.OFF;
+                    HeadsetView.begun = false;
+                }
+                HeadsetView.begin();
+                check(HeadsetView.headset == null && !HeadsetView.isUp() && !HeadsetView.inWorld(), at + " threw, and the game goes on without the headset");
+                int ended = thrower.ended;
+                HeadsetView.begin();
+                check(HeadsetView.headset == null && thrower.ended == ended, at + ": and it is not taken up again");
+                HeadsetView.refused = null;
+                HeadsetView.refusedTold = false;
+            }
+        } finally {
+            HeadsetView.closing();
+            HeadsetView.search = before;
+            HeadsetView.refused = null;
+            HeadsetView.refusedTold = false;
+        }
     }
 
     /** The mark was 5.7 degrees off what the aim met: the picture's head was held off a wall and the headset's was not. */

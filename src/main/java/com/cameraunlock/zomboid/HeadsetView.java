@@ -1,6 +1,8 @@
 package com.cameraunlock.zomboid;
 
 import java.nio.ByteBuffer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -58,22 +60,57 @@ public final class HeadsetView {
     private HeadsetView() {}
 
     // Render thread.
-    private static Headset headset;
-    private static boolean lookedFor;
+    static Headset headset;
+    static Search search = new Search();
     private static int state = Headset.OFF;
     private static final Headset.Frame frame = new Headset.Frame();
     private static long begunAt;
-    private static boolean begun, worldDrawn, worldShown;
+    static boolean begun;
+    private static boolean worldDrawn, worldShown;
     private static final Headset.Pictures pictures = new Headset.Pictures();
     private static final HeadsetRoom.EyePicture[] eyes = {new HeadsetRoom.EyePicture(), new HeadsetRoom.EyePicture()};
     private static final int[] eyeTexture = new int[2], eyeTarget = new int[2];
     private static int eyeWide, eyeHigh, screenTexture, screenTarget, screenWide, screenHigh;
-    private static boolean pacedByHeadset, refusedTold;
+    private static boolean pacedByHeadset;
+    static boolean refusedTold;
 
     // Told by the render thread, read by the logic thread.
     private static final Headset.Frame told = new Headset.Frame();
     private static volatile int toldState = Headset.OFF;
-    private static volatile String refused;
+    static volatile String refused;
+
+    /** Looks for HeadStart's DLL, which may come into the game after the mod has, until it is there. */
+    static final class Search {
+        static final long AGAIN_NANOS = 3_000_000_000L;
+        private boolean begun, over;
+        private long lookedAt;
+
+        /** The headset, or null while there is none. Once HeadStart is there it is asked once, whatever it then has. */
+        Headset look(long now, BooleanSupplier isThere, Supplier<Headset> find) {
+            if (over || begun && now - lookedAt < AGAIN_NANOS) {
+                return null;
+            }
+            begun = true;
+            lookedAt = now;
+            // Nor is it looked for again where looking threw.
+            over = true;
+            over = isThere.getAsBoolean();
+            return over ? find.get() : null;
+        }
+    }
+
+    private static boolean scriptedAsked;
+
+    private static Headset look() {
+        if (!scriptedAsked) {
+            scriptedAsked = true;
+            Headset scripted = DevHeadset.scripted();
+            if (scripted != null) {
+                return scripted;
+            }
+        }
+        return search.look(System.nanoTime(), HeadsetLink::isThere, HeadsetLink::find);
+    }
 
     static boolean up(int state) {
         return state == Headset.FLAT || state == Headset.WORLD;
@@ -125,15 +162,19 @@ public final class HeadsetView {
         if (begun && System.nanoTime() - begunAt < STALE_NANOS) {
             return;
         }
-        if (!lookedFor) {
-            lookedFor = true;
-            headset = DevHeadset.scripted();
-            if (headset == null) {
-                headset = HeadsetLink.find();
-            }
+        try {
+            beginNext();
+        } catch (RuntimeException | LinkageError thrown) {
+            broke(thrown);
         }
+    }
+
+    private static void beginNext() {
         if (headset == null) {
-            return;
+            headset = look();
+            if (headset == null) {
+                return;
+            }
         }
         if (refused != null && !refusedTold) {
             refusedTold = true;
@@ -141,12 +182,7 @@ public final class HeadsetView {
             headset.cannotBe(refused);
         }
         int before = state;
-        try {
-            state = headset.begin(frame);
-        } catch (RuntimeException thrown) {
-            broke(thrown);
-            return;
-        }
+        state = headset.begin(frame);
         begunAt = System.nanoTime();
         begun = takesPictures(state);
         worldDrawn = false;
@@ -173,9 +209,20 @@ public final class HeadsetView {
     }
 
     /** The link to the headset threw, and would at every picture: the game goes on without it. */
-    private static void broke(RuntimeException thrown) {
+    private static void broke(Throwable thrown) {
+        search.over = true;
+        if (headset != null) {
+            try {
+                headset.end();
+            } catch (RuntimeException | LinkageError again) {
+                if (again != thrown) {
+                    thrown.addSuppressed(again);
+                }
+            }
+            headset = null;
+        }
         Log.error("no VR until the game is started again: the headset's link failed", thrown);
-        takeDown();
+        letGo();
         state = toldState = Headset.FAILED;
         begun = worldDrawn = worldShown = false;
         pace(false);
@@ -183,21 +230,18 @@ public final class HeadsetView {
 
     /** The game has drawn its last picture, and lets go of the OpenGL context next (RenderThread.renderLoop). */
     public static void closing() {
+        search.over = true;
         if (headset != null && takesPictures(state)) {
-            takeDown();
-        }
-        state = toldState = Headset.OFF;
-        begun = false;
-    }
-
-    private static void takeDown() {
-        try {
-            headset.end();
-        } catch (RuntimeException thrown) {
-            Log.error("the headset's link could not be closed", thrown);
+            try {
+                headset.end();
+            } catch (RuntimeException | LinkageError thrown) {
+                Log.error("the headset's link could not be closed", thrown);
+            }
+            letGo();
         }
         headset = null;
-        letGo();
+        state = toldState = Headset.OFF;
+        begun = false;
     }
 
     private static boolean marking;
@@ -387,7 +431,7 @@ public final class HeadsetView {
             GL30.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawTo);
             GL30.glBindFramebuffer(GL_READ_FRAMEBUFFER, readFrom);
             headset.show(pictures);
-        } catch (RuntimeException thrown) {
+        } catch (RuntimeException | LinkageError thrown) {
             broke(thrown);
         } finally {
             GL30.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawTo);
@@ -477,16 +521,20 @@ public final class HeadsetView {
 
     private static void letGoOfEyes() {
         for (int i = 0; i < 2; i++) {
-            GL30.glDeleteFramebuffers(eyeTarget[i]);
-            GL11.glDeleteTextures(eyeTexture[i]);
+            if (eyeTexture[i] != 0) {
+                GL30.glDeleteFramebuffers(eyeTarget[i]);
+                GL11.glDeleteTextures(eyeTexture[i]);
+            }
             eyeTarget[i] = eyeTexture[i] = 0;
         }
         eyeWide = eyeHigh = 0;
     }
 
     private static void letGoOfScreen() {
-        GL30.glDeleteFramebuffers(screenTarget);
-        GL11.glDeleteTextures(screenTexture);
+        if (screenTexture != 0) {
+            GL30.glDeleteFramebuffers(screenTarget);
+            GL11.glDeleteTextures(screenTexture);
+        }
         screenTarget = screenTexture = screenWide = screenHigh = 0;
     }
 }

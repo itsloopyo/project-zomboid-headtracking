@@ -50,20 +50,37 @@ final class HeadsetLink implements Headset {
         return linker.downcallHandle(library.find(name).orElseThrow(() -> new IllegalStateException(LIBRARY + " has no " + name)), says);
     }
 
-    /** HeadStart's headset, or null where the mod was started without a HeadStart that has one. */
-    static Headset find() {
+    /** Kernel32's GetModuleHandleW and what it is asked for, made at the first asking and kept. */
+    private static MethodHandle loaded;
+    private static MemorySegment libraryName;
+
+    private static MemorySegment module() {
         if (!System.getProperty("os.name").startsWith("Windows")) {
-            return null;
+            return MemorySegment.NULL;
         }
+        if (loaded == null) {
+            libraryName = Arena.global().allocateFrom(LIBRARY, StandardCharsets.UTF_16LE);
+            loaded = function(Linker.nativeLinker(), SymbolLookup.libraryLookup("kernel32", Arena.global()), "GetModuleHandleW", FunctionDescriptor.of(POINTER, POINTER));
+        }
+        try {
+            return (MemorySegment) loaded.invokeExact(libraryName);
+        } catch (Throwable thrown) {
+            throw new IllegalStateException("GetModuleHandleW could not be called", thrown);
+        }
+    }
+
+    /** Whether HeadStart's DLL is in the game, whatever its version. */
+    static boolean isThere() {
+        return module().address() != 0L;
+    }
+
+    /** The headset of the HeadStart that isThere, or null where it has none for this mod. */
+    static Headset find() {
         Linker linker = Linker.nativeLinker();
         try (Arena arena = Arena.ofConfined()) {
             SymbolLookup windows = SymbolLookup.libraryLookup("kernel32", arena);
-            MethodHandle loaded = function(linker, windows, "GetModuleHandleW", FunctionDescriptor.of(POINTER, POINTER));
             MethodHandle procedure = function(linker, windows, "GetProcAddress", FunctionDescriptor.of(POINTER, POINTER, POINTER));
-            MemorySegment module = (MemorySegment) loaded.invokeExact(arena.allocateFrom(LIBRARY, StandardCharsets.UTF_16LE));
-            if (module.address() == 0L) {
-                return null;
-            }
+            MemorySegment module = module();
             SymbolLookup library = name -> {
                 try (Arena named = Arena.ofConfined()) {
                     MemorySegment at = (MemorySegment) procedure.invokeExact(module, named.allocateFrom(name));
