@@ -91,20 +91,35 @@ final class InteractLabel {
      * @param x across the player's screen to the reticle, in pixels
      * @param y down it
      * @param height the player's screen's height, in pixels
+     * @param inHeadset whether that screen is the HUD's panel in a headset, where the game's small letters are too small to read
      */
-    void draw(int x, int y, int height) {
+    void draw(int x, int y, int height, boolean inHeadset) {
         String text = fade.text();
         float alpha = fade.alpha();
         if (text == null || alpha == 0f) {
             return;
         }
         float unit = (float) height / DESIGN_HEIGHT;
+        UIFont font = inHeadset ? headsetFont(height) : UIFont.Small;
         double top = y + BELOW * unit, edge = Math.max(1f, EDGE * unit);
         // The words drawn dark a pixel off each way under the white, so they read on a pale wall as well as at night.
         for (int i = 0; i < 4; i++) {
-            TextManager.instance.DrawStringCentre(UIFont.Small, x + (i % 2 == 0 ? -edge : edge), top + (i < 2 ? -edge : edge), text, 0.0, 0.0, 0.0, 0.75 * alpha);
+            TextManager.instance.DrawStringCentre(font, x + (i % 2 == 0 ? -edge : edge), top + (i < 2 ? -edge : edge), text, 0.0, 0.0, 0.0, 0.75 * alpha);
         }
-        TextManager.instance.DrawStringCentre(UIFont.Small, x, top, text, 1.0, 1.0, 0.95, alpha);
+        TextManager.instance.DrawStringCentre(font, x, top, text, 1.0, 1.0, 0.95, alpha);
+    }
+
+    /** A line at least this much of the screen's height has letters of about half a degree and more in a headset. */
+    private static final float READABLE = 0.03f;
+
+    /** The game's smallest font that can be read on the HUD's panel, or its largest of the three. */
+    private static UIFont headsetFont(int height) {
+        for (UIFont font : new UIFont[] {UIFont.Small, UIFont.Medium}) {
+            if (TextManager.instance.getFontHeight(font) >= READABLE * height) {
+                return font;
+            }
+        }
+        return UIFont.Large;
     }
 
     private static boolean same(CentreUse.Use a, CentreUse.Use b) {

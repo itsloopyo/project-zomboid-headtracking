@@ -826,7 +826,7 @@ public final class FirstPerson {
      */
     void afterWorldText(int index) {
         if (lookCaptured() && reticleOnScreen) {
-            view.interactLabel.draw(reticleX, reticleY, IsoCamera.getScreenHeight(index));
+            view.interactLabel.draw(reticleX, reticleY, IsoCamera.getScreenHeight(index), inHeadset);
             view.quickLoot.panel.draw(reticleX, reticleY, IsoCamera.getScreenWidth(index), IsoCamera.getScreenHeight(index));
             view.quickActions.panel.draw(reticleX, reticleY, IsoCamera.getScreenWidth(index), IsoCamera.getScreenHeight(index));
         }
