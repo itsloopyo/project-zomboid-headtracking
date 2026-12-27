@@ -63,6 +63,8 @@ final class HeadsetTests {
         check(source("WorldScene.java").contains("HeadsetView.drew(view,standsAt,MarkDepth.chosen(stands.along,view.pipeline.markDepth.along,FirstPerson.FAR_MARK),stands.madeBy);"),
                 "the mark is drawn at the depth chosen");
         check(source("Pipeline.java").contains("if(eyes!=null&&first){markDepth.ask(sceneDepth,camera,aimShown,"), "the picture is asked for it, once a picture and in a headset alone");
+        String shaders = source("PipelineShaders.java");
+        check(shaders.contains("if(uSunTaps.y<-0.5)") && source("Pipeline.java").contains("to.set(\"uSunTaps\",fewerTaps?1f:0f,eyes!=null?-1f:"), "both eyes sift by the place and not the pixel");
         check(source("Pipeline.java").contains("shadedAndLit&&!seated&&eyes==null){drawDust("), "no dust in a headset, where a clear sky was full of white points");
         check(source("Pipeline.java").contains("ownTone&&eyes==null?style.sharpen:0f"), "an eye's picture, which is not steadied, is not sharpened for it");
     }

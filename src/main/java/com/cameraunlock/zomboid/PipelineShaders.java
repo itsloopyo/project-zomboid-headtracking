@@ -966,7 +966,7 @@ final class PipelineShaders {
             // x 1 where the shadow maps are not drawn sharp: a soft edge is asked of half the samples, and
             // grass and crowns, whose shade is mostly their own, of none for its width. y is the frame's
             // number of 64 to turn the samples' spiral by, where the frames are mixed and smooth the grain
-            // away, and 0 elsewhere.
+            // away, -1 in a headset, for sifted, and 0 elsewhere. A uniform of its own for that would raise GlFloor's floor.
             uniform vec2 uSunTaps;
             // For sunAsked: how much height a texel of the near sun map and of the far one spans under a
             // level sheet, which is a texel times the cosine of the sun's elevation; how many texels of its
@@ -1398,6 +1398,13 @@ final class PipelineShaders {
             // and still: drawn as a new set of pixels each frame it sparkled, with no frames
             // blended to make one veil of them.
             float sifted() {
+                if (uSunTaps.y < -0.5) {
+                    // Told by the place on the thing and not by the pixel, for both eyes to see one veil: two, each its
+                    // own pixels, glitter. The cells are one to two pixels, half a cell off the grid that walls stand on.
+                    float cell = exp2(ceil(log2(clamp(0.7 * length(fwidth(vWorld)), 0.0078125, 4.0))));
+                    vec3 on = mod(floor(vWorld / cell + 0.5), 1024.0);
+                    return fract(52.9829189 * fract(dot(on, vec3(0.06711056, 0.00583715, 0.03412379))));
+                }
                 return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             }
 
