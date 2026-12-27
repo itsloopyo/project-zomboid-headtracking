@@ -108,7 +108,7 @@ final class AimBlurTests {
     private static void theBlurIsDrawnAfterTheSteadyingAndNotInLow() {
         String pipeline = source("Pipeline.java").replaceAll("\\s+", "");
         int steadied = pipeline.indexOf("drawSteady(camera,tanHalfFieldOfView,aspect,near,far);");
-        int blurred = pipeline.indexOf("if(eyes==null){frameColor=aimBlur.draw(view,frameColor,sceneDepth,width,height,tanHalfFieldOfView,near,far,frameNanos);}if(first){meter();}");
+        int blurred = pipeline.indexOf("if(eyes==null){frameColor=aimBlur.draw(view,frameColor,sceneDepth,width,height,tanHalfFieldOfView,near,far,frameNanos);}meter();if(first){readMeter();}");
         int developed = pipeline.indexOf("drawDeveloped(camera,state,tanHalfFieldOfView,aspect,exposure,near,far,fogStart,fogEnd);");
         check(steadied >= 0 && blurred > steadied && developed > blurred, "blurred after the frames are steadied, and before the meter, the glow and the develop read the picture");
         String blur = source("AimBlur.java").replaceAll("\\s+", "");

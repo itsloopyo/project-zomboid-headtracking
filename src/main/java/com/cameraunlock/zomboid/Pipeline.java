@@ -1807,8 +1807,9 @@ final class Pipeline {
             if (eyes == null) {
                 frameColor = aimBlur.draw(view, frameColor, sceneDepth, width, height, tanHalfFieldOfView, near, far, frameNanos);
             }
+            meter();
             if (first) {
-                meter();
+                readMeter();
             }
         }
         if (surroundingsShown && first) {
@@ -5493,10 +5494,8 @@ final class Pipeline {
     }
 
     /**
-     * Meters the picture before its exposure into meterColor, has the card halve it down for the
-     * develop pass, and asks for the whole of it into the next of the meter's buffers. The buffer
-     * asked for METER_READS - 1 frames before is read if the card has filled it, into Develop and
-     * meteredLight.
+     * Meters the picture before its exposure into meterColor, and has the card halve it down for the develop pass, which
+     * reads it by place in the picture: each of a headset's eyes has its own, and the exposure is the first's for both.
      */
     private void meter() {
         GL30.glBindFramebuffer(GL_FRAMEBUFFER, meterTarget);
@@ -5508,6 +5507,15 @@ final class Pipeline {
         quad();
         GL11.glBindTexture(GL_TEXTURE_2D, meterColor);
         GL30.glGenerateMipmap(GL_TEXTURE_2D);
+    }
+
+    /**
+     * Asks for the whole of what was metered last into the next of the meter's buffers. The buffer
+     * asked for METER_READS - 1 frames before is read if the card has filled it, into Develop and
+     * meteredLight.
+     */
+    private void readMeter() {
+        GL11.glBindTexture(GL_TEXTURE_2D, meterColor);
         // A buffer is asked for again only once it has been read. Asking over one the card has not
         // filled yet threw that reading away, and with the card more than METER_READS - 1 frames
         // behind (a still view) every reading went that way, so the eye held its last exposure
@@ -5702,12 +5710,12 @@ final class Pipeline {
         develop.set("uGrain", superResolving || eyes != null ? 0f : 1f);
         develop.set("uLow", (float) levelWidth[0], (float) levelHeight[0]);
         develop.set("uExposure", exposure);
-        Style.Fade style = styleFade.toward(Style.of(view.index), System.nanoTime());
+        Style.Fade style = styleFade.toward(Style.of(view.index), frameNanos);
         // The game's own view drawn from overhead, and Low, which is the game's look, are developed as they always were.
         boolean ownTone = !overhead && !Quality.plain(view.index) && !WITHOUT.contains("tone");
         boolean granTurismo = ownTone && Part.GRAN_TURISMO_TONE_MAPPING.on();
         float cover = Math.max(state.coverSeen(), state.rain);
-        developed.settle(exposure, ownTone ? style.levels : 0f, state.night, state.fog, ownTone && !WITHOUT.contains("balance") ? 1f - state.outdoors : 0f, granTurismo, System.nanoTime());
+        developed.settle(exposure, ownTone ? style.levels : 0f, state.night, state.fog, ownTone && !WITHOUT.contains("balance") ? 1f - state.outdoors : 0f, granTurismo, frameNanos);
         develop.set("uBalance", ownTone ? developed.balanceRed() : 1f, ownTone ? developed.balanceBlue() : 1f);
         float middle = developed.middle();
         boolean local = ownTone && !Float.isNaN(middle);

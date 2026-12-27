@@ -380,6 +380,8 @@ final class HeadsetTests {
     }
 
     private static void eachEyesAirIsItsOwn() {
+        check(source("Pipeline.java").contains("}meter();if(first){readMeter();}"), "each eye is developed by the light round each place in its own picture: by the other eye's, one leg in a seat was twice as bright in one eye");
+        check(source("Pipeline.java").contains("granTurismo,frameNanos);"), "and by the same levels, which move on once a picture");
         check(source("Pipeline.java").contains("\"uAirKept\",eyes==null&&airKeptFrame==frameNumber-1?"), "no eye's lit air is mixed with the other's");
     }
 
