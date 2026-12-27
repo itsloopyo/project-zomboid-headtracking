@@ -32,26 +32,9 @@ final class HeadsetTests {
         Checks.run("theMarkIsOnTheShotWithTheLeanHeldBack", HeadsetTests::theMarkIsOnTheShotWithTheLeanHeldBack);
         Checks.run("headStartIsLookedForUntilItIsThere", HeadsetTests::headStartIsLookedForUntilItIsThere);
         Checks.run("aLinkThatThrowsLeavesTheGameWithoutVr", HeadsetTests::aLinkThatThrowsLeavesTheGameWithoutVr);
-        Checks.run("anOldHudKeepsToAFrameHeadStartKnows", HeadsetTests::anOldHudKeepsToAFrameHeadStartKnows);
         Checks.run("aSearchThatThrowsIsNotMadeAgain", HeadsetTests::aSearchThatThrowsIsNotMadeAgain);
         Checks.run("aLabelIsOnItsThingWithTheLeanHeldBack", HeadsetTests::aLabelIsOnItsThingWithTheLeanHeldBack);
         Checks.run("theHudsFrameIsHandedOver", HeadsetTests::theHudsFrameIsHandedOver);
-    }
-
-    private static void anOldHudKeepsToAFrameHeadStartKnows() {
-        HeadsetView.Lately lately = new HeadsetView.Lately();
-        lately.began(1);
-        check(lately.nearest(1) == 1, "the frame begun is the HUD's own");
-        lately.began(2);
-        check(lately.nearest(1) == 1 && lately.nearest(0) == 1, "and so is the one before");
-        for (int frame = 3; frame <= 6; frame++) {
-            lately.began(frame);
-        }
-        check(lately.nearest(1) == 1, "with five begun since it is known still");
-        lately.began(7);
-        check(lately.nearest(1) == 2, "with six begun since it is left for the oldest that is known");
-        lately.began(8);
-        check(lately.nearest(1) == 3 && lately.nearest(8) == 8, "however old it is");
     }
 
     private static void headStartIsLookedForUntilItIsThere() {
@@ -111,17 +94,9 @@ final class HeadsetTests {
         near(out[0], 0.4 / 1.4, "is on the panel straight ahead of the headset's");
     }
 
-    /** What is handed over as the HUD's frame, and not only how it is chosen. */
     private static void theHudsFrameIsHandedOver() {
-        long first = 1_000_000L;
-        for (int i = 0; i < HeadsetView.Lately.KEPT; i++) {
-            HeadsetView.lately.began(first + i);
-        }
-        HeadsetRoom.Placed placed = new HeadsetRoom.Placed();
-        HeadsetView.drew(null, placed, -1f, first + 4);
-        check(HeadsetView.pictures.hudFrame == first + 4, "the frame the HUD was laid out by");
-        HeadsetView.drew(null, placed, -1f, first - 1);
-        check(HeadsetView.pictures.hudFrame == first, "or the oldest HeadStart knows");
+        HeadsetView.drew(null, new HeadsetRoom.Placed(), -1f, 7L);
+        check(HeadsetView.pictures.hudFrame == 7L, "the frame the HUD was laid out by");
         HeadsetView.closing();
     }
 

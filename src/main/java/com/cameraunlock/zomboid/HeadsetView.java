@@ -106,37 +106,6 @@ public final class HeadsetView {
         }
     }
 
-    /**
-     * The last frames begun, which are the ones HeadStart still knows. It leaves out a whole picture whose HUD belongs to
-     * an older one, and the HUD of a slow game is older while its last frame is drawn again and again.
-     */
-    static final class Lately {
-        static final int KEPT = 6;
-        private final long[] begun = new long[KEPT];
-        private int next;
-
-        void began(long frame) {
-            begun[next] = frame;
-            next = (next + 1) % KEPT;
-        }
-
-        /** The frame itself while it is known, or else the oldest that is. */
-        long nearest(long frame) {
-            long oldest = 0L;
-            for (int i = 0; i < KEPT; i++) {
-                long one = begun[(next + i) % KEPT];
-                if (one != 0L && one == frame) {
-                    return frame;
-                }
-                if (oldest == 0L) {
-                    oldest = one;
-                }
-            }
-            return oldest;
-        }
-    }
-
-    static final Lately lately = new Lately();
     private static boolean scriptedAsked;
 
     private static Headset look() {
@@ -225,7 +194,6 @@ public final class HeadsetView {
         begun = takesPictures(state);
         worldDrawn = false;
         if (state == Headset.WORLD) {
-            lately.began(frame.frame);
             synchronized (told) {
                 told.set(frame);
             }
@@ -351,7 +319,7 @@ public final class HeadsetView {
      * @param madeBy which of the headset's frames the HUD was laid out by
      */
     static void drew(View view, HeadsetRoom.Placed placed, float along, long madeBy) {
-        pictures.hudFrame = lately.nearest(madeBy);
+        pictures.hudFrame = madeBy;
         worldDrawn = true;
         drawnFor = view;
         drawnFrom.set(placed.middle);
