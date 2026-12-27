@@ -46,6 +46,12 @@ public final class HeadFollowLight {
         up = scaled.forwardUp;
     }
 
+    /** The beam goes where another view faces: in a headset the light falls where the head looks, neither short of it nor past it. */
+    void face(ViewCamera.Pose clean, ViewCamera.Pose head) {
+        turn = (float) Math.atan2(clean.forwardX * head.forwardY - clean.forwardY * head.forwardX, clean.forwardX * head.forwardX + clean.forwardY * head.forwardY);
+        up = head.forwardUp;
+    }
+
     /** The beam goes back to where the game points it. */
     void release() {
         turn = 0f;

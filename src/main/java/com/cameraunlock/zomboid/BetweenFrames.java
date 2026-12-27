@@ -64,6 +64,9 @@ public final class BetweenFrames {
 
     /** When the picture being drawn comes up on the screen, the same for every view in it. Render thread. */
     static long comesUp() {
+        if (HeadsetView.paces()) {
+            return HeadsetView.seenAt();
+        }
         if (comesUp == 0) {
             comesUp = pace.comesUp(System.nanoTime(), screen(), Core.getInstance().getOptionVSync());
         }
@@ -206,6 +209,10 @@ public final class BetweenFrames {
         noteDrawn();
         drawsOn = Thread.currentThread();
         boolean repeatable = false;
+        HeadsetView.begin();
+        if (HeadsetView.paces()) {
+            return acquireForHeadset(renderer, goOn);
+        }
         if (moves || turnsWithMouse) {
             SpriteRenderState shown = renderer.getRenderingState();
             repeatable = repeats(shown) && repeats(shown.stateUi);
@@ -224,6 +231,39 @@ public final class BetweenFrames {
             }
             draw(renderer);
         }
+        return taken(renderer, goOn);
+    }
+
+    /**
+     * The same with a VR headset up. It wants a picture for every frame of its own, from where the head then is, so the
+     * last one is drawn again for each until the game's next is there. A flat picture is the same from anywhere, and waits.
+     */
+    private static SpriteRenderState acquireForHeadset(SpriteRenderer renderer, BooleanSupplier goOn) {
+        SpriteRenderState shown = renderer.getRenderingState();
+        boolean repeatable = HeadsetView.worldShown() && repeats(shown) && repeats(shown.stateUi);
+        while (repeatable && !pictureLetGo && HeadsetView.drawing() != null && lateBy(renderer, goOn, System.nanoTime())) {
+            if (System.nanoTime() - handedAt < MORE_COMES || !cardDone()) {
+                if (!lateBy(renderer, goOn, System.nanoTime() + ASKED_AGAIN)) {
+                    break;
+                }
+                continue;
+            }
+            // The wait for the card may have been long, and the head has moved on.
+            HeadsetView.begin();
+            if (HeadsetView.drawing() == null) {
+                break;
+            }
+            draw(renderer);
+            HeadsetView.begin();
+        }
+        SpriteRenderState state = taken(renderer, goOn);
+        if (state != null) {
+            HeadsetView.begin();
+        }
+        return state;
+    }
+
+    private static SpriteRenderState taken(SpriteRenderer renderer, BooleanSupplier goOn) {
         WaitingComposites.noPictureDue();
         SpriteRenderState state = renderer.acquireStateForRendering(goOn);
         if (state != null) {
@@ -322,6 +362,7 @@ public final class BetweenFrames {
             cardTimed = true;
         }
         pace.drew(System.nanoTime() - began);
+        HeadsetView.end();
         GLFW.glfwSwapBuffers(Display.getWindow());
     }
 

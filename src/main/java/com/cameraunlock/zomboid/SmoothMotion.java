@@ -93,6 +93,8 @@ final class SmoothMotion {
         long firstDrawn;
         /** Whether the character's head has the view or is handing it back (BodyLed), or the character is dead: yaw is not the way it faces then. */
         boolean byHead;
+        /** Whether the head is a headset's, which every picture is drawn from the newest pose of, whatever else is known of the turn. */
+        boolean inHeadset;
         /** How far the viewer's figure is drawn turned from the way the game has it, to face the view: see Controls.runsAslant. */
         float aslant;
     }
@@ -197,7 +199,7 @@ final class SmoothMotion {
     }
 
     /** A turn held to what the frame is built for. */
-    private static float held(float turn, float room) {
+    static float held(float turn, float room) {
         return Math.clamp(turn, Math.min(-TURN_MOST, room), Math.max(TURN_MOST, room));
     }
 
@@ -209,7 +211,7 @@ final class SmoothMotion {
     /** Works out how fast a frame's view turns, its angles being set. Logic thread. */
     void rates(Look look, float vehicleHeading, long nanos) {
         float seconds = (nanos - turnedAt) / 1e9f;
-        boolean goesOn = haveTurned && look.known && seconds > 0f && seconds < 0.5f;
+        boolean goesOn = haveTurned && (look.known || look.inHeadset) && seconds > 0f && seconds < 0.5f;
         look.yawRate = goesOn ? rate(look.yaw - vehicleHeading, turned[0], seconds) : 0f;
         look.pitchRate = goesOn ? rate(look.pitch, turned[1], seconds) : 0f;
         look.headYawRate = goesOn ? rate(look.headYaw, turned[2], seconds) : 0f;
@@ -220,7 +222,7 @@ final class SmoothMotion {
         turned[2] = look.headYaw;
         turned[3] = look.headPitch;
         turned[4] = look.headRoll;
-        haveTurned = look.known;
+        haveTurned = look.known || look.inHeadset;
         turnedAt = nanos;
     }
 

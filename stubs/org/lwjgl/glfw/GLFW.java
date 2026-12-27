@@ -8,6 +8,7 @@ public final class GLFW {
     public static GLFWVidMode glfwGetVideoMode(long monitor) { throw new UnsupportedOperationException("reference stub"); }
     public static void glfwSwapBuffers(long window) { throw new UnsupportedOperationException("reference stub"); }
     public static void glfwPollEvents() { throw new UnsupportedOperationException("reference stub"); }
+    public static void glfwSwapInterval(int interval) { throw new UnsupportedOperationException("reference stub"); }
     public static void glfwGetCursorPos(long window, double[] xpos, double[] ypos) { throw new UnsupportedOperationException("reference stub"); }
     public static org.lwjgl.PointerBuffer glfwGetMonitors() { throw new UnsupportedOperationException("reference stub"); }
     public static void glfwGetMonitorPos(long monitor, int[] xpos, int[] ypos) { throw new UnsupportedOperationException("reference stub"); }

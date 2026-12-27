@@ -61,7 +61,7 @@ final class WaterMirror {
      *
      * @param corners room for 32 floats
      */
-    static void takeIn(ViewCamera.Pose eye, float[] plane, float minX, float minY, float maxX, float maxY, float tan, float aspect, float roughness,
+    static void takeIn(ViewCamera.Pose eye, float[] plane, float minX, float minY, float maxX, float maxY, float tan, float aspect, float centreX, float centreY, float roughness,
             float[] corners, float[] rect) {
         float awayX = Math.max(0f, Math.max(minX - eye.eyeX, eye.eyeX - maxX)), awayY = Math.max(0f, Math.max(minY - eye.eyeY, eye.eyeY - maxY));
         float throwing = 2f * TILT_MOST * roughness * THROW / ((float) Math.hypot(awayX, awayY) + THROW);
@@ -94,7 +94,7 @@ final class WaterMirror {
                 } else {
                     continue;
                 }
-                float x = across / (ahead * tan * aspect), y = upward / (ahead * tan);
+                float x = across / (ahead * tan * aspect) - centreX, y = upward / (ahead * tan) - centreY;
                 rect[0] = Math.min(rect[0], x - reachX);
                 rect[1] = Math.min(rect[1], y - reachY);
                 rect[2] = Math.max(rect[2], x + reachX);

@@ -92,6 +92,7 @@ final class MuzzleFlash {
             #version 120
             uniform vec2 uSize;
             uniform vec2 uTan;
+            uniform vec2 uCentre;
             uniform vec3 uFrom;
             uniform vec3 uAlong;
             uniform float uWidest;
@@ -105,7 +106,7 @@ final class MuzzleFlash {
 
             void main() {
                 vec2 picture = gl_FragCoord.xy / uSize * 2.0 - 1.0;
-                vec3 ray = vec3(picture * uTan, -1.0);
+                vec3 ray = vec3((picture + uCentre) * uTan, -1.0);
                 float rr = dot(ray, ray);
                 vec3 side = normalize(abs(uAlong.y) < 0.9 * length(uAlong) ? cross(uAlong, vec3(0.0, 1.0, 0.0)) : cross(uAlong, vec3(1.0, 0.0, 0.0)));
                 vec3 over = normalize(cross(side, uAlong));
@@ -297,7 +298,7 @@ final class MuzzleFlash {
      * Draws the bloom into the picture bound, which holds light and the depth of what is in it
      * in the picture's own measure (near and far), behind whatever is nearer the eye.
      */
-    void draw(float[] muzzle, float[] pointing, float reach, long now, float tanHalfFieldOfView, float aspect, int width, int height, float near, float far) {
+    void draw(float[] muzzle, float[] pointing, float reach, long now, float tanHalfFieldOfView, float aspect, float centreX, float centreY, int width, int height, float near, float far) {
         float strength = strength(now);
         if (strength <= 0f) {
             return;
@@ -308,6 +309,7 @@ final class MuzzleFlash {
         }
         GL20.glUniform2f(burst.at("uSize"), width, height);
         GL20.glUniform2f(burst.at("uTan"), tanHalfFieldOfView * aspect, tanHalfFieldOfView);
+        GL20.glUniform2f(burst.at("uCentre"), centreX, centreY);
         GL20.glUniform3f(burst.at("uFrom"), plume[0], plume[1], plume[2]);
         GL20.glUniform3f(burst.at("uAlong"), plume[3] - plume[0], plume[4] - plume[1], plume[5] - plume[2]);
         GL20.glUniform1f(burst.at("uWidest"), plume[6]);
@@ -324,10 +326,10 @@ final class MuzzleFlash {
         // The picture's alpha is left alone: it says what mirrors.
         GL14.glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
         GL11.glBegin(GL_TRIANGLE_STRIP);
-        GL11.glVertex2f(box[0], box[1]);
-        GL11.glVertex2f(box[2], box[1]);
-        GL11.glVertex2f(box[0], box[3]);
-        GL11.glVertex2f(box[2], box[3]);
+        GL11.glVertex2f(box[0] - centreX, box[1] - centreY);
+        GL11.glVertex2f(box[2] - centreX, box[1] - centreY);
+        GL11.glVertex2f(box[0] - centreX, box[3] - centreY);
+        GL11.glVertex2f(box[2] - centreX, box[3] - centreY);
         GL11.glEnd();
         GL11.glDisable(GL_BLEND);
         GL11.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

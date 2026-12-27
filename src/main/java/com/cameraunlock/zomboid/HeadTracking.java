@@ -359,6 +359,29 @@ final class HeadTracking {
     }
 
     /**
+     * The view is a VR headset's, whose head's pose is all the head tracking there is: the tracker's is let go of, and
+     * the character's head and the carried light go by the headset.
+     *
+     * @param aim   the clean view, which the character's body faces along
+     * @param head  the view from the middle of the head in the headset
+     * @param turn  the head's yaw from the aim's, pitch and roll, in the senses headTurn has them
+     */
+    void inHeadset(ViewCamera.Pose aim, ViewCamera.Pose head, float[] turn, boolean inVehicle) {
+        ride(inVehicle);
+        ask(false, 0);
+        applied = false;
+        noLean();
+        headTurned = true;
+        headLooks = false;
+        System.arraycopy(turn, 0, headTurn, 0, 3);
+        if (Part.TORCH_FOLLOWS_HEAD.on()) {
+            light.face(aim, head);
+        } else {
+            light.release();
+        }
+    }
+
+    /**
      * Tracking does not apply from here: a save was left. Core drops its state, so the next time
      * tracking applies it starts from the tracker's pose then, with no wall from before the break
      * rationing the lean.

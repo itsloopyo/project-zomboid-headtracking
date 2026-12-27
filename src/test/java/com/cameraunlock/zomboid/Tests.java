@@ -223,6 +223,7 @@ public final class Tests {
         Checks.run("GlassExitTests", GlassExitTests::run);
         Checks.run("LookingGlassTests", LookingGlassTests::run);
         Checks.run("WaterMirrorTests", WaterMirrorTests::run);
+        Checks.run("HeadsetTests", HeadsetTests::run);
         Checks.run("DecorTests", DecorTests::run);
         Checks.run("OwnTests", OwnTests::run);
         Checks.run("RulesTests", RulesTests::run);

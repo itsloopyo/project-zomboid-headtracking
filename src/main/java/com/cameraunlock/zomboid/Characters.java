@@ -171,10 +171,26 @@ public final class Characters {
     private static final int ALL = 0, ONLY_CHARACTERS = 1, ONLY_VEHICLES = 2;
     private int only = ALL;
     private float asideX, asideY;
+    /** Where the middle of the view lies off the picture's (Pipeline.centreX), which aside has in it. */
+    private float centreX, centreY;
 
-    void aside(float x, float y) {
+    void aside(float x, float y, float centreX, float centreY) {
         asideX = x;
         asideY = y;
+        this.centreX = centreX;
+        this.centreY = centreY;
+    }
+
+    /** Puts a projection's middle where the picture's view has it, for what is drawn over the steadied picture and so not aside with it. */
+    private void centre(float[] projection) {
+        projection[8] += centreX;
+        projection[9] += centreY;
+    }
+
+    /** What a figure is told out of the picture by: as far round the middle of the view as the picture's far side. */
+    private void seenWithin(float tanHalfFieldOfView, float aspect) {
+        seenHigh = tanHalfFieldOfView * (1f + Math.abs(centreY));
+        seenWide = tanHalfFieldOfView * aspect * (1f + Math.abs(centreX));
     }
 
     /** Puts a projection the same fraction of a pixel aside as this frame's models are drawn. */
@@ -490,8 +506,7 @@ public final class Characters {
         leftOutByRoom = 0;
         long now = FIGURE_ROOMS && !vehicles && !scope ? System.nanoTime() : 0L;
         figureRoomsLine = now - figureRoomsSaid >= 1_000_000_000L ? new StringBuilder() : null;
-        seenHigh = tanHalfFieldOfView;
-        seenWide = tanHalfFieldOfView * aspect;
+        seenWithin(tanHalfFieldOfView, aspect);
         seenFrom = eyeView;
         ViewCamera.projection(tanHalfFieldOfView, aspect, near, far, projection);
         // Drawn the same fraction of a pixel aside as the world is this frame, so the models'
@@ -543,8 +558,7 @@ public final class Characters {
     int drawBodies(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float near, float far) {
         kind = BY_EYE;
         byRoom = view.pipeline.figureRooms;
-        seenHigh = tanHalfFieldOfView;
-        seenWide = tanHalfFieldOfView * aspect;
+        seenWithin(tanHalfFieldOfView, aspect);
         seenFrom = eyeView;
         ViewCamera.projection(tanHalfFieldOfView, aspect, near, far, projection);
         projection[8] += asideX;
@@ -623,28 +637,27 @@ public final class Characters {
     private float seenWide, seenHigh;
     /** A lamp's map shows nothing further from the lamp than this, or everything while it is nought. */
     private float seenWithin;
-    /** The views of the pictures this frame that read the sun's maps, the eye's first, and the tangents of half of each picture's width and height. */
+    /** The views of the pictures this frame that read the sun's maps, and the tangents of half of each picture's width and height. */
     private final float[][] seers = new float[SEERS][16];
     private final float[] seersWide = new float[SEERS], seersHigh = new float[SEERS];
     private int seersFound;
-    /** The eye, the glass of each of LookingGlass's planes, a vehicle's mirror and a scope. */
-    private static final int SEERS = 1 + LookingGlass.PLANES + 2;
+    /** Both eyes of a headset, the glass of each of LookingGlass's planes for each, a vehicle's mirror and a scope. */
+    private static final int SEERS = 2 * (1 + LookingGlass.PLANES) + 2;
     private final float[] past = new float[5];
 
     /**
-     * Said before the sun's maps are cast: what the frame's eye will see. A model whose shadow
+     * Said before the sun's maps are cast and before what the frame's eyes will see. A model whose shadow
      * cannot fall where any picture this frame sees is then left out of them.
      */
-    void seenBy(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect) {
+    void seenByNone() {
         seersFound = 0;
-        alsoSeenBy(camera, tanHalfFieldOfView, aspect);
     }
 
-    /** Said after seenBy, of another picture this frame that reads the sun's maps: a mirror's or a scope's. */
+    /** Said after seenByNone, of each picture this frame that reads the sun's maps: an eye's, a mirror's or a scope's. */
     void alsoSeenBy(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect) {
         ViewCamera.view(camera, seers[seersFound]);
-        seersHigh[seersFound] = tanHalfFieldOfView;
-        seersWide[seersFound] = tanHalfFieldOfView * aspect;
+        seersHigh[seersFound] = tanHalfFieldOfView * (1f + Math.abs(centreY));
+        seersWide[seersFound] = tanHalfFieldOfView * aspect * (1f + Math.abs(centreX));
         seersFound++;
     }
 
@@ -730,8 +743,7 @@ public final class Characters {
         only = vehicles ? ONLY_VEHICLES : ONLY_CHARACTERS;
         glassPlane = plane;
         viewerWhole = true;
-        seenHigh = tanHalfFieldOfView;
-        seenWide = tanHalfFieldOfView * aspect;
+        seenWithin(tanHalfFieldOfView, aspect);
         ViewCamera.view(camera, eyeView);
         seenFrom = eyeView;
         CharacterDraw.looking(eyeView);
@@ -791,7 +803,14 @@ public final class Characters {
         return seenLast.contains(zombie) || seenBefore.contains(zombie);
     }
 
-    /** The frame has drawn the models it was given. */
+    /** A picture has been drawn with what the viewer holds. The next eye's works it out anew. */
+    void letGoOfHeld() {
+        holding = null;
+        carrying = false;
+        leftCarried = false;
+    }
+
+    /** The frame has drawn the models it was given, into every eye's picture. */
     void done() {
         if (TALLY) {
             tally();
@@ -808,9 +827,6 @@ public final class Characters {
         }
         noted.clear();
         notedFrames++;
-        holding = null;
-        carrying = false;
-        leftCarried = false;
     }
 
     /**
@@ -921,6 +937,7 @@ public final class Characters {
             if (!any) {
                 any = true;
                 ViewCamera.projection(tanHalfFieldOfView, aspect, nearFrom, far, projection);
+                centre(projection);
                 ViewCamera.view(camera, eyeView);
                 CharacterDraw.looking(eyeView);
             }
@@ -970,6 +987,7 @@ public final class Characters {
             ModelSlotRenderData data = noted.get(i);
             if (sat != null && data.character == null && data.object == sat) {
                 ViewCamera.projection(tanHalfFieldOfView, aspect, nearFrom, far, projection);
+                centre(projection);
                 // Drawn in full light, whatever the hour: which of its pixels are glass is
                 // told from their colour, and the picture lights the cabin itself, by the
                 // light the game would have given it.
@@ -1325,6 +1343,8 @@ public final class Characters {
 
     /** How the viewer's own body stood in the last frames, for it to be drawn as it is between two of them. */
     private final PoseHistory ownPoses = new PoseHistory();
+    /** Where the eye that sees the viewer's own body is from the one noteOwnBody was told of: a headset's eyes are each beside it. */
+    final float[] bodyFromNoted = new float[3];
     /** Whether the picture being drawn has it stand as ownPoses does, and not as its frame does. */
     private boolean ownBetween;
     /** The bones of each part as it stands between two frames, and the frame's own, which are put back once it is drawn. */
@@ -1452,6 +1472,7 @@ public final class Characters {
     /** @param camera the frame's eye, turned to see the body from (SmoothMotion.look), and moved here to where the body then stands from it */
     private void drawOwnBody(ModelSlotRenderData data, ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float nearFrom, float far) {
         ViewCamera.projection(tanHalfFieldOfView, aspect, nearFrom, far, projection);
+        centre(projection);
         // In full light, as everyone else is: the picture does the lighting, once,
         // by the light what the viewer holds is in (HeldLight).
         float red = data.ambientR, green = data.ambientG, blue = data.ambientB;
@@ -1460,7 +1481,7 @@ public final class Characters {
         data.ambientB = 1f;
         float up = standsUp(data, System.nanoTime()), angle = data.animPlayerAngle;
         if (ownBetween) {
-            camera.eyeAt(data.x - ownPoses.x(), data.y - ownPoses.y(), up - ownPoses.up());
+            camera.eyeAt((double) data.x - ownPoses.x() + bodyFromNoted[0], (double) data.y - ownPoses.y() + bodyFromNoted[1], (double) up - ownPoses.up() + bodyFromNoted[2]);
         }
         ViewCamera.view(camera, eyeView);
         CharacterDraw.looking(eyeView);
@@ -2220,6 +2241,7 @@ public final class Characters {
         }
         ModelSlotRenderData data = holding;
         ViewCamera.projection(tanHalfFieldOfView, aspect, nearFrom, far, projection);
+        centre(projection);
         System.arraycopy(heldView, 0, combined, 0, 16);
         float red = data.ambientR, green = data.ambientG, blue = data.ambientB;
         data.ambientR = 1f;
@@ -2515,6 +2537,7 @@ public final class Characters {
     /** Draws the hands at a timed action, or in a shove or a stamp, and what the game has in them, as drawHeld does the weapon. */
     private void drawTask(float tanHalfFieldOfView, float aspect, float nearFrom, float far) {
         ViewCamera.projection(tanHalfFieldOfView, aspect, nearFrom, far, projection);
+        centre(projection);
         if (oneHanded) {
             // In a seat, under the vehicle's roof: no snow falls on the arm.
             OwnArms.snowed(0f);

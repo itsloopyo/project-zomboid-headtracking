@@ -307,6 +307,17 @@ public final class FirstPerson {
     /** Where the reticle is drawn when the aim point is not in the picture: off the screen. */
     private static final int RETICLE_HIDDEN = -100_000;
 
+    /** The last picture's place in a VR headset, while one shows the world for both eyes and the view is played in with nothing over it. */
+    private final Headset.Frame headset = new Headset.Frame();
+    /** Whether this frame is drawn for the headset's eyes. */
+    private boolean inHeadset;
+    private final HeadsetRoom.Steady steady = new HeadsetRoom.Steady();
+    /** The way the headset's room faces: the aim turns freely in it, and takes it along from the edge of the view. */
+    private float roomYaw;
+    private final float[] headsetTurn = new float[3], leaned = new float[3], aimedPlace = new float[3];
+    /** How much further than the head has leaned the walls are looked for: it goes on leaning before the frame is drawn. */
+    private static final float LEANS_ON = 0.15f;
+
     private final ViewCamera.Pose cleanView = new ViewCamera.Pose();
     private final ViewCamera.Pose trackedView = new ViewCamera.Pose();
     /** The view the picture is drawn from, as the last frame had it: the tracked eye in first person, the camera behind the character in third. */
@@ -1069,10 +1080,15 @@ public final class FirstPerson {
         IsoPlayer player = view.player();
         // Asked once: the answer is several looks into the game's Lua, and the frame goes by one answer throughout.
         boolean allowed = allowed(player);
+        if (IsoPlayer.numPlayers > 1 && HeadsetView.isUp()) {
+            HeadsetView.cannotBe("more than one player is on this PC");
+        }
         if (viewAtLoadOwed && allowed) {
             viewAtLoadOwed = false;
-            if (!on && !gettingReady && Part.FIRST_PERSON.row() && Tracking.firstPersonRemembered(view.index)) {
-                behindOnSwitch = Part.THIRD_PERSON.on() && Tracking.thirdPersonRemembered(view.index);
+            // In a headset a save opens in first person, whatever the view was when last switched.
+            boolean headsetUp = HeadsetView.isUp();
+            if (!on && !gettingReady && Part.FIRST_PERSON.row() && (headsetUp || Tracking.firstPersonRemembered(view.index))) {
+                behindOnSwitch = !headsetUp && Part.THIRD_PERSON.on() && Tracking.thirdPersonRemembered(view.index);
                 Log.info(who() + (behindOnSwitch ? "third person" : "first person") + " was on when the view was last switched: asked for again");
                 toggle();
                 hintsOnLanding = on || gettingReady;
@@ -1131,7 +1147,12 @@ public final class FirstPerson {
         noteRide(player, now, frameNanos);
         lastFrameNanos = now;
         frameSeconds += (Math.min(sinceLastFrame, 0.1f) - frameSeconds) * 0.05f;
-        view.flight.advance(on, sinceLastFrame, !overhead || overViewpoint);
+        if (HeadsetView.inWorld() && IsoPlayer.numPlayers == 1) {
+            // No camera of the game's flies the player's eyes anywhere.
+            view.flight.cut(on);
+        } else {
+            view.flight.advance(on, sinceLastFrame, !overhead || overViewpoint);
+        }
         if (!on && view.flight.home() && behind) {
             behind = false;
             thirdPerson.cut(false);
@@ -1185,6 +1206,13 @@ public final class FirstPerson {
             point();
         }
         lookCaptured = active && !pointer.on();
+        boolean wasInHeadset = inHeadset;
+        // Whatever stands over the view, a menu or a panel with the pointer out, is the game's screen, shown flat.
+        inHeadset = landed && !behind && !GameTime.isGamePaused() && !pointer.on() && !player.isAsleep() && IsoPlayer.numPlayers == 1 && HeadsetView.latest(headset);
+        if (inHeadset && !wasInHeadset) {
+            roomYaw = yaw;
+            steady.lose();
+        }
         if (landed && View.onController(player)) {
             view.controls.readTriggers(player);
         }
@@ -1224,7 +1252,7 @@ public final class FirstPerson {
             lastX = Float.NaN;
             jumpedAt = 0;
             view.fieldOfView.rest();
-            boolean inGameplay = player != null && !GameTime.isGamePaused() && !player.isDead();
+            boolean inGameplay = player != null && !GameTime.isGamePaused() && !player.isDead() && !HeadsetView.isUp();
             if (player == null || !ViewpointCamera.follow(player, view.headTracking, inGameplay)) {
                 view.headTracking.follow(inGameplay);
             }
@@ -1280,6 +1308,9 @@ public final class FirstPerson {
         float floorUp = player.getZ() * ViewCamera.LEVEL_HEIGHT + view.worldScene.terrain.lift(player.getX(), player.getY(), player.getZ());
         float height = eyeHeight(player, sinceLastFrame);
         world.look(IsoWorld.instance.currentCell, (int) Math.floor((risen != null ? risen : player).getZ()));
+        if (inHeadset) {
+            height = steadied(height, sinceLastFrame);
+        }
         float reach = (float) Math.hypot(headOffset[0], headOffset[1]);
         State state = player.getCurrentState();
         boolean climbing = state == ClimbOverFenceState.instance() || state == ClimbOverWallState.instance()
@@ -1309,7 +1340,8 @@ public final class FirstPerson {
         // Nothing is aimed while the game's animation has the body: a zoom would close in on the head's view.
         boolean sightsUp = view.controls.sightsUp(player) && !bodyLeads;
         // Behind the character the sights come up over the shoulder, and nothing is zoomed: the camera comes in instead.
-        view.fieldOfView.ease(sightsUp && !behind, sinceLastFrame);
+        // Nor is anything in a headset, where only a scope magnifies.
+        view.fieldOfView.ease(sightsUp && !behind && !inHeadset, sinceLastFrame);
         // Nor do they where the character carries the weapon as the game animates it: the aim still zooms, and nothing is seen down the sights.
         boolean sightsAtTheEye = sightsUp && !behind && !ViewModel.leftToTheCharacter(player);
         // The player's own aim input, with a weapon or without, and not the game's aiming, which a melee swing also sets: a swing
@@ -1332,13 +1364,15 @@ public final class FirstPerson {
         }
         float[] tilt = led(player, standsUp);
         // The head is in the view the camera flies to and from, so it lands on what is drawn next.
-        if (view.bodyLed.holding()) {
+        if (inHeadset) {
+            placeHead(player, vehicle);
+        } else if (view.bodyLed.holding()) {
             view.headTracking.rest();
             trackedView.set(view.bodyLed.heldTracked);
         } else {
             // Behind the character no lean goes with the weapon, and no aim mode eases the head out with the sights up:
             // nothing is seen down the sights.
-            view.headTracking.view(!GameTime.isGamePaused() && (!player.isDead() || bodyLeads), cleanView, yaw, tilt, world, sightsAtTheEye,
+            view.headTracking.view(!GameTime.isGamePaused() && (!player.isDead() || bodyLeads) && !HeadsetView.isUp(), cleanView, yaw, tilt, world, sightsAtTheEye,
                     vehicle == null && Online.leanCarriesTheShot() && !bodyLeads && !behind, view.viewModel.forwardStop(), vehicle != null,
                     view.bodyLed.share() > 0f, trackedView);
         }
@@ -1352,7 +1386,7 @@ public final class FirstPerson {
         float[] carried = view.headTracking.carried();
         aimView.set(mouseView);
         aimView.moveEye(carried[0], carried[1], carried[2]);
-        if (view.bodyLed.holding()) {
+        if (view.bodyLed.holding() || inHeadset) {
             ViewCamera.eyeFrom(aimView, trackedView, eyeFromAim);
         } else {
             // From the lean itself, not from the two places: see ViewCamera.between. Apart from
@@ -1379,19 +1413,25 @@ public final class FirstPerson {
         held = true;
         rehearsed = true;
         WorldScene.Frame scene = view.worldScene.next();
+        scene.stands.drawn = inHeadset && !pictureBehind;
+        if (scene.stands.drawn) {
+            stand(vehicle, scene.stands);
+        }
         SmoothMotion.Look turning = scene.place.look;
         turning.roomYaw = turning.roomPitch = turning.headRoomYaw = turning.headRoomPitch = 0f;
         if (landed) {
             if (pictureBehind) {
                 buildBehind(player, scene, behindView, view.fieldOfView.tanHalfVertical(), FieldOfView.behindScale(thirdPerson.share()));
             } else {
-                if (Part.PICTURES_BETWEEN_FRAMES.on()) {
-                    turning.yaw = yaw;
-                    turning.pitch = pitch;
-                    view.headTracking.turned(turning);
+                if (Part.PICTURES_BETWEEN_FRAMES.on() || inHeadset) {
+                    howTurned(turning);
                     view.smooth.room(turning, headingOf(vehicle), System.nanoTime());
                 }
-                scene.build(player, trackedView, aimView, eyeFromAim, view.fieldOfView.tanHalfVertical(), FieldOfView.setTanHalfVertical(), null, false);
+                if (inHeadset) {
+                    view.worldScene.shape(scene.stands.cone.aspect);
+                }
+                float tan = inHeadset ? scene.stands.cone.tanHalf : view.fieldOfView.tanHalfVertical();
+                scene.build(player, trackedView, aimView, eyeFromAim, tan, inHeadset ? tan : FieldOfView.setTanHalfVertical(), null, false);
             }
             noteMotion(player, vehicle, scene, sinceLastFrame);
             // A frame built for where the view may turn to has more in it than the eye has seen.
@@ -1441,7 +1481,9 @@ public final class FirstPerson {
         // The game draws its own reticle and aim cursor while the aim is held, and nothing while
         // it is not. Seated, a weapon is in view only with its sights up, so there is no hip to mark.
         boolean gameMarks = player.isAiming() && !view.controls.turnedOnly();
-        if (reticleX != RETICLE_HIDDEN && lookCaptured && view.viewModel.held != null && player.getVehicle() == null && !gameMarks) {
+        if (inHeadset) {
+            view.crosshair.hide();
+        } else if (reticleX != RETICLE_HIDDEN && lookCaptured && view.viewModel.held != null && player.getVehicle() == null && !gameMarks) {
             view.crosshair.show(ndc[0], ndc[1], view.viewModel.spread());
         } else if (reticleOnScreen && lookCaptured && !gameMarks) {
             view.crosshair.showDot(ndc[0], ndc[1]);
@@ -1452,11 +1494,14 @@ public final class FirstPerson {
         float drawnAspect = view.worldScene.drawnAspect();
         showBobber(player, scene, drawnAspect);
         pointersLevel = (int) Math.floor(player.getZ());
-        view.crosshair.point(drawnAspect == 0f ? null : Homing.pointers(player.getIndex(), pictureView, pictureTanHalf, drawnAspect, pointersFloor));
+        view.crosshair.point(drawnAspect == 0f ? null : inHeadset
+                ? Homing.pointers(player.getIndex(), panelView(), headset.panelWidth / 2f / panelShape(view.index) / headset.panelDistance, panelShape(view.index), pointersFloor)
+                : Homing.pointers(player.getIndex(), pictureView, pictureTanHalf, drawnAspect, pointersFloor));
         if (drawnAspect == 0f || !landed) {
             view.hitDirection.hide();
         } else {
-            view.hitDirection.look(player, own(player), pictureView, view.bodyLed.whole(), pictureTanHalf * drawnAspect, now);
+            view.hitDirection.look(player, own(player), pictureView, view.bodyLed.whole(),
+                    inHeadset ? headset.panelWidth / 2f / headset.panelDistance : pictureTanHalf * drawnAspect, now);
         }
 
         if (TRACE) {
@@ -1474,7 +1519,7 @@ public final class FirstPerson {
      * with the line from the rod's tip to it.
      */
     private void showBobber(IsoPlayer player, WorldScene.Frame scene, float aspect) {
-        if (aspect == 0f || !Part.FISHING_ROD.running() || !FishingAim.bobber(player, bobberAt)) {
+        if (aspect == 0f || inHeadset || !Part.FISHING_ROD.running() || !FishingAim.bobber(player, bobberAt)) {
             view.crosshair.hideBobber();
             return;
         }
@@ -1807,6 +1852,7 @@ public final class FirstPerson {
             // player looks, and swings round behind it once they stop looking round (chase).
             if (on && !behind) {
                 setLook(wasRiding ? yaw + heading - rideHeading : heading, wasRiding ? pitch : 0f);
+                roomYaw = (float) Math.IEEEremainder(wasRiding ? roomYaw + heading - rideHeading : heading, 2 * Math.PI);
             }
             rideHeading = heading;
         }
@@ -2165,22 +2211,28 @@ public final class FirstPerson {
         float along = shotDistance;
         ViewCamera.Pose from = aimView;
         if (along == Float.POSITIVE_INFINITY) {
-            along = 1f;
-            from = pictureView;
+            along = scene.stands.drawn ? FAR_MARK : 1f;
+            from = scene.stands.drawn ? aimView : pictureView;
         }
         float shownX = from.eyeX + aimView.forwardX * along, shownY = from.eyeY + aimView.forwardY * along;
         float shownUp = from.eyeUp + aimView.forwardUp * along;
-        boolean inFront = ViewCamera.project(pictureView, scene.tanHalfFieldOfView(), aspect, shownX, shownY, shownUp, ndc);
+        boolean inFront = scene.stands.drawn ? markOnPanel(scene, player.getIndex(), shownX, shownY, shownUp)
+                : ViewCamera.project(pictureView, scene.tanHalfFieldOfView(), aspect, shownX, shownY, shownUp, ndc);
         if (!inFront) {
             hideReticle();
             return;
         }
-        float lineX = shownX - pictureView.eyeX, lineY = shownY - pictureView.eyeY, lineUp = shownUp - pictureView.eyeUp;
-        float lineLength = (float) Math.sqrt(lineX * lineX + lineY * lineY + lineUp * lineUp);
-        reticleLine.set(pictureView);
-        reticleLine.forwardX = lineX / lineLength;
-        reticleLine.forwardY = lineY / lineLength;
-        reticleLine.forwardUp = lineUp / lineLength;
+        if (scene.stands.drawn) {
+            // The mark is on what the aim meets, for either eye, and the head has no part in it.
+            reticleLine.set(aimView);
+        } else {
+            float lineX = shownX - pictureView.eyeX, lineY = shownY - pictureView.eyeY, lineUp = shownUp - pictureView.eyeUp;
+            float lineLength = (float) Math.sqrt(lineX * lineX + lineY * lineY + lineUp * lineUp);
+            reticleLine.set(pictureView);
+            reticleLine.forwardX = lineX / lineLength;
+            reticleLine.forwardY = lineY / lineLength;
+            reticleLine.forwardUp = lineUp / lineLength;
+        }
         fromTheCharacter(reticleLine);
         reticleOnScreen = true;
         int index = player.getIndex();
@@ -2339,7 +2391,7 @@ public final class FirstPerson {
     /** Where a place this high over a floor falls in the picture as this frame draws it, into ndc, or false where it is not in front of the eye. */
     private boolean onSquareFloor(float x, float y, float high, int level, float tanHalf, float aspect, float[] ndc) {
         float up = level * ViewCamera.LEVEL_HEIGHT + view.worldScene.terrain.lift(x, y, level) + SQUARE_OVER_FLOOR + high;
-        return ViewCamera.project(pictureView, tanHalf, aspect, x, y, up, ndc);
+        return inHeadset ? onPanel(view.index, x, y, up, ndc) : ViewCamera.project(pictureView, tanHalf, aspect, x, y, up, ndc);
     }
 
     /** Half the height of the picture's field of view, as a tangent, as it was last drawn. */
@@ -2350,6 +2402,9 @@ public final class FirstPerson {
      * and lean included. False if it is behind the eye or no picture has been drawn.
      */
     boolean inPicture(float x, float y, float up, float[] ndc) {
+        if (inHeadset) {
+            return onPanel(view.index, x, y, up, ndc);
+        }
         float aspect = view.worldScene.drawnAspect();
         return aspect != 0f && pictureTanHalf != 0f && ViewCamera.project(pictureView, pictureTanHalf, aspect, x, y, up, ndc);
     }
@@ -3020,12 +3075,17 @@ public final class FirstPerson {
 
     /** Called where the game's reticle and aim cursor read the screen column to draw at. */
     public int reticleX(int stock) {
-        return landed ? view.scope.hidesReticle() || view.controls.turnedOnly() ? RETICLE_HIDDEN : reticleX : stock;
+        return landed ? hidesReticle() ? RETICLE_HIDDEN : reticleX : stock;
     }
 
     /** Called where the game's reticle and aim cursor read the screen row to draw at, counted from the top. */
     public int reticleY(int stock) {
-        return landed ? view.scope.hidesReticle() || view.controls.turnedOnly() ? RETICLE_HIDDEN : reticleY : stock;
+        return landed ? hidesReticle() ? RETICLE_HIDDEN : reticleY : stock;
+    }
+
+    /** In a headset the mark is drawn in the world, at the depth of what it is on. */
+    private boolean hidesReticle() {
+        return view.scope.hidesReticle() || view.controls.turnedOnly() || inHeadset;
     }
 
     /**
@@ -3185,6 +3245,119 @@ public final class FirstPerson {
         return ledTilt;
     }
 
+    /** The eye's height with the walk's bob out of it, and out of headOffset. */
+    private float steadied(float height, float seconds) {
+        float cos = (float) Math.cos(yaw), sin = (float) Math.sin(yaw), x = headOffset[0], y = headOffset[1];
+        headOffset[0] = y * cos - x * sin;
+        headOffset[1] = x * cos + y * sin;
+        headOffset[2] = height;
+        steady.hold(headOffset, seconds);
+        float right = headOffset[0], ahead = headOffset[1];
+        headOffset[0] = ahead * cos - right * sin;
+        headOffset[1] = ahead * sin + right * cos;
+        return headOffset[2];
+    }
+
+    private final ViewCamera.Pose room = new ViewCamera.Pose();
+    private float leanMost;
+
+    /** Has the view be the headset's: its room at the character's eyes, turned as far as the aim takes it, and the head in it held off the walls. */
+    private void placeHead(IsoPlayer player, BaseVehicle vehicle) {
+        roomYaw = (float) Math.IEEEremainder(HeadsetRoom.follow(roomYaw, yaw, headset.aimLeft, headset.aimRight), 2 * Math.PI);
+        ViewCamera.clean(room, cleanView.exactX(), cleanView.exactY(), cleanView.exactUp(), roomYaw, 0f);
+        if (view.ride.tilt != null) {
+            ViewCamera.tilt(room, view.ride.tilt);
+        }
+        float reach = (float) Math.hypot(headset.headAt[0], headset.headAt[2]);
+        leanMost = Float.MAX_VALUE;
+        if (reach > 0f && world.mapped()) {
+            HeadsetRoom.within(room, headset.headAt, headset.headTurn, trackedView);
+            float awayX = (float) (trackedView.exactX() - room.exactX()), awayY = (float) (trackedView.exactY() - room.exactY()), away = (float) Math.hypot(awayX, awayY);
+            if (away > 1e-4f) {
+                float asked = away + LEANS_ON;
+                float free = world.roomForTheEye(room.eyeX, room.eyeY, awayX / away, awayY / away, asked, Tracking.settings().collisionMargin);
+                leanMost = free < asked ? Math.max(free, 0f) : Float.MAX_VALUE;
+            }
+        }
+        HeadsetRoom.held(headset.headAt, leanMost, leaned);
+        HeadsetRoom.within(room, leaned, headset.headTurn, trackedView);
+        HeadsetRoom.angles(headset.headTurn, headsetTurn);
+        headsetTurn[0] = (float) Math.IEEEremainder(headsetTurn[0] + roomYaw - yaw, 2 * Math.PI);
+        view.headTracking.inHeadset(cleanView, trackedView, headsetTurn, vehicle != null);
+    }
+
+    /** Hands the frame what its pictures are placed by. */
+    private void stand(BaseVehicle vehicle, HeadsetRoom.Stands stands) {
+        stands.room.set(room);
+        stands.bodyYaw = roomYaw;
+        stands.aimYaw = yaw;
+        stands.aimPitch = pitch;
+        stands.riding = view.ride.tilt != null;
+        if (stands.riding) {
+            System.arraycopy(view.ride.tilt, 0, stands.tilt, 0, 9);
+        }
+        stands.leanMost = leanMost;
+        stands.along = -1f;
+        HeadsetRoom.holdBoth(headset, stands.cone);
+    }
+
+    /** Writes how the frame's view is turned: by the mouse and the head tracking, or in a headset by its room and the head in it. */
+    private void howTurned(SmoothMotion.Look look) {
+        if (!inHeadset) {
+            look.yaw = yaw;
+            look.pitch = pitch;
+            view.headTracking.turned(look);
+            return;
+        }
+        HeadsetRoom.angles(headset.headTurn, headsetTurn);
+        look.yaw = roomYaw;
+        look.pitch = 0f;
+        look.headYaw = headsetTurn[0];
+        look.headPitch = headsetTurn[1];
+        look.headRoll = headsetTurn[2];
+        look.headAboutUp = true;
+    }
+
+    /**
+     * Where on the HUD's panel the place aimed at is seen, for what is said of it to stand beside the mark, or at the
+     * panel's edge with the mark past it. Tells the frame how far off the mark is.
+     */
+    private boolean markOnPanel(WorldScene.Frame scene, int index, float x, float y, float up) {
+        boolean hidden = view.scope.hidesReticle() || view.controls.turnedOnly();
+        scene.stands.along = hidden ? -1f : shotDistance == Float.POSITIVE_INFINITY ? FAR_MARK : shotDistance;
+        if (!onPanel(index, x, y, up, ndc)) {
+            ndc[0] = 0f;
+            ndc[1] = -PANEL_EDGE;
+        }
+        ndc[0] = Math.clamp(ndc[0], -PANEL_EDGE, PANEL_EDGE);
+        ndc[1] = Math.clamp(ndc[1], -PANEL_EDGE, PANEL_EDGE);
+        return true;
+    }
+
+    private static final float PANEL_EDGE = 0.8f;
+
+    /** Where on the HUD's panel a place in the world is seen from the head, or false where the panel is not in the way of it. */
+    private boolean onPanel(int index, float x, float y, float up, float[] ndc) {
+        HeadsetRoom.inRoom(room, x, y, up, aimedPlace);
+        return HeadsetRoom.onPanel(headset, aimedPlace, panelShape(index), ndc);
+    }
+
+    /** The HUD's panel as a picture: seen from the room's middle, where it faces. */
+    private ViewCamera.Pose panelView() {
+        HeadsetRoom.within(room, NO_LEAN, headset.panelTurn, panelView);
+        return panelView;
+    }
+
+    private final ViewCamera.Pose panelView = new ViewCamera.Pose();
+    private static final float[] NO_LEAN = new float[3];
+
+    private static float panelShape(int index) {
+        return (float) IsoCamera.getScreenWidth(index) / IsoCamera.getScreenHeight(index);
+    }
+
+    /** How far off the mark stands with nothing in reach under it, in tiles. */
+    private static final float FAR_MARK = 30f;
+
     private float eyeHeight(IsoPlayer player, float seconds) {
         if (view.modelHead.eyeOffset(player, yaw, seconds, headOffset)) {
             return headOffset[2];
@@ -3257,7 +3430,7 @@ public final class FirstPerson {
         view.smooth.note(eye[0], eye[1], eye[2], heading, seconds, sinceLastFrame, vehicle != null, scene.place);
         scene.place.beams = view.headlights.beams;
         scene.place.beamsAlong = vehicle != null ? view.headlights.along : null;
-        if (view.crosshair.marksTheWorld()) {
+        if (view.crosshair.marksTheWorld() && !inHeadset) {
             // What is marked is marked where this frame has it on the screen.
             scene.place.moves = false;
             scene.walking.moves = false;
@@ -3269,23 +3442,22 @@ public final class FirstPerson {
             }
         }
         SmoothMotion.Look look = scene.place.look;
+        look.inHeadset = inHeadset;
         look.byHead = player.isDead() || view.bodyLed.share() > 0f || view.bodyLed.holding();
         look.known = !pictureBehind && !GameTime.isGamePaused() && !bodyLeads && !look.byHead
-                && !view.crosshair.marksTheWorld() && !Online.joined();
-        look.yaw = yaw;
-        look.pitch = pitch;
+                && (!view.crosshair.marksTheWorld() || inHeadset) && !Online.joined();
+        howTurned(look);
         look.riding = view.ride.tilt != null;
         if (look.riding) {
             System.arraycopy(view.ride.tilt, 0, look.tilt, 0, 9);
         }
-        view.headTracking.turned(look);
         look.mouse = mouseLooks() && haveRawX && haveRawY && !MouseGrab.ISOLATED && !bodyWhole;
         look.cursorX = lastRawX;
         look.cursorY = lastRawY;
         look.perPixel = LookSpeed.radiansPerPixel() * view.fieldOfView.zoom() * view.scope.turn();
         look.aslant = aslant(player);
         view.smooth.rates(look, heading, System.nanoTime());
-        if (player.isAiming() && !view.controls.turnedOnly()) {
+        if (player.isAiming() && !view.controls.turnedOnly() && !inHeadset) {
             // The game's own reticle is on the screen where this frame put it.
             look.headYawRate = look.headPitchRate = look.headRollRate = 0f;
         }

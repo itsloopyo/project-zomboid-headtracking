@@ -1,0 +1,358 @@
+package com.cameraunlock.zomboid;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+
+/** Tests of where a VR headset's eyes are in the game's world, what each sees, and what HeadStart is told and tells. */
+final class HeadsetTests {
+    private static final float NEAR = 1e-4f;
+
+    private HeadsetTests() {}
+
+    static void run() {
+        Checks.run("headMovesAndTurnsInTheRoomAsItDoesInTheHeadset", HeadsetTests::headMovesAndTurnsInTheRoomAsItDoesInTheHeadset);
+        Checks.run("offCentreLensProjectsItsEdgesToThePicturesEdges", HeadsetTests::offCentreLensProjectsItsEdgesToThePicturesEdges);
+        Checks.run("onePictureHoldsAllThatEitherEyeSees", HeadsetTests::onePictureHoldsAllThatEitherEyeSees);
+        Checks.run("aimTurnsTheRoomOnlyFromTheEdgeOfItsReach", HeadsetTests::aimTurnsTheRoomOnlyFromTheEdgeOfItsReach);
+        Checks.run("eyesAreAsFarApartInTheWorldAsInTheHeadset", HeadsetTests::eyesAreAsFarApartInTheWorldAsInTheHeadset);
+        Checks.run("headNeverMovesTheAim", HeadsetTests::headNeverMovesTheAim);
+        Checks.run("whatIsHeldTurnsWithTheAimAndStandsStillUnderTheHead", HeadsetTests::whatIsHeldTurnsWithTheAimAndStandsStillUnderTheHead);
+        Checks.run("leanStopsShortOfAWallAndKeepsItsWay", HeadsetTests::leanStopsShortOfAWallAndKeepsItsWay);
+        Checks.run("walkHasNoBobAndACrouchIsQuick", HeadsetTests::walkHasNoBobAndACrouchIsQuick);
+        Checks.run("placeAheadIsInTheMiddleOfThePanel", HeadsetTests::placeAheadIsInTheMiddleOfThePanel);
+        Checks.run("headStartsStructsAreReadAndWrittenWhereItHasThem", HeadsetTests::headStartsStructsAreReadAndWrittenWhereItHasThem);
+        aWaitingHeadsetIsGivenPictures();
+        everyEyeHasThePeopleInIt();
+        eachEyesAirIsItsOwn();
+        nothingIsShownThatWasNotDrawn();
+        aTurningHeadHasRoomOnline();
+        theMarkIsWhereTheCleanAimIs();
+        aFrameIsForTheWindowUntilSaidOtherwise();
+    }
+
+    private static void aWaitingHeadsetIsGivenPictures() {
+        check(HeadsetView.takesPictures(Headset.WAITING) && HeadsetView.takesPictures(Headset.FLAT) && HeadsetView.takesPictures(Headset.WORLD),
+                "HeadStart opens the headset only once the game has shown it a picture");
+        check(!HeadsetView.takesPictures(Headset.OFF) && !HeadsetView.takesPictures(Headset.FAILED), "and gets none with VR off");
+        check(!HeadsetView.up(Headset.WAITING), "waiting, the game keeps its own pace");
+    }
+
+    private static String source(String file) {
+        try {
+            return java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/cameraunlock/zomboid", file)).replaceAll("\\s+", "");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static void eachEyesAirIsItsOwn() {
+        check(source("Pipeline.java").contains("\"uAirKept\",eyes==null&&airKeptFrame==frameNumber-1?"), "no eye's lit air is mixed with the other's");
+    }
+
+    private static void nothingIsShownThatWasNotDrawn() {
+        check(source("WorldScene.java").contains("if(view.pipeline.eyesDrawn){HeadsetView.drew("), "eyes the pipeline returned without drawing are not handed over");
+    }
+
+    /** Online nothing is known of the turn between frames, and the head turns all the same. */
+    private static void aTurningHeadHasRoomOnline() {
+        for (boolean worn : new boolean[] {false, true}) {
+            SmoothMotion smooth = new SmoothMotion();
+            SmoothMotion.Look look = new SmoothMotion.Look();
+            look.inHeadset = worn;
+            long at = 1_000_000_000L;
+            smooth.rates(look, 0f, at);
+            look.headYaw = 0.2f;
+            smooth.room(look, 0f, at + 33_000_000L);
+            check(worn ? look.headRoomYaw > 0.5f : look.headRoomYaw == 0f, "room for the head's turn, headset " + worn + ": " + look.headRoomYaw);
+        }
+    }
+
+    /** The game's own view was drawn in the headset's shape after first person: the frames are used again. */
+    private static void aFrameIsForTheWindowUntilSaidOtherwise() {
+        check(source("WorldScene.java").contains("scenes[nextScene].stands.drawn=false;headsetAspect=0f;returnscenes[nextScene];"), "no frame is handed out as the headset's");
+    }
+
+    private static void theMarkIsWhereTheCleanAimIs() {
+        check(source("FirstPerson.java").contains("if(scene.stands.drawn){//Themarkisonwhattheaimmeets,foreithereye,andtheheadhasnopartinit.reticleLine.set(aimView);}"),
+                "what is used and picked up in a headset goes by the clean aim");
+    }
+
+    /** The right eye had nobody in it, no body and no weapon: the first eye's picture let go of the frame's models. */
+    private static void everyEyeHasThePeopleInIt() {
+        String pipeline;
+        try {
+            pipeline = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/cameraunlock/zomboid/Pipeline.java")).replaceAll("\\s+", "");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        String done = "view.characters.done();";
+        check(pipeline.contains("if(last){" + done + "}") && pipeline.indexOf(done) == pipeline.lastIndexOf(done), "only the last eye's picture lets go of the frame's models");
+    }
+
+    private static void check(boolean holds, String what) {
+        Checks.check(holds, what);
+    }
+
+    private static void near(double is, double wanted, String what) {
+        check(Math.abs(is - wanted) < NEAR, what + ": " + is + " and not " + wanted);
+    }
+
+    private static float[] about(char axis, double degrees) {
+        float s = (float) Math.sin(Math.toRadians(degrees) / 2), c = (float) Math.cos(Math.toRadians(degrees) / 2);
+        return new float[] {axis == 'x' ? s : 0f, axis == 'y' ? s : 0f, axis == 'z' ? s : 0f, c};
+    }
+
+    private static Headset.Frame headset() {
+        Headset.Frame out = new Headset.Frame();
+        for (int i = 0; i < 2; i++) {
+            Headset.Eye eye = out.eyes[i];
+            eye.at[0] = i == 0 ? -0.0315f : 0.0315f;
+            eye.left = i == 0 ? -1.25f : -0.85f;
+            eye.right = i == 0 ? 0.85f : 1.25f;
+            eye.up = 1.05f;
+            eye.down = -1.25f;
+        }
+        out.panelDistance = 2f;
+        out.panelWidth = 2.8f;
+        out.aimLeft = -0.5f;
+        out.aimRight = 0.5f;
+        return out;
+    }
+
+    private static HeadsetRoom.Stands stands(float body, float aim, float pitch) {
+        HeadsetRoom.Stands out = new HeadsetRoom.Stands();
+        ViewCamera.clean(out.room, 10600.25, 9400.5, 1.6, body, 0f);
+        out.bodyYaw = body;
+        out.aimYaw = aim;
+        out.aimPitch = pitch;
+        out.leanMost = Float.MAX_VALUE;
+        return out;
+    }
+
+    private static HeadsetRoom.EyePicture[] pictures() {
+        return new HeadsetRoom.EyePicture[] {new HeadsetRoom.EyePicture(), new HeadsetRoom.EyePicture()};
+    }
+
+    private static void headMovesAndTurnsInTheRoomAsItDoesInTheHeadset() {
+        ViewCamera.Pose room = new ViewCamera.Pose(), out = new ViewCamera.Pose();
+        // Facing +y, the right is -x.
+        ViewCamera.clean(room, 100, 200, 1.6, (float) (Math.PI / 2), 0f);
+        HeadsetRoom.within(room, new float[] {0.1f, 0.2f, -0.3f}, about('y', 0), out);
+        near(out.exactX(), 99.9, "0.1 m to the right");
+        near(out.exactY(), 200.3, "0.3 m ahead");
+        near(out.exactUp(), 1.8, "0.2 m up");
+        near(out.forwardY, 1, "a head not turned faces as the room does");
+        // Against the view the mod's own head tracking turns the same way.
+        ViewCamera.Pose turned = new ViewCamera.Pose();
+        for (Object[] each : new Object[][] {{'y', -30.0, 30.0, 0.0, 0.0}, {'x', 20.0, 0.0, 20.0, 0.0}, {'z', 15.0, 0.0, 0.0, 15.0}}) {
+            float[] turn = about((char) each[0], (double) each[1]), angles = new float[3];
+            HeadsetRoom.within(room, new float[3], turn, out);
+            turned.set(room);
+            ViewCamera.turn(turned, (float) Math.toRadians((double) each[2]), (float) Math.toRadians((double) each[3]), (float) Math.toRadians((double) each[4]), true);
+            same(out, turned, "turned about " + each[0]);
+            HeadsetRoom.angles(turn, angles);
+            for (int i = 0; i < 3; i++) {
+                near(angles[i], Math.toRadians((double) each[2 + i]), "angle " + i + " about " + each[0]);
+            }
+        }
+        near(HeadsetRoom.yaw(room), Math.PI / 2, "the way the room faces");
+    }
+
+    private static void same(ViewCamera.Pose a, ViewCamera.Pose b, String what) {
+        near(a.rightX, b.rightX, what + ", right x");
+        near(a.rightY, b.rightY, what + ", right y");
+        near(a.rightUp, b.rightUp, what + ", right up");
+        near(a.upX, b.upX, what + ", up x");
+        near(a.upY, b.upY, what + ", up y");
+        near(a.upUp, b.upUp, what + ", up up");
+        near(a.forwardX, b.forwardX, what + ", ahead x");
+        near(a.forwardY, b.forwardY, what + ", ahead y");
+        near(a.forwardUp, b.forwardUp, what + ", ahead up");
+    }
+
+    private static void offCentreLensProjectsItsEdgesToThePicturesEdges() {
+        for (Headset.Eye eye : headset().eyes) {
+            HeadsetRoom.EyePicture picture = new HeadsetRoom.EyePicture();
+            HeadsetRoom.lens(eye, picture);
+            float[] m = new float[16];
+            ViewCamera.projection(picture.tanHalf, picture.aspect, 0.05f, 100f, m);
+            m[8] += picture.centreX;
+            m[9] += picture.centreY;
+            // At depth 1, w is 1 and what is 1 ahead has z of -1.
+            near(m[0] * eye.left - m[8], -1, "the left edge");
+            near(m[0] * eye.right - m[8], 1, "the right edge");
+            near(m[5] * eye.down - m[9], -1, "the lower edge");
+            near(m[5] * eye.up - m[9], 1, "the upper edge");
+        }
+    }
+
+    private static void onePictureHoldsAllThatEitherEyeSees() {
+        for (double canted : new double[] {0, 5, 10}) {
+            Headset.Frame headset = headset();
+            System.arraycopy(about('y', canted), 0, headset.eyes[0].turn, 0, 4);
+            System.arraycopy(about('y', -canted), 0, headset.eyes[1].turn, 0, 4);
+            HeadsetRoom.Cone cone = new HeadsetRoom.Cone();
+            HeadsetRoom.holdBoth(headset, cone);
+            ViewCamera.Pose head = new ViewCamera.Pose(), pose = new ViewCamera.Pose();
+            ViewCamera.clean(head, 0, 0, 0, 0.7f, 0f);
+            for (Headset.Eye eye : headset.eyes) {
+                HeadsetRoom.within(head, eye.at, eye.turn, pose);
+                for (int i = 0; i < 25; i++) {
+                    float x = eye.left + (eye.right - eye.left) * (i % 5) / 4f, y = eye.down + (eye.up - eye.down) * (i / 5) / 4f;
+                    for (float far : new float[] {1f, 5f, 100f}) {
+                        double px = pose.exactX() + (pose.forwardX + pose.rightX * x + pose.upX * y) * far, py = pose.exactY() + (pose.forwardY + pose.rightY * x + pose.upY * y) * far,
+                                pu = pose.exactUp() + (pose.forwardUp + pose.rightUp * x + pose.upUp * y) * far;
+                        double ahead = px * head.forwardX + py * head.forwardY + pu * head.forwardUp;
+                        double across = Math.abs(px * head.rightX + py * head.rightY + pu * head.rightUp) / ahead, up = Math.abs(px * head.upX + py * head.upY + pu * head.upUp) / ahead;
+                        check(ahead > 0 && across <= cone.tanHalf * cone.aspect && up <= cone.tanHalf,
+                                "a corner at (" + x + ", " + y + ") " + far + " m off, eyes canted " + canted + ", is in the one picture");
+                    }
+                }
+            }
+        }
+    }
+
+    private static void aimTurnsTheRoomOnlyFromTheEdgeOfItsReach() {
+        near(HeadsetRoom.follow(1f, 1.3f, -0.5f, 0.5f), 1, "within its reach the aim leaves the room");
+        near(HeadsetRoom.follow(1f, 1.7f, -0.5f, 0.5f), 1.2, "past it to the right the room comes along");
+        near(HeadsetRoom.follow(1f, 0.2f, -0.5f, 0.5f), 0.7, "and to the left");
+        near(Math.IEEEremainder(HeadsetRoom.follow(3.1f, -3.1f, -0.5f, 0.5f), 2 * Math.PI), 3.1, "over the seam of the circle");
+    }
+
+    private static void eyesAreAsFarApartInTheWorldAsInTheHeadset() {
+        Headset.Frame headset = headset();
+        System.arraycopy(about('y', 40), 0, headset.headTurn, 0, 4);
+        HeadsetRoom.EyePicture[] eyes = pictures();
+        HeadsetRoom.place(stands(0.4f, 0.4f, 0f), headset, 0f, 0f, new SmoothMotion.Place(), 0, 0f, new HeadsetRoom.Placed(), eyes);
+        double x = eyes[1].pose.exactX() - eyes[0].pose.exactX(), y = eyes[1].pose.exactY() - eyes[0].pose.exactY(), up = eyes[1].pose.exactUp() - eyes[0].pose.exactUp();
+        near(Math.sqrt(x * x + y * y + up * up), 0.063, "63 mm");
+        check(x * eyes[0].pose.rightX + y * eyes[0].pose.rightY > 0, "the right eye is to the right");
+    }
+
+    private static void headNeverMovesTheAim() {
+        HeadsetRoom.Placed still = new HeadsetRoom.Placed(), moved = new HeadsetRoom.Placed();
+        Headset.Frame headset = headset();
+        HeadsetRoom.place(stands(0.4f, 0.6f, -0.2f), headset, 0.05f, 0.02f, new SmoothMotion.Place(), 0, 0f, still, pictures());
+        System.arraycopy(about('y', 40), 0, headset.headTurn, 0, 4);
+        headset.headAt[0] = 0.2f;
+        HeadsetRoom.place(stands(0.4f, 0.6f, -0.2f), headset, 0.05f, 0.02f, new SmoothMotion.Place(), 0, 0f, moved, pictures());
+        same(still.aim, moved.aim, "the aim");
+        near(still.aim.exactX(), moved.aim.exactX(), "where the aim is from");
+        near(Math.asin(still.aim.forwardUp), -0.18, "the aim is raised by the mouse");
+        near(still.room.forwardUp, 0, "and the room is level all the same");
+    }
+
+    /** A point held out along the aim as the frame had it is drawn where that point lies along the aim as it now is. */
+    private static void whatIsHeldTurnsWithTheAimAndStandsStillUnderTheHead() {
+        Headset.Frame headset = headset();
+        System.arraycopy(about('y', -25), 0, headset.headTurn, 0, 4);
+        headset.headAt[0] = 0.1f;
+        HeadsetRoom.Stands stands = stands(0.4f, 0.5f, -0.1f);
+        HeadsetRoom.EyePicture[] eyes = pictures();
+        HeadsetRoom.Placed placed = new HeadsetRoom.Placed();
+        HeadsetRoom.place(stands, headset, 0.08f, 0.03f, new SmoothMotion.Place(), 0, 0f, placed, eyes);
+        ViewCamera.Pose before = new ViewCamera.Pose();
+        ViewCamera.clean(before, stands.room.exactX(), stands.room.exactY(), stands.room.exactUp(), 0.5f, -0.1f);
+        for (HeadsetRoom.EyePicture eye : eyes) {
+            double[] own = seen(eye.own, before), world = seen(eye.pose, placed.aim);
+            for (int i = 0; i < 3; i++) {
+                near(own[i], world[i], "the muzzle in the eye's picture, axis " + i);
+            }
+            near(eye.eyeFromAim[0], eye.own.exactX() - before.exactX(), "the eye from the aim");
+        }
+    }
+
+    /** Where a place half a metre along the aim is from an eye. */
+    private static double[] seen(ViewCamera.Pose eye, ViewCamera.Pose aim) {
+        double x = aim.exactX() + aim.forwardX * 0.5 - eye.exactX(), y = aim.exactY() + aim.forwardY * 0.5 - eye.exactY(), up = aim.exactUp() + aim.forwardUp * 0.5 - eye.exactUp();
+        return new double[] {x * eye.rightX + y * eye.rightY + up * eye.rightUp, x * eye.upX + y * eye.upY + up * eye.upUp, x * eye.forwardX + y * eye.forwardY + up * eye.forwardUp};
+    }
+
+    private static void leanStopsShortOfAWallAndKeepsItsWay() {
+        float[] out = new float[3];
+        HeadsetRoom.held(new float[] {0.3f, 0.1f, -0.4f}, 0.25f, out);
+        near(out[0], 0.15, "to the side");
+        near(out[1], 0.1, "up is left alone");
+        near(out[2], -0.2, "ahead");
+        HeadsetRoom.held(new float[] {0.3f, 0.1f, -0.4f}, 1f, out);
+        near(out[0], 0.3, "with room it goes all the way");
+        HeadsetRoom.held(new float[3], 0f, out);
+        near(out[2], 0, "a head at rest beside a wall");
+    }
+
+    private static void walkHasNoBobAndACrouchIsQuick() {
+        HeadsetRoom.Steady steady = new HeadsetRoom.Steady();
+        float least = 9f, most = 0f, frame = 1f / 60f;
+        for (int i = 0; i < 600; i++) {
+            float[] at = {0f, 0.1f, 1.6f + 0.04f * (float) Math.sin(i * frame * 2 * Math.PI * 2)};
+            steady.hold(at, frame);
+            if (i > 300) {
+                least = Math.min(least, at[2]);
+                most = Math.max(most, at[2]);
+            }
+        }
+        check(most - least < 0.012f, "8 cm of bob twice a second leaves " + (most - least));
+        float[] at = null;
+        for (int i = 0; i < 18; i++) {
+            at = new float[] {0f, 0.1f, 1.1f};
+            steady.hold(at, frame);
+        }
+        check(at[2] < 1.25f, "0.3 s into a crouch the eye is down at " + at[2]);
+    }
+
+    private static void placeAheadIsInTheMiddleOfThePanel() {
+        Headset.Frame headset = headset();
+        float[] out = new float[2];
+        check(HeadsetRoom.onPanel(headset, new float[] {0f, 0f, -10f}, 16f / 9f, out), "a place ahead is on the panel");
+        near(out[0], 0, "across");
+        near(out[1], 0, "up");
+        check(HeadsetRoom.onPanel(headset, new float[] {1.4f, 0f, -2f}, 16f / 9f, out), "its edge is on it");
+        near(out[0], 1, "the right edge");
+        headset.headAt[0] = 0.5f;
+        check(HeadsetRoom.onPanel(headset, new float[] {0f, 0f, -4f}, 16f / 9f, out), "seen from the side");
+        near(out[0], 0.25 / 1.4, "a place behind the panel is on it where the line to it goes through");
+        check(!HeadsetRoom.onPanel(headset, new float[] {0f, 0f, 3f}, 16f / 9f, out), "a place behind the head is not");
+    }
+
+    private static void headStartsStructsAreReadAndWrittenWhereItHasThem() {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment frame = arena.allocate(HeadsetLink.FRAME_BYTES, 8);
+            frame.set(ValueLayout.JAVA_LONG, 0, 77L);
+            for (int at = 8; at < HeadsetLink.FRAME_BYTES; at += 4) {
+                if (at < 16) {
+                    frame.set(ValueLayout.JAVA_INT, at, at);
+                } else {
+                    frame.set(ValueLayout.JAVA_FLOAT, at, at);
+                }
+            }
+            Headset.Frame out = new Headset.Frame();
+            HeadsetLink.read(frame, out);
+            check(out.frame == 77 && out.width == 8 && out.height == 12, "the frame and its size");
+            check(out.headAt[0] == 16 && out.headTurn[3] == 40, "the head");
+            check(out.eyes[0].at[0] == 44 && out.eyes[0].turn[0] == 56 && out.eyes[0].left == 72 && out.eyes[0].down == 84, "the left eye");
+            check(out.eyes[1].at[0] == 88 && out.eyes[1].right == 120 && out.eyes[1].up == 124, "the right eye");
+            check(out.panelTurn[0] == 132 && out.panelWidth == 148 && out.panelDistance == 152 && out.aimLeft == 156 && out.aimRight == 160, "the panel and the aim's reach");
+            Headset.Pictures shown = new Headset.Pictures();
+            shown.frame = 5;
+            shown.left = 1;
+            shown.right = 2;
+            shown.eyeWidth = 3;
+            shown.eyeHeight = 4;
+            shown.screen = 6;
+            shown.screenWidth = 7;
+            shown.screenHeight = 8;
+            shown.aimed = shown.alphaSquared = true;
+            shown.aim[2] = -9f;
+            shown.ring = 0.5f;
+            MemorySegment to = arena.allocate(HeadsetLink.PICTURES_BYTES, 8);
+            HeadsetLink.write(shown, to);
+            int[] wanted = {1, 2, 3, 4, 6, 7, 8, HeadsetLink.AIM | HeadsetLink.HUD_ALPHA_SQUARED};
+            check(to.get(ValueLayout.JAVA_LONG, 0) == 5, "the frame shown");
+            for (int i = 0; i < wanted.length; i++) {
+                check(to.get(ValueLayout.JAVA_INT, 8 + 4L * i) == wanted[i], "number " + i + " of the pictures");
+            }
+            check(to.get(ValueLayout.JAVA_FLOAT, 48) == -9f && to.get(ValueLayout.JAVA_FLOAT, 52) == 0.5f, "the aim and its ring");
+        }
+    }
+}

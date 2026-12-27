@@ -5895,6 +5895,8 @@ final class PipelineShaders {
             uniform vec2 uSize;
             uniform vec2 uFull;
             uniform vec2 uTan;
+            // Where the middle of the view the projection opens round lies off the picture's, as the projection takes it: 0 but in a headset.
+            uniform vec2 uCentre;
             uniform float uNear;
             uniform float uFar;
 
@@ -5911,7 +5913,7 @@ final class PipelineShaders {
             vec3 placeOf(vec2 uv, float depth) {
                 float z = depth * 2.0 - 1.0;
                 float ahead = 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear));
-                return vec3((uv * 2.0 - 1.0) * uTan * ahead, ahead);
+                return vec3((uv * 2.0 - 1.0 + uCentre) * uTan * ahead, ahead);
             }
 
             // Where what the picture shows at a place in it is, seen from the eye: x to the right, y up, z ahead, in tiles.
@@ -6039,7 +6041,7 @@ final class PipelineShaders {
                     float shaded = 0.0;
                     for (int i = 0; i < 10; i++) {
                         vec3 q = p + n * (0.03 * small) + uSunEye * (reach * (float(i) + begin) / 10.0);
-                        vec2 at = q.xy / (q.z * uTan) * 0.5 + 0.5;
+                        vec2 at = (q.xy / (q.z * uTan) - uCentre) * 0.5 + 0.5;
                         float behind = (q.z - placeAt(at).z) / small;
                         // By how far behind, and not by whether: a ray that only just passes
                         // behind something shades a little, so the shade has no edge to jump.
@@ -6106,6 +6108,8 @@ final class PipelineShaders {
             uniform mat4 uFarMatrix;
             uniform vec2 uSize;
             uniform vec2 uTan;
+            // Where the middle of the view the projection opens round lies off the picture's, as the projection takes it: 0 but in a headset.
+            uniform vec2 uCentre;
             uniform float uNear;
             uniform float uFar;
             uniform vec3 uEye;
@@ -6162,7 +6166,7 @@ final class PipelineShaders {
                 vec2 uv = gl_FragCoord.xy / uSize;
                 float z = texture2D(uDepth, uv).r * 2.0 - 1.0;
                 float ahead = min(2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)), REACH);
-                vec2 ndc = uv * 2.0 - 1.0;
+                vec2 ndc = uv * 2.0 - 1.0 + uCentre;
                 vec3 ray = uForward + uRight * (ndc.x * uTan.x) + uUp * (ndc.y * uTan.y);
                 float stride = ahead / float(STEPS);
                 float start = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uStepsFrom);
@@ -6222,7 +6226,7 @@ final class PipelineShaders {
                 // given the air in front of what hid it.
                 vec3 seen = ray * ahead + uEyeMoved;
                 float aheadBefore = dot(seen, uForwardBefore);
-                vec2 before = vec2(dot(seen, uRightBefore) / uTan.x, dot(seen, uUpBefore) / uTan.y) / max(aheadBefore, 0.001) * 0.5 + 0.5;
+                vec2 before = vec2(dot(seen, uRightBefore) / uTan.x, dot(seen, uUpBefore) / uTan.y) / max(aheadBefore, 0.001) * 0.5 + 0.5 - 0.5 * uCentre;
                 if (uAirKept > 0.0 && aheadBefore > 0.0 && before.x > 0.0 && before.x < 1.0 && before.y > 0.0 && before.y < 1.0) {
                     vec4 then = texture2D(uAirBefore, before);
                     caught = mix(caught, then.rgb, abs(then.a - aheadBefore) < 0.05 * aheadBefore + 0.05 ? uAirKept : 0.0);
@@ -6250,6 +6254,8 @@ final class PipelineShaders {
             uniform mat4 uFarMatrix;
             uniform vec2 uSize;
             uniform vec2 uTan;
+            // Where the middle of the view the projection opens round lies off the picture's, as the projection takes it: 0 but in a headset.
+            uniform vec2 uCentre;
             uniform float uNear;
             uniform float uFar;
             uniform vec3 uEye;
@@ -6813,7 +6819,7 @@ final class PipelineShaders {
             vec3 placeAt(vec2 uv) {
                 float z = texture2D(uDepth, uv).r * 2.0 - 1.0;
                 float ahead = 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear));
-                vec2 ndc = uv * 2.0 - 1.0;
+                vec2 ndc = uv * 2.0 - 1.0 + uCentre;
                 return uEye + (uForward + uRight * (ndc.x * uTan.x) + uUp * (ndc.y * uTan.y)) * ahead;
             }
 
@@ -6850,7 +6856,7 @@ final class PipelineShaders {
             vec3 partAt(vec2 uv) {
                 float z = texture2D(uPartsDepth, uv).r * 2.0 - 1.0;
                 float ahead = 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear));
-                vec2 ndc = uv * 2.0 - 1.0;
+                vec2 ndc = uv * 2.0 - 1.0 + uCentre;
                 return uEye + (uForward + uRight * (ndc.x * uTan.x) + uUp * (ndc.y * uTan.y)) * ahead;
             }
 
@@ -7013,7 +7019,7 @@ final class PipelineShaders {
                 gl_FragData[1] = vec4(uMoves);
                 vec2 uv = gl_FragCoord.xy / uSize;
                 vec4 figure = texture2D(uFigure, uv);
-                vec2 ndc = uv * 2.0 - 1.0;
+                vec2 ndc = uv * 2.0 - 1.0 + uCentre;
                 vec3 ray = uForward + uRight * (ndc.x * uTan.x) + uUp * (ndc.y * uTan.y);
                 // The instruments in the dash behind the wheel, seen through its rim.
                 bool wheel = false;
@@ -7777,6 +7783,8 @@ final class PipelineShaders {
             uniform float uAspect;
 
             uniform vec2 uTan;
+            // Where the middle of the view the projection opens round lies off the picture's, as the projection takes it: 0 but in a headset.
+            uniform vec2 uCentre;
             uniform float uNear;
             uniform float uFar;
             uniform vec3 uUp;
@@ -7882,7 +7890,7 @@ final class PipelineShaders {
             vec3 placeAt(vec2 uv) {
                 float z = texture2D(uDepth, uv).r * 2.0 - 1.0;
                 float ahead = 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear));
-                return vec3((uv * 2.0 - 1.0) * uTan * ahead, ahead);
+                return vec3((uv * 2.0 - 1.0 + uCentre) * uTan * ahead, ahead);
             }
 
             // Whether something was drawn at uv after the world, whose depth the mask was drawn over:
@@ -8023,7 +8031,7 @@ final class PipelineShaders {
                     if (q.z <= uNear) {
                         break;
                     }
-                    vec2 at = q.xy / (q.z * uTan) * 0.5 + 0.5;
+                    vec2 at = (q.xy / (q.z * uTan) - uCentre) * 0.5 + 0.5;
                     if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) {
                         break;
                     }
@@ -8043,7 +8051,7 @@ final class PipelineShaders {
                         for (int k = 0; k < 5; k++) {
                             float middle = 0.5 * (front + back);
                             vec3 m = p + thrown * middle;
-                            vec2 there = m.xy / (m.z * uTan) * 0.5 + 0.5;
+                            vec2 there = (m.xy / (m.z * uTan) - uCentre) * 0.5 + 0.5;
                             float under = stops(m, placeAt(there), p, facing);
                             if (under > 0.0) {
                                 back = middle;
@@ -8095,7 +8103,7 @@ final class PipelineShaders {
                 // points at, however far it went. Taken from where the ray was last seen, the
                 // steps of the walk show as rings on the water.
                 if (last != uv && thrown.z > 0.001) {
-                    vec2 sky = thrown.xy / (thrown.z * uTan) * 0.5 + 0.5;
+                    vec2 sky = (thrown.xy / (thrown.z * uTan) - uCentre) * 0.5 + 0.5;
                     if (sky.x > 0.0 && sky.x < 1.0 && sky.y > 0.0 && sky.y < 1.0 && texture2D(uDepth, sky).r >= 0.9999995) {
                         float edge = min(min(sky.x, 1.0 - sky.x), 1.0 - sky.y);
                         // Just over the horizon the picture has sky in one pixel and the
@@ -8360,7 +8368,7 @@ final class PipelineShaders {
                 c += texture2D(uBloom, uv).rgb * (uLens.x * (1.0 - uWithout.z));
                 if (uNarrowed > 0.0) {
                     // A narrowed view: what is off to the side goes dark, from the corners in.
-                    float aside = length((uv - 0.5) * vec2(uAspect, 1.0) * 2.0);
+                    float aside = length((uv - 0.5 + 0.5 * uCentre) * vec2(uAspect, 1.0) * 2.0);
                     c *= 1.0 - 0.8 * uNarrowed * smoothstep(mix(1.3, 0.35, uNarrowed), mix(1.9, 1.0, uNarrowed), aside);
                 }
                 vec2 dark = tooDark(fromEye);
@@ -8504,6 +8512,8 @@ final class PipelineShaders {
             uniform sampler2D uAheadBefore;
             uniform vec2 uSize;
             uniform vec2 uTan;
+            // Where the middle of the view the projection opens round lies off the picture's, as the projection takes it: 0 but in a headset.
+            uniform vec2 uCentre;
             uniform float uNear;
             uniform float uFar;
             // How far the eye went since the last frame.
@@ -8604,7 +8614,7 @@ final class PipelineShaders {
                         nearest = beside;
                     }
                 }
-                vec2 ndc = nearest * 2.0 - 1.0;
+                vec2 ndc = nearest * 2.0 - 1.0 + uCentre;
                 vec3 seen = (uForward + uRight * (ndc.x * uTan.x) + uUp * (ndc.y * uTan.y)) * ahead;
                 // What is held in the hands is not a thing of the world that stood still. It
                 // stands in the aim's view: it turns as the mouse turns the view and stays put
@@ -8645,7 +8655,7 @@ final class PipelineShaders {
                 }
                 from = inHands ? heldFrom : from;
                 float was = dot(from, uForwardBefore);
-                vec2 moved = vec2(dot(from, uRightBefore) / (was * uTan.x), dot(from, uUpBefore) / (was * uTan.y)) * 0.5 + 0.5 - nearest;
+                vec2 moved = vec2(dot(from, uRightBefore) / (was * uTan.x), dot(from, uUpBefore) / (was * uTan.y)) * 0.5 + 0.5 - 0.5 * uCentre - nearest;
                 vec2 before = uv + moved;
                 // This frame's own colour for the pixel, taken from the nine round it each by how
                 // near its sample fell to the pixel's middle. Taken raw, each frame is the picture

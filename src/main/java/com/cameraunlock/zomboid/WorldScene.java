@@ -174,6 +174,15 @@ final class WorldScene {
     private volatile float lastDrawMillis;
     /** Width over height of the buffer the last frame was drawn into, 0 until a frame has been drawn. */
     private volatile float drawnAspect;
+
+    /** The shape of the picture a headset's frame is built for, 0 with the frame for the window. Logic thread. */
+    private float headsetAspect;
+
+    /** Has the frame about to be built be one for a headset, of this shape. Logic thread. */
+    void shape(float aspect) {
+        headsetAspect = aspect;
+    }
+
     private float loggedTanHalfSet, loggedAspect;
     private float eyeOpen = -1f;
     /** How much of the sun the clouds over it take, and how much of what the eye looks at is in their shadows, eased (SkyState.sunVeiled, SkyState.shadeSeen), and when they were last eased. */
@@ -2241,11 +2250,13 @@ final class WorldScene {
 
     Frame next() {
         nextScene = (nextScene + 1) % scenes.length;
+        scenes[nextScene].stands.drawn = false;
+        headsetAspect = 0f;
         return scenes[nextScene];
     }
 
     float drawnAspect() {
-        return drawnAspect;
+        return headsetAspect != 0f ? headsetAspect : drawnAspect;
     }
 
     /** Takes in the crowns a piece of work was to make: they stand for their chunk from now, unless the chunk has since been let go of or built otherwise. */
@@ -4723,7 +4734,7 @@ final class WorldScene {
                     sightTrace = new SightTrace(WorldScene.this);
                 }
                 synchronized (BuildThreads.SHARED) {
-                    sightTrace.frame(cell, player, pose, forwardX, forwardY, cosCone, tanHalfFieldOfView * drawnAspect, tanHalfFieldOfView, frames, chunksWaiting, walk.nearestWaiting,
+                    sightTrace.frame(cell, player, pose, forwardX, forwardY, cosCone, tanHalfFieldOfView * drawnAspect(), tanHalfFieldOfView, frames, chunksWaiting, walk.nearestWaiting,
                             asTheGameShows, roomsSeen);
                 }
             }
@@ -5617,7 +5628,7 @@ final class WorldScene {
             figureRooms = null;
             roomsForModels = null;
             figuresLeftOut = null;
-            float aspect = drawnAspect;
+            float aspect = drawnAspect();
             if (fromOutside || gamesView || aspect <= 0f || withoutCulling) {
                 if (buildingBySight) {
                     buildingBySight = false;
@@ -7509,7 +7520,7 @@ final class WorldScene {
          * @param pitchFrom how much further down the view may be turned as well, radians, 0 or less, and pitchTo up
          */
         private float cosDrawnCone(ViewCamera.Pose pose, float flat, float wider, float pitchFrom, float pitchTo) {
-            float aspect = drawnAspect;
+            float aspect = drawnAspect();
             if (aspect == 0f || flat <= 1e-3f) {
                 return -1f;
             }
@@ -11410,11 +11421,16 @@ final class WorldScene {
         /** Has the vehicle the viewer sits in go with the eye, and so all it holds and throws a shadow of. */
         private void carrySeat(double lead) {
             SmoothMotion.carry(view.pipeline.own, place, lead);
+            carrySeat(lead, camera, view.pipeline.own);
+        }
+
+        /** @param from the frame's eye, about which it turned, and to where the picture has that */
+        private void carrySeat(double lead, ViewCamera.Pose from, ViewCamera.Pose to) {
             view.characters.aim.set(view.pipeline.aimShown);
             double turn = place.turns * lead;
             // The pose turns about the eye, so the middle of the vehicle swings round it, and whatever is hitched to it.
             SmoothMotion.Carried goes = view.pipeline.hitchedGoes;
-            goes.set(camera, view.pipeline.own, turn, place.goesUp * lead);
+            goes.set(from, to, turn, place.goesUp * lead);
             view.pipeline.hitched = hitched;
             view.pipeline.seatedX = goes.x(seatedX, seatedY);
             view.pipeline.seatedY = goes.y(seatedX, seatedY);
@@ -11424,7 +11440,7 @@ final class WorldScene {
         }
 
         /** Has the lights that go with the viewer go as far as the picture's eye has gone from the frame's: a vehicle's with the vehicle, a torch with the aim. */
-        private void carryLights(double lead) {
+        private void carryLights(double lead, ViewCamera.Pose camera) {
             if (place.beams != null) {
                 lightFrom.set(camera);
                 lightTo.set(camera);
@@ -11472,6 +11488,57 @@ final class WorldScene {
             drawnBytes.addAndGet(Allocation.byThisThread() - before);
         }
 
+        /** For a VR headset: where everything stands, and where the picture being drawn has it. */
+        final HeadsetRoom.Stands stands = new HeadsetRoom.Stands();
+        private final HeadsetRoom.Placed standsAt = new HeadsetRoom.Placed();
+
+        /** Draws the world for both of a headset's eyes, from where the head is as the picture is drawn. */
+        private void drawForHeadset(Headset.Frame headset, HeadsetRoom.EyePicture[] eyes, float near) {
+            long now = BetweenFrames.comesUp();
+            float turned = 0f, raised = 0f;
+            SmoothMotion.Look look = place.look;
+            if (look.known && look.mouse && BetweenFrames.readCursor()) {
+                turned = SmoothMotion.held((BetweenFrames.cursorX - look.cursorX) * look.perPixel, look.roomYaw);
+                raised = Math.clamp(stands.aimPitch - (BetweenFrames.cursorY - look.cursorY) * look.perPixel, -FirstPerson.PITCH_LIMIT, FirstPerson.PITCH_LIMIT)
+                        - stands.aimPitch;
+            }
+            double lead = view.smooth.lead(place, now), walkingLead = view.walking.lead(walking, now);
+            float bodyStands = 0f;
+            if (!viewerShown && SmoothMotion.bodyGoesBetween(seated, look, walking)) {
+                if (!BetweenFrames.again) {
+                    view.characters.noteOwnBody(stands.room, stands.aimYaw, walking.at);
+                }
+                bodyStands = view.characters.ownBodyStands(walkingLead, stands.aimYaw);
+            } else {
+                view.characters.forgetOwnBody();
+            }
+            HeadsetRoom.place(stands, headset, turned, raised, place, lead, bodyStands, standsAt, eyes);
+            drawnFrom.set(standsAt.middle);
+            view.pipeline.own.set(standsAt.middle);
+            view.pipeline.ownBody.set(standsAt.middle);
+            view.pipeline.aimShown.set(standsAt.aim);
+            if (seated) {
+                carrySeat(lead, stands.room, standsAt.room);
+            }
+            carryLights(lead, stands.room);
+            view.pipeline.eyes = eyes;
+            view.pipeline.eyesDrawn = false;
+            view.pipeline.bothAspect = stands.cone.aspect;
+            int[] whole = {0, 0, headset.width, headset.height};
+            try {
+                walkersGoOn(walkingLead);
+                view.pipeline.draw(shown, drawnFrom, sky, tanHalfFieldOfView, near, FAR, fogEnd * FOG_START, fogEnd, exposure, whole);
+            } finally {
+                view.pipeline.eyes = null;
+                view.characters.putBack();
+            }
+            // The pipeline returns without a picture while it is being made ready, and once it cannot draw.
+            if (view.pipeline.eyesDrawn) {
+                HeadsetView.drew(view, standsAt.room, standsAt.middle, standsAt.aim, stands.along);
+            }
+            lastDrawMillis = view.pipeline.lastMillis();
+        }
+
         private void draw() {
             if (!BetweenFrames.again) {
                 MouseGrab.sync();
@@ -11485,9 +11552,13 @@ final class WorldScene {
                 // Nothing to draw into, and no aspect ratio to draw it with.
                 return;
             }
-            float aspect = (float) viewport[2] / viewport[3];
+            Headset.Frame headset = stands.drawn ? HeadsetView.drawing() : null;
+            HeadsetRoom.EyePicture[] eyes = headset == null ? null : HeadsetView.eyes();
+            float aspect = eyes == null ? (float) viewport[2] / viewport[3] : stands.cone.aspect;
             float near = ViewCamera.nearPlane(NEAR_CORNER_DISTANCE, tanHalfFieldOfView, aspect);
-            drawnAspect = aspect;
+            if (eyes == null) {
+                drawnAspect = aspect;
+            }
             if (tanHalfSet != loggedTanHalfSet || aspect != loggedAspect) {
                 loggedTanHalfSet = tanHalfSet;
                 loggedAspect = aspect;
@@ -11577,6 +11648,10 @@ final class WorldScene {
             view.pipeline.storeysFrom = heldFrom;
             view.pipeline.storeysOf = heldBuilding;
             view.pipeline.figureRooms = figureRooms;
+            if (eyes != null) {
+                drawForHeadset(headset, eyes, near);
+                return;
+            }
             drawnFrom.set(camera);
             view.pipeline.own.set(camera);
             view.pipeline.ownBody.set(camera);
@@ -11603,7 +11678,7 @@ final class WorldScene {
                 if (seated) {
                     carrySeat(lead);
                 }
-                carryLights(lead);
+                carryLights(lead, camera);
                 walkingLead = view.walking.lead(walking, now);
                 if (bodyApart) {
                     if (!BetweenFrames.again) {

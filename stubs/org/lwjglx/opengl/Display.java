@@ -9,4 +9,7 @@ public final class Display {
 
     public static long getWindow() { throw stub(); }
     public static int getHeight() { throw stub(); }
+    public static int getWidth() { throw stub(); }
+    public static void setVSyncEnabled(boolean enabled) { throw stub(); }
+    public static void update(boolean processMessages) { throw stub(); }
 }

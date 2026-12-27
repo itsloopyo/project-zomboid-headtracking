@@ -673,6 +673,9 @@ final class CabinDraw {
 
     private final float[] turnedAxes = new float[9], eyeView = new float[16], projection = new float[16], toMap = new float[16], fromRel = new float[16];
 
+    /** Where the middle of the view lies off the picture's: see Pipeline.centreX. */
+    float centreX, centreY;
+
     /** From the world less the eye to the screen. */
     private void seenFrom(ViewCamera.Pose camera, float tanHalf, float aspect, float near, float far, float[] out) {
         float[] view = eyeView;
@@ -687,6 +690,8 @@ final class CabinDraw {
         view[10] = -camera.forwardUp;
         view[15] = 1f;
         ViewCamera.projection(tanHalf, aspect, near, far, projection);
+        projection[8] += centreX;
+        projection[9] += centreY;
         ViewCamera.multiply(projection, view, out);
     }
 

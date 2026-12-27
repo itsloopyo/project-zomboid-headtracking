@@ -451,7 +451,7 @@ final class HitDirection {
         GL11.glDisable(GL_DEPTH_TEST);
         GL11.glDisable(GL_CULL_FACE);
         GL11.glEnable(GL_BLEND);
-        GL11.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        HeadsetView.blend();
         int color = program.at("uColor");
         float unit = (float) height / DESIGN_HEIGHT;
         float below = Math.min(REACH, 1f - 2f * (marks.hotbar + HOTBAR_GAP / DESIGN_HEIGHT));

@@ -416,7 +416,7 @@ final class ImpactDraw {
      *
      * @param from the target the world has just been drawn into
      */
-    void read(int from, ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, int width, int height) {
+    void read(int from, ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float centreX, float centreY, int width, int height) {
         if (litTexture == 0) {
             litTexture = GL11.glGenTextures();
             GL11.glBindTexture(GL_TEXTURE_2D, litTexture);
@@ -440,7 +440,7 @@ final class ImpactDraw {
                 bound = true;
             }
             boolean seen = ViewCamera.project(camera, tanHalfFieldOfView, aspect, struck.x(), struck.y(), struck.up(), ndc)
-                    && Math.abs(ndc[0]) < 1f && Math.abs(ndc[1]) < 1f;
+                    && Math.abs(ndc[0] -= centreX) < 1f && Math.abs(ndc[1] -= centreY) < 1f;
             if (seen) {
                 int x = Math.clamp(Math.round((ndc[0] * 0.5f + 0.5f) * width) - BLOCK / 2, 0, width - BLOCK);
                 int y = Math.clamp(Math.round((ndc[1] * 0.5f + 0.5f) * height) - BLOCK / 2, 0, height - BLOCK);

@@ -236,6 +236,8 @@ final class LookingGlass {
     private final int[] chosen = new int[PLANES], placeOf = new int[PLANES];
     private final boolean[] placeKept = new boolean[PLANES];
     private int seen;
+    /** Where the middle of the view lies off the picture's, as the projection takes it: 0 but in a headset. */
+    float centreX, centreY;
     /** Whether the glass the last seen() was asked of reaches past the edge of the picture. */
     private boolean reachesPast;
     /** How much of what the glass the last seen() was asked of shows is its own picture. */
@@ -345,8 +347,8 @@ final class LookingGlass {
         out[0] = out[1] = Float.POSITIVE_INFINITY;
         out[2] = out[3] = Float.NEGATIVE_INFINITY;
         for (int k = 0; k < count; k++) {
-            ndc[0] = corners[k * 3] / (corners[k * 3 + 2] * tan * aspect);
-            ndc[1] = corners[k * 3 + 1] / (corners[k * 3 + 2] * tan);
+            ndc[0] = corners[k * 3] / (corners[k * 3 + 2] * tan * aspect) - centreX;
+            ndc[1] = corners[k * 3 + 1] / (corners[k * 3 + 2] * tan) - centreY;
             out[0] = Math.min(out[0], ndc[0]);
             out[1] = Math.min(out[1], ndc[1]);
             out[2] = Math.max(out[2], ndc[0]);

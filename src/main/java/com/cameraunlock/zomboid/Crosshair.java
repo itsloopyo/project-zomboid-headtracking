@@ -279,8 +279,22 @@ final class Crosshair {
             }
             drawBobber(floating, width, height);
         }
+        drawFlat(where, outlined, pointing, width, height);
+        GL11.glDisable(GL_BLEND);
+    }
+
+    /** What is marked in a headset, on its HUD: the square and the pointers. The mark is the headset's own to draw. */
+    void drawFlat(int width, int height) {
+        GL11.glDisable(GL_DEPTH_TEST);
+        GL11.glDisable(GL_CULL_FACE);
+        GL11.glEnable(GL_BLEND);
+        HeadsetView.blend();
+        drawFlat(null, square, pointers, width, height);
+        GL11.glDisable(GL_BLEND);
+    }
+
+    private static void drawFlat(Mark where, Square outlined, Pointer[] pointing, int width, int height) {
         if (!flat.use()) {
-            GL11.glDisable(GL_BLEND);
             return;
         }
         if (outlined != null) {
@@ -294,7 +308,6 @@ final class Crosshair {
         if (where != null) {
             drawMark(where, width, height);
         }
-        GL11.glDisable(GL_BLEND);
     }
 
     /** A pointer as a wedge whose tip is on the place, pointing down at it, or at the edge of the screen, pointing out the way to turn. */

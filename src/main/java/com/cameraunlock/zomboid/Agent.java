@@ -2117,6 +2117,20 @@ public final class Agent {
                 new CallSite.Method(thread, "lockStepRenderStep", "()Z"),
                 new CallSite.Method(renderer, "acquireStateForRendering", "(" + goOn + ")" + state),
                 new CallSite.Method("com/cameraunlock/zomboid/BetweenFrames", "acquire", "(L" + renderer + ";" + goOn + ")" + state), 1)),
+                after(new CallSite.Method("zombie/gameStates/IngameState", "renderInternal", "()V"),
+                        new CallSite.Method("zombie/core/Core", "RenderOffScreenBuffer", "()V"),
+                        new CallSite.Method("com/cameraunlock/zomboid/HeadsetView", "gamesViewLaid", "()V")),
+                new Patch(thread, "lockStepRenderStep showing the window", classBytes -> CallSite.replaceEach(classBytes,
+                        new CallSite.Method(thread, "lockStepRenderStep", "()Z"),
+                        new CallSite.Method("org/lwjglx/opengl/Display", "update", "(Z)V"),
+                        new CallSite.Method("com/cameraunlock/zomboid/HeadsetView", "update", "(Z)V"), 1)),
+                new Patch(thread, "renderLoop letting go of the window at its end", classBytes -> CallSite.replaceEach(classBytes,
+                        new CallSite.Method(thread, "renderLoop", "()V"),
+                        new CallSite.Method(thread, "releaseContextReentrant", "()V"),
+                        code -> {
+                            CallSite.invokeStatic(code, new CallSite.Method("com/cameraunlock/zomboid/HeadsetView", "closing", "()V"));
+                            CallSite.invokeStatic(code, new CallSite.Method(thread, "releaseContextReentrant", "()V"));
+                        }, 1)),
                 new Patch(thread, "queueInvokeOnRenderContext at its start", classBytes -> CallSite.insertAtStartOfStaticMethod(classBytes,
                         new CallSite.Method(thread, "queueInvokeOnRenderContext", "(Lzombie/core/opengl/RenderContextQueueItem;)V"),
                         code -> {

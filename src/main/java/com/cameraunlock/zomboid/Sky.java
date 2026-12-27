@@ -168,6 +168,7 @@ final class Sky {
             uniform vec3 uUp;
             uniform vec3 uForward;
             uniform vec2 uTan;
+            uniform vec2 uCentre;
             uniform vec2 uSize;
             uniform vec3 uLight;
             uniform vec3 uLightColor;
@@ -256,7 +257,7 @@ final class Sky {
             }
 
             void main() {
-                vec2 ndc = gl_FragCoord.xy / uSize * 2.0 - 1.0;
+                vec2 ndc = gl_FragCoord.xy / uSize * 2.0 - 1.0 + uCentre;
                 vec3 d = normalize(uForward + uRight * (ndc.x * uTan.x) + uUp * (ndc.y * uTan.y));
                 gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 if (d.z < 0.03 || !skyRead()) {
@@ -347,6 +348,7 @@ final class Sky {
             uniform vec3 uUp;
             uniform vec3 uForward;
             uniform vec2 uTan;
+            uniform vec2 uCentre;
             uniform vec2 uSize;
             uniform vec3 uMoon;
             uniform float uNight;
@@ -370,7 +372,7 @@ final class Sky {
 
             void main() {
                 vec2 uv = gl_FragCoord.xy / uSize;
-                vec2 ndc = uv * 2.0 - 1.0;
+                vec2 ndc = uv * 2.0 - 1.0 + uCentre;
                 vec3 d = normalize(uForward + uRight * (ndc.x * uTan.x) + uUp * (ndc.y * uTan.y));
                 vec3 color = atmosphere(d);
                 float mu = max(dot(d, uSun), 0.0);

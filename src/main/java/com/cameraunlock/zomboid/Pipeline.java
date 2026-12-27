@@ -393,6 +393,18 @@ final class Pipeline {
     private int jitterAt;
     /** How far to one side this frame is drawn, as the projection takes it: nothing with the frames not mixed. */
     private float asideX, asideY;
+    /**
+     * Where the middle of the view the eye's picture opens round lies off the middle of the picture, as the
+     * projection takes it (its [8] and [9]): 0 on a monitor, and in a headset, whose lenses are not
+     * before the middles of its pictures, what HeadsetRoom.lens works out for each eye.
+     */
+    private float centreX, centreY;
+    /** For a headset, what each eye's picture is drawn from and into; null on a monitor. Set for one draw. */
+    HeadsetRoom.EyePicture[] eyes;
+    /** Whether the last picture asked for was drawn for each of them. */
+    boolean eyesDrawn;
+    /** With eyes, the shape of the one picture that has all either sees: the camera is then the head's, and the field of view that picture's. */
+    float bothAspect;
     private static Program world, worldCalm, worldUntinted, worldDepth, grassLit, grassDepth, shadow, solidShadow, figureLight, sky, clouds, skyNear, bolt, occlusion, soften, volume, bloomDown, bloomUp, develop, meter;
     /** What draws stained glass into the picture of the sun's colour past it (SunGlass). */
     private static Program glassCast;
@@ -1478,7 +1490,7 @@ final class Pipeline {
             Log.info("first person picture drawn at " + wide + "x" + high + " for a view of " + viewport[2] + "x" + viewport[3]);
         }
         if (failure == null) {
-            float aspect = (float) viewport[2] / viewport[3];
+            float aspect = eyes == null ? (float) viewport[2] / viewport[3] : bothAspect;
             if (erredAt != null && (!erredAt.equals(Quality.drawn(view.index)) || System.nanoTime() - erredNanos > ERRORS_APART_NANOS)) {
                 erredAt = null;
             }
@@ -1493,10 +1505,10 @@ final class Pipeline {
             surfacesMirror = Quality.surfacesMirror(view.index);
             reflections = Quality.reflections(view.index);
             reflectionScale = Quality.reflectionScale(view.index);
-            steadying = Quality.frameBlending(view.index);
+            // The eyes of a headset are never still, and what is mixed from picture to picture swims.
+            steadying = eyes == null && Quality.frameBlending(view.index);
             antialiasing = Quality.antialiasing(view.index);
             upscaling = Quality.upscaling(view.index);
-            frameColor = sceneColor;
             SpriteColours.read(view.index, camera.eyeX, camera.eyeY);
             Rugs.putOnCard(view.index, camera.eyeX, camera.eyeY, camera.eyeUp);
             Uploads.endFrame();
@@ -1521,25 +1533,22 @@ final class Pipeline {
             float[] cabin = seated ? Cabins.wheel(view.ride) : null;
             // The mirror keeps its picture between drawings: see MIRROR_EVERY_NANOS.
             boolean behindDrawn = cabin != null && reflections && (!mirrored.made() || System.nanoTime() - mirrorDrawnAt >= MIRROR_EVERY_NANOS);
-            boolean throughScope = view.scope.wanted(view.characters.aim, tanHalfFieldOfView / FieldOfView.setTanHalfVertical());
+            boolean throughScope = view.scope.wanted(view.characters.aim, eyes == null ? tanHalfFieldOfView / FieldOfView.setTanHalfVertical() : 1f);
             // A mirror and a scope look where the eye does not, at ground the same maps shade. The
             // mirror counts whether or not it is drawn this frame: the far and roof maps are cast
             // every other frame, and one cast now is read by the mirror drawn next frame.
             stepAside();
-            view.characters.seenBy(camera, tanHalfFieldOfView, aspect);
-            // A mirror in a room looks where the eye does not, at people the sun's maps shade.
-            boolean glassInView = reflections && !outside && !seated && lookingGlassSeen(camera, tanHalfFieldOfView, aspect, near);
-            boolean anyGlassDrawn = false;
-            for (Looked look : looks) {
-                boolean inView = glassInView && look.plane.count > 0;
-                look.drawn = look.sight.mayShow(inView, inView && look.plane.pastEdge, gameFrame) && inView;
-                if (look.drawn) {
-                    WaterMirror.mirror(camera, look.plane.plane, look.eye);
-                    view.characters.alsoSeenBy(look.eye, tanHalfFieldOfView, aspect);
-                    anyGlassDrawn = true;
+            view.characters.seenByNone();
+            boolean glassInView = false;
+            if (eyes == null) {
+                glassInView = eyeSees(camera, tanHalfFieldOfView, aspect, near);
+            } else {
+                for (HeadsetRoom.EyePicture eye : eyes) {
+                    lookThrough(eye.centreX, eye.centreY);
+                    eyeSees(eye.pose, eye.tanHalf, eye.aspect, near);
                 }
+                lookThrough(0f, 0f);
             }
-            lookingGlassShown = anyGlassDrawn;
             if (cabin != null && reflections) {
                 placeBehind(camera, cabin);
                 view.characters.alsoSeenBy(behind, MIRROR_TAN, (float) MIRROR_WIDTH / MIRROR_HEIGHT);
@@ -1558,163 +1567,28 @@ final class Pipeline {
                 drawThroughScope(state, far, fogStart, fogEnd, figures);
                 stage(STAGE_SCOPE);
             }
-            boolean waterInView = water != null && surfacesMirror && !outside && waterInSight(camera, state, tanHalfFieldOfView, aspect, near, far);
-            waterDrawn = waterSight.mayShow(waterInView, waterAtEdge, gameFrame) && waterInView;
-            if (waterDrawn) {
-                drawOverWater(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
-                stage(STAGE_WATER);
-            }
-            for (Looked look : looks) {
-                if (look.drawn) {
-                    drawLookingGlass(look, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd, figures);
-                    stage(STAGE_GLASS);
-                }
-            }
-            surroundingsShown = !overhead && !outside && Surroundings.wanted(view.index) && surroundings.drawable();
-            if (!surrounded.made()) {
-                surroundings.schedule.forget();
-            }
-            if (surroundingsShown && surroundings.shineSeen(gameFrame)
-                    && surroundings.schedule.next(camera.exactX(), camera.exactY(), camera.exactUp(), gameFrame)) {
-                drawSurroundings(state, fogStart, fogEnd);
-                stage(STAGE_SURROUNDINGS);
-            }
-            stage(STAGE_WORLD);
-            drawWorld(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
-            if (waterInView) {
-                askWhetherWaterShows(camera);
-            }
-            for (Looked look : looks) {
-                if (glassInView && look.plane.count > 0) {
-                    askWhetherGlassShows(look, camera);
-                }
-            }
-            if (struck) {
-                impacts.read(sceneTarget, camera, tanHalfFieldOfView, aspect, width, height);
-                lookFrom(camera, tanHalfFieldOfView, aspect, near, far, asideX, asideY);
-                impacts.holes(decalTarget, sceneDepth, camera, tanHalfFieldOfView, aspect, near, far, width, height, asideX, asideY);
-            }
-            for (Looked look : looks) {
-                if (look.drawn && !look.plane.window) {
-                    showLookingGlass(look, camera, state, tanHalfFieldOfView, aspect, near, far);
-                }
-            }
-            stage(STAGE_WORLD);
-            if (figures && bodiesLie()) {
-                drawBodies(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
-            } else if (Corpses.any()) {
-                // Only a draw of the corpses lets go of those kept: with none drawn as models any more, the
-                // game's skins they hold would otherwise stay on the card until the save is left.
-                Corpses.sweep(System.nanoTime());
-            }
-            if (!overhead && state.outlined != null) {
-                copyDepth(sceneTarget, outlineTarget);
-                GL30.glBindFramebuffer(GL_FRAMEBUFFER, sceneTarget);
-            }
-            if (steadying) {
-                // Nothing in the picture moves by itself until the people's light says so.
-                lend(steadied);
-                GL30.glBindFramebuffer(GL_FRAMEBUFFER, movesAlone);
-                GL11.glClearColor(0f, 0f, 0f, 0f);
-                GL11.glClear(GL_COLOR_BUFFER_BIT);
-            }
-            if (!Own.cabins()) {
-                cabinDraw.forget();
-            }
-            view.characters.movers.begin(steadying);
-            view.characters.rodShown = false;
-            if (figures) {
-                drawFigures(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
-            }
-            view.characters.movers.end();
-            view.kerbSteps.sweep(System.nanoTime());
-            stage(STAGE_FIGURES);
-            drawSky(camera, state, tanHalfFieldOfView, aspect, near, far);
-            eyeMoves(camera);
-            if (state.seenCount > 0 && !overhead) {
-                drawLightning(camera, state, tanHalfFieldOfView, aspect, near, far);
-            }
-            if ((state.rain > 0f || state.snow > 0f) && sheltered != Shelter.EVERYWHERE) {
-                drawRain(camera, state, tanHalfFieldOfView, aspect, near, far);
-            }
-            // After the sky, as the rain is: the sky is painted wherever the depth has nothing, and what flies leaves the depth alone.
-            if (struck) {
-                drawDebris(steadying ? movesTarget : sceneTarget, width, height, camera, tanHalfFieldOfView, aspect, near, far, asideX, asideY,
-                        fogStart, fogEnd);
-            }
-            if (state.leafCount > 0 && !overhead) {
-                drawLeaves(steadying ? movesTarget : sceneTarget, camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
-            }
-            if (state.debrisCount > 0 && !overhead) {
-                drawFallingDebris(steadying ? movesTarget : sceneTarget, camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
-            }
-            stage(STAGE_SKY);
-            // After the rain, which falls beyond and before a fire alike, and before any glass, which is before it.
-            fires.draw(steadying ? movesUndepthed : decalTarget, sceneDepth, state, camera, tanHalfFieldOfView, aspect, near, far, width, height, asideX, asideY, frameNanos,
-                    exposure);
-            stage(STAGE_FIRE);
-            // A pane behind a fire is hidden by its flames: they are put in the depth for the panes alone.
-            boolean flamesBeforeGlass = fires.flamesShown();
-            if (flamesBeforeGlass) {
-                copyDepth(sceneTarget, keptDepthTarget);
-                fires.depth(sceneTarget, camera, tanHalfFieldOfView, aspect, near, far, width, height, asideX, asideY, frameNanos);
-            }
-            stage(STAGE_FIRE);
-            drawPanes(camera, state, tanHalfFieldOfView, aspect, fogStart, fogEnd);
-            // Over the panes, which take from what is behind them what they throw back.
-            for (Looked look : looks) {
-                if (look.drawn && look.plane.window) {
-                    showLookingGlass(look, camera, state, tanHalfFieldOfView, aspect, near, far);
-                }
-            }
-            if (flamesBeforeGlass) {
-                copyDepth(keptDepthTarget, sceneTarget);
-            }
-            if (glazed) {
-                drawGlass();
-            }
-            if (steadying) {
-                drawSteady(camera, tanHalfFieldOfView, aspect, near, far);
+            if (eyes == null) {
+                eyePicture(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd, exposure, viewport, drawTarget, figures, glassInView, true, true);
+                view.crosshair.draw(viewport[0], viewport[1], viewport[2], viewport[3], rodTip(), sceneDepth, near, far);
+                view.hitDirection.draw(camera, viewport[2], viewport[3]);
+                stage(STAGE_SMOOTH);
             } else {
-                keptAny = false;
+                eyeMoves(camera);
+                for (int i = 0; i < eyes.length; i++) {
+                    HeadsetRoom.EyePicture eye = eyes[i];
+                    lookThrough(eye.centreX, eye.centreY);
+                    view.characters.seenByNone();
+                    boolean glass = eyeSees(eye.pose, eye.tanHalf, eye.aspect, near);
+                    own.set(eye.own);
+                    ownBody.set(eye.ownBody);
+                    System.arraycopy(eye.bodyFromRoom, 0, view.characters.bodyFromNoted, 0, 3);
+                    System.arraycopy(eye.eyeFromAim, 0, view.characters.eyeFromAim, 0, 3);
+                    eyePicture(eye.pose, state, eye.tanHalf, eye.aspect, near, far, fogStart, fogEnd, exposure, viewport, eye.target, figures, glass, i == 0,
+                            i == eyes.length - 1);
+                }
+                lookThrough(0f, 0f);
+                eyesDrawn = true;
             }
-            // Dust is what the lit air is made of, so it is drawn where that is, and after the steadying,
-            // which would take a speck that has moved for flicker. A vehicle's cabin is not in the shadow maps.
-            if (!overhead && shadedAndLit && !seated) {
-                drawDust(camera, state, tanHalfFieldOfView, aspect, near, far);
-            }
-            stage(STAGE_SKY);
-            if (shadedAndLit) {
-                drawOcclusion(camera, state, tanHalfFieldOfView, aspect, near, far);
-            }
-            stage(STAGE_OCCLUSION);
-            // Seen from overhead the picture is developed without the lit air.
-            if (!overhead && shadedAndLit) {
-                drawVolume(camera, state, tanHalfFieldOfView, aspect, near, far);
-            }
-            stage(STAGE_AIR);
-            if (!overhead) {
-                // After the steadying, so what is kept from frame to frame stays sharp; before the meter and the glow, which read it.
-                frameColor = aimBlur.draw(view, frameColor, sceneDepth, width, height, tanHalfFieldOfView, near, far, frameNanos);
-                meter();
-            }
-            if (surroundingsShown) {
-                surroundings.askShine(frameColor, meterTarget, METER_WIDE, METER_HIGH);
-            }
-            drawBloom(exposure);
-            stage(STAGE_GLOW);
-            outlinesDrawn = !overhead && state.outlined != null;
-            if (outlinesDrawn) {
-                drawOutlined(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
-            }
-            superResolving = upscaling == Quality.UPSCALING_FSR && width <= viewport[2] && height <= viewport[3]
-                    && (width < viewport[2] || height < viewport[3]);
-            drawDeveloped(camera, state, tanHalfFieldOfView, aspect, exposure, near, far, fogStart, fogEnd);
-            stage(STAGE_DEVELOP);
-            showSmoothed(drawTarget, viewport);
-            view.crosshair.draw(viewport[0], viewport[1], viewport[2], viewport[3], rodTip(), sceneDepth, near, far);
-            view.hitDirection.draw(camera, viewport[2], viewport[3]);
-            stage(STAGE_SMOOTH);
             reportStages();
             takeBackLent();
             heldBytes = held();
@@ -1728,6 +1602,215 @@ final class Pipeline {
         if (failure != null) {
             sayFailure();
         }
+    }
+
+    /**
+     * Has the sun's maps hold the shadows an eye's picture can show, and finds the mirrors in it,
+     * each with who it shows. False if the picture has no glass in it that throws one back.
+     */
+    private boolean eyeSees(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float near) {
+        view.characters.alsoSeenBy(camera, tanHalfFieldOfView, aspect);
+        // A mirror in a room looks where the eye does not, at people the sun's maps shade.
+        boolean glassInView = reflections && !outside && !seated && lookingGlassSeen(camera, tanHalfFieldOfView, aspect, near);
+        boolean anyGlassDrawn = false;
+        for (Looked look : looks) {
+            boolean inView = glassInView && look.plane.count > 0;
+            // Whether a glass shows is asked of one picture and answered in the next, which in a headset is the other eye's.
+            boolean mayShow = eyes != null || look.sight.mayShow(inView, inView && look.plane.pastEdge, gameFrame);
+            look.drawn = mayShow && inView;
+            if (look.drawn) {
+                WaterMirror.mirror(camera, look.plane.plane, look.eye);
+                view.characters.alsoSeenBy(look.eye, tanHalfFieldOfView, aspect);
+                anyGlassDrawn = true;
+            }
+        }
+        lookingGlassShown = anyGlassDrawn;
+        return glassInView;
+    }
+
+    /**
+     * One eye's own part of the picture: everything that goes by where it is seen from, up to the
+     * developed picture in drawTarget. What is the same from anywhere, the shadow maps and what a
+     * scope and a vehicle's mirror show, is drawn before it.
+     *
+     * @param first whether it is the only eye, or the first of a headset's two: what is worked out once a picture is worked out for it
+     * @param last  whether no other eye's follows
+     */
+    private void eyePicture(ViewCamera.Pose camera, SkyState state, float tanHalfFieldOfView, float aspect, float near, float far, float fogStart, float fogEnd,
+            float exposure, int[] viewport, int drawTarget, boolean figures, boolean glassInView, boolean first, boolean last) {
+        frameColor = sceneColor;
+        glazed = false;
+        boolean waterInView = water != null && surfacesMirror && !outside && waterInSight(camera, state, tanHalfFieldOfView, aspect, near, far);
+        waterDrawn = (eyes != null || waterSight.mayShow(waterInView, waterAtEdge, gameFrame)) && waterInView;
+        if (waterDrawn) {
+            drawOverWater(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
+            stage(STAGE_WATER);
+        }
+        for (Looked look : looks) {
+            if (look.drawn) {
+                drawLookingGlass(look, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd, figures);
+                stage(STAGE_GLASS);
+            }
+        }
+        if (first) {
+            surroundingsShown = !overhead && !outside && Surroundings.wanted(view.index) && surroundings.drawable();
+            if (!surrounded.made()) {
+                surroundings.schedule.forget();
+            }
+            if (surroundingsShown && surroundings.shineSeen(gameFrame)
+                    && surroundings.schedule.next(camera.exactX(), camera.exactY(), camera.exactUp(), gameFrame)) {
+                drawSurroundings(state, fogStart, fogEnd);
+                stage(STAGE_SURROUNDINGS);
+            }
+        }
+        stage(STAGE_WORLD);
+        drawWorld(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
+        if (waterInView && eyes == null) {
+            askWhetherWaterShows(camera);
+        }
+        for (Looked look : looks) {
+            if (glassInView && look.plane.count > 0 && eyes == null) {
+                askWhetherGlassShows(look, camera);
+            }
+        }
+        if (struck) {
+            if (first) {
+                impacts.read(sceneTarget, camera, tanHalfFieldOfView, aspect, centreX, centreY, width, height);
+            }
+            lookFrom(camera, tanHalfFieldOfView, aspect, near, far, asideX, asideY);
+            impacts.holes(decalTarget, sceneDepth, camera, tanHalfFieldOfView, aspect, near, far, width, height, asideX, asideY);
+        }
+        for (Looked look : looks) {
+            if (look.drawn && !look.plane.window) {
+                showLookingGlass(look, camera, state, tanHalfFieldOfView, aspect, near, far);
+            }
+        }
+        stage(STAGE_WORLD);
+        if (figures && bodiesLie()) {
+            drawBodies(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
+        } else if (last && Corpses.any()) {
+            // Only a draw of the corpses lets go of those kept: with none drawn as models any more, the
+            // game's skins they hold would otherwise stay on the card until the save is left.
+            Corpses.sweep(System.nanoTime());
+        }
+        if (!overhead && state.outlined != null) {
+            copyDepth(sceneTarget, outlineTarget);
+            GL30.glBindFramebuffer(GL_FRAMEBUFFER, sceneTarget);
+        }
+        if (steadying) {
+            // Nothing in the picture moves by itself until the people's light says so.
+            lend(steadied);
+            GL30.glBindFramebuffer(GL_FRAMEBUFFER, movesAlone);
+            GL11.glClearColor(0f, 0f, 0f, 0f);
+            GL11.glClear(GL_COLOR_BUFFER_BIT);
+        }
+        if (!Own.cabins()) {
+            cabinDraw.forget();
+        }
+        view.characters.movers.begin(steadying);
+        view.characters.rodShown = false;
+        if (figures) {
+            drawFigures(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
+            view.characters.letGoOfHeld();
+            if (last) {
+                view.characters.done();
+            }
+        }
+        view.characters.movers.end();
+        if (last) {
+            view.kerbSteps.sweep(System.nanoTime());
+        }
+        stage(STAGE_FIGURES);
+        drawSky(camera, state, tanHalfFieldOfView, aspect, near, far);
+        if (eyes == null) {
+            eyeMoves(camera);
+        }
+        if (state.seenCount > 0 && !overhead) {
+            drawLightning(camera, state, tanHalfFieldOfView, aspect, near, far);
+        }
+        if ((state.rain > 0f || state.snow > 0f) && sheltered != Shelter.EVERYWHERE) {
+            drawRain(camera, state, tanHalfFieldOfView, aspect, near, far);
+        }
+        // After the sky, as the rain is: the sky is painted wherever the depth has nothing, and what flies leaves the depth alone.
+        if (struck) {
+            drawDebris(steadying ? movesTarget : sceneTarget, width, height, camera, tanHalfFieldOfView, aspect, near, far, asideX, asideY,
+                    fogStart, fogEnd);
+        }
+        if (state.leafCount > 0 && !overhead) {
+            drawLeaves(steadying ? movesTarget : sceneTarget, camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
+        }
+        if (state.debrisCount > 0 && !overhead) {
+            drawFallingDebris(steadying ? movesTarget : sceneTarget, camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
+        }
+        stage(STAGE_SKY);
+        // After the rain, which falls beyond and before a fire alike, and before any glass, which is before it.
+        fires.draw(steadying ? movesUndepthed : decalTarget, sceneDepth, state, camera, tanHalfFieldOfView, aspect, near, far, width, height, asideX, asideY, frameNanos,
+                exposure);
+        stage(STAGE_FIRE);
+        // A pane behind a fire is hidden by its flames: they are put in the depth for the panes alone.
+        boolean flamesBeforeGlass = fires.flamesShown();
+        if (flamesBeforeGlass) {
+            copyDepth(sceneTarget, keptDepthTarget);
+            fires.depth(sceneTarget, camera, tanHalfFieldOfView, aspect, near, far, width, height, asideX, asideY, frameNanos);
+        }
+        stage(STAGE_FIRE);
+        drawPanes(camera, state, tanHalfFieldOfView, aspect, fogStart, fogEnd);
+        // Over the panes, which take from what is behind them what they throw back.
+        for (Looked look : looks) {
+            if (look.drawn && look.plane.window) {
+                showLookingGlass(look, camera, state, tanHalfFieldOfView, aspect, near, far);
+            }
+        }
+        if (flamesBeforeGlass) {
+            copyDepth(keptDepthTarget, sceneTarget);
+        }
+        if (glazed) {
+            drawGlass();
+        }
+        if (steadying) {
+            drawSteady(camera, tanHalfFieldOfView, aspect, near, far);
+        } else {
+            keptAny = false;
+        }
+        // Dust is what the lit air is made of, so it is drawn where that is, and after the steadying,
+        // which would take a speck that has moved for flicker. A vehicle's cabin is not in the shadow maps.
+        if (!overhead && shadedAndLit && !seated) {
+            drawDust(camera, state, tanHalfFieldOfView, aspect, near, far);
+        }
+        stage(STAGE_SKY);
+        if (shadedAndLit) {
+            drawOcclusion(camera, state, tanHalfFieldOfView, aspect, near, far);
+        }
+        stage(STAGE_OCCLUSION);
+        // Seen from overhead the picture is developed without the lit air.
+        if (!overhead && shadedAndLit) {
+            drawVolume(camera, state, tanHalfFieldOfView, aspect, near, far);
+        }
+        stage(STAGE_AIR);
+        if (!overhead) {
+            // After the steadying, so what is kept from frame to frame stays sharp; before the meter and the glow, which read it.
+            if (eyes == null) {
+                frameColor = aimBlur.draw(view, frameColor, sceneDepth, width, height, tanHalfFieldOfView, near, far, frameNanos);
+            }
+            if (first) {
+                meter();
+            }
+        }
+        if (surroundingsShown && first) {
+            surroundings.askShine(frameColor, meterTarget, METER_WIDE, METER_HIGH);
+        }
+        drawBloom(exposure);
+        stage(STAGE_GLOW);
+        outlinesDrawn = !overhead && state.outlined != null;
+        if (outlinesDrawn) {
+            drawOutlined(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
+        }
+        superResolving = upscaling == Quality.UPSCALING_FSR && width <= viewport[2] && height <= viewport[3]
+                && (width < viewport[2] || height < viewport[3]);
+        drawDeveloped(camera, state, tanHalfFieldOfView, aspect, exposure, near, far, fogStart, fogEnd);
+        stage(STAGE_DEVELOP);
+        showSmoothed(drawTarget, viewport);
+        stage(STAGE_SMOOTH);
     }
 
     /**
@@ -1889,6 +1972,8 @@ final class Pipeline {
      */
     private boolean waterInSight(ViewCamera.Pose camera, SkyState state, float tanHalfFieldOfView, float aspect, float near, float far) {
         ViewCamera.projection(tanHalfFieldOfView, aspect, near, far, projection);
+        projection[8] += centreX;
+        projection[9] += centreY;
         ViewCamera.turned(camera, viewed);
         mapBounds.ofTurned(projection, viewed);
         float tan = tanHalfFieldOfView * WaterMirror.MARGIN;
@@ -1907,7 +1992,7 @@ final class Pipeline {
                 WaterMirror.nothingSeen(waterRect);
                 seen = true;
             }
-            WaterMirror.takeIn(camera, water, build.minX, build.minY, build.maxX, build.maxY, tan, aspect, roughness, boxCorners, waterRect);
+            WaterMirror.takeIn(camera, water, build.minX, build.minY, build.maxX, build.maxY, tan, aspect, centreX / WaterMirror.MARGIN, centreY / WaterMirror.MARGIN, roughness, boxCorners, waterRect);
             waterBuilds.add(build);
             waterNearest = Math.min(waterNearest, WaterMirror.nearest(camera, water, build.minX, build.minY, build.maxX, build.maxY));
         }
@@ -2052,7 +2137,10 @@ final class Pipeline {
         GL11.glDisable(GL_SCISSOR_TEST);
         // The clouds are marched, at this picture's own size, only where the world was drawn: the
         // rest of it is plain sky, which far water still reads through the coarser levels.
+        skyCentreX = centreX / WaterMirror.MARGIN;
+        skyCentreY = centreY / WaterMirror.MARGIN;
         drawSkyInto(waterTarget, waterDepth, waterWidth, waterHeight, false, waterScissor, under, state, tan, aspect, near, far);
+        skyCentreX = skyCentreY = 0f;
         // Far water reads it coarser than it was drawn: see overWater in the world's program.
         GL11.glBindTexture(GL_TEXTURE_2D, waterColor);
         GL30.glGenerateMipmap(GL_TEXTURE_2D);
@@ -2072,7 +2160,18 @@ final class Pipeline {
             asideX = 0f;
             asideY = 0f;
         }
-        view.characters.aside(asideX, asideY);
+        view.characters.aside(asideX, asideY, 0f, 0f);
+    }
+
+    /** What is drawn from here on is seen through a headset's lens, whose middle is there in the picture, and nowhere aside of it. */
+    private void lookThrough(float centreX, float centreY) {
+        this.centreX = centreX;
+        this.centreY = centreY;
+        asideX = centreX;
+        asideY = centreY;
+        view.characters.aside(asideX, asideY, centreX, centreY);
+        cabinDraw.centreX = centreX;
+        cabinDraw.centreY = centreY;
     }
 
     /**
@@ -2081,6 +2180,8 @@ final class Pipeline {
      * at, and LookingGlass keeps the planes of those that take up the most of the picture.
      */
     private boolean lookingGlassSeen(ViewCamera.Pose camera, float tanHalfFieldOfView, float aspect, float near) {
+        lookingGlass.centreX = centreX;
+        lookingGlass.centreY = centreY;
         lookingGlass.begin();
         for (int chunk = 0; chunk < drawn.size(); chunk++) {
             Models.Instances placed = drawn.get(chunk).placed;
@@ -2146,7 +2247,10 @@ final class Pipeline {
         }
         lookingIn = null;
         GL11.glDisable(GL_SCISSOR_TEST);
+        skyCentreX = centreX;
+        skyCentreY = centreY;
         drawSkyInto(look.target, look.depth, wide, high, false, lookCloudScissor, look.eye, state, tanHalfFieldOfView, aspect, near, far);
+        skyCentreX = skyCentreY = 0f;
     }
 
     /**
@@ -3669,6 +3773,7 @@ final class Pipeline {
         GL11.glBindTexture(GL_TEXTURE_2D, sceneColor);
         steady.set("uSize", (float) width, (float) height);
         steady.set("uTan", tanHalfFieldOfView * aspect, tanHalfFieldOfView);
+        steady.set("uCentre", centreX, centreY);
         steady.set("uNear", near);
         steady.set("uFar", far);
         // Out on the map a float holds a place to about a millimetre, a third of a pixel at the
@@ -4389,6 +4494,9 @@ final class Pipeline {
         if (eyesOwn() || inLookingGlass) {
             projection[8] += asideX;
             projection[9] += asideY;
+        } else if (inWater) {
+            projection[8] += centreX / WaterMirror.MARGIN;
+            projection[9] += centreY / WaterMirror.MARGIN;
         }
         ChunkBuffers.Listing listed = inMirror ? shownBehind : seenBy(camera, state);
         // The picture of what water shows is mostly far off, where little hides anything else, and is drawn once.
@@ -5048,8 +5156,14 @@ final class Pipeline {
         program.set("uFlashWay", state.burstX, state.burstY, state.burstUp);
     }
 
+    /** The centre of the picture drawSkyInto paints: that of the eye's picture where it is drawn as the eye's is, and 0 in a scope's or a vehicle's mirror. */
+    private float skyCentreX, skyCentreY;
+
     private void drawSky(ViewCamera.Pose camera, SkyState state, float tanHalfFieldOfView, float aspect, float near, float far) {
+        skyCentreX = centreX;
+        skyCentreY = centreY;
         drawSkyInto(sceneTarget, sceneDepth, width, height, true, null, camera, state, tanHalfFieldOfView, aspect, near, far);
+        skyCentreX = skyCentreY = 0f;
     }
 
     /**
@@ -5092,6 +5206,7 @@ final class Pipeline {
         clouds.set("uReach", soft ? 3f : 1f);
         setBasis(clouds, camera);
         clouds.set("uTan", tanHalfFieldOfView * aspect, tanHalfFieldOfView);
+        clouds.set("uCentre", skyCentreX, skyCentreY);
         clouds.set("uSize", (float) cloudWide, (float) cloudHigh);
         clouds.set("uLight", state.lightX, state.lightY, state.lightUp);
         clouds.set("uLightColor", state.lightRed, state.lightGreen, state.lightBlue);
@@ -5120,6 +5235,7 @@ final class Pipeline {
         sky.set("uCloudPart", (float) cloudWide / levelWidth[0], (float) cloudHigh / levelHeight[0]);
         setBasis(sky, camera);
         sky.set("uTan", tanHalfFieldOfView * aspect, tanHalfFieldOfView);
+        sky.set("uCentre", skyCentreX, skyCentreY);
         sky.set("uSize", (float) wide, (float) high);
         sky.set("uMoon", state.moonX, state.moonY, state.moonUp);
         sky.set("uNight", state.night);
@@ -5131,7 +5247,7 @@ final class Pipeline {
 
     private static final int GL_TIME_ELAPSED = 0x88BF, GL_QUERY_RESULT = 0x8866;
     /** The timer queries of a frame, in the order its stages ended, and the stage each was for. */
-    private final int[] stageQuery = new int[48], stageOf = new int[48];
+    private final int[] stageQuery = new int[96], stageOf = new int[96];
     private int stageQueries;
     private boolean stageOpen;
 
@@ -5220,6 +5336,7 @@ final class Pipeline {
         }
         occlusion.set("uSize", (float) levelWidth[0], (float) levelHeight[0]);
         occlusion.set("uTan", tanHalfFieldOfView * aspect, tanHalfFieldOfView);
+        occlusion.set("uCentre", centreX, centreY);
         occlusion.set("uNear", near);
         occlusion.set("uFar", far);
         quad();
@@ -5294,13 +5411,14 @@ final class Pipeline {
         volume.set("uAirBefore", 5);
         GL13.glActiveTexture(GL_TEXTURE0 + 5);
         GL11.glBindTexture(GL_TEXTURE_2D, airKept[airNow]);
-        volume.set("uAirKept", airKeptFrame == frameNumber - 1 ? AIR_KEPT : 0f);
+        // The air kept is one picture's: for a headset's two eyes it would be the other's.
+        volume.set("uAirKept", eyes == null && airKeptFrame == frameNumber - 1 ? AIR_KEPT : 0f);
         // Taken here and not in the shader, which may not keep the eyes' difference apart from the rest of the sum.
         volume.set("uEyeMoved", (float) (camera.exactX() - airBefore.exactX()), (float) (camera.exactY() - airBefore.exactY()), (float) (camera.exactUp() - airBefore.exactUp()));
         volume.set("uRightBefore", airBefore.rightX, airBefore.rightY, airBefore.rightUp);
         volume.set("uUpBefore", airBefore.upX, airBefore.upY, airBefore.upUp);
         volume.set("uForwardBefore", airBefore.forwardX, airBefore.forwardY, airBefore.forwardUp);
-        volume.set("uStepsFrom", (frameNumber & 63) * 0.618034f);
+        volume.set("uStepsFrom", eyes == null ? (frameNumber & 63) * 0.618034f : 0f);
         volume.set("uDepth", 0);
         volume.set("uShadowNear", 1);
         volume.set("uShadowFar", 2);
@@ -5312,6 +5430,7 @@ final class Pipeline {
         volume.set("uFarMatrix", farMatrix);
         volume.set("uSize", (float) levelWidth[0], (float) levelHeight[0]);
         volume.set("uTan", tanHalfFieldOfView * aspect, tanHalfFieldOfView);
+        volume.set("uCentre", centreX, centreY);
         volume.set("uNear", near);
         volume.set("uFar", far);
         volume.set("uEye", camera.eyeX, camera.eyeY, camera.eyeUp);
@@ -5326,7 +5445,7 @@ final class Pipeline {
         volume.set("uRoomAir", ROOM_AIR * (1f - (1f - ROOM_AIR_FROM_OPEN) * state.openOver));
         quad();
         airNow = next;
-        airKeptFrame = frameNumber;
+        airKeptFrame = eyes == null ? frameNumber : Integer.MIN_VALUE;
         airBefore.set(camera);
         // Wide and then fine, into volumeColor, so the edge of a shaft through a window fades
         // over a hand's width and does not follow the window's frame like a slab of glass.
@@ -5565,7 +5684,7 @@ final class Pipeline {
         GL13.glActiveTexture(GL_TEXTURE0);
         GL11.glBindTexture(GL_TEXTURE_2D, frameColor);
         develop.set("uSize", (float) width, (float) height);
-        develop.set("uGrain", superResolving ? 0f : 1f);
+        develop.set("uGrain", superResolving || eyes != null ? 0f : 1f);
         develop.set("uLow", (float) levelWidth[0], (float) levelHeight[0]);
         develop.set("uExposure", exposure);
         Style.Fade style = styleFade.toward(Style.of(view.index), System.nanoTime());
@@ -5598,11 +5717,12 @@ final class Pipeline {
         float game = gameView(), styled = 1f - game;
         styledShown = styled;
         develop.set("uOverhead", OVERHEAD_CONTRAST, OVERHEAD_PIVOT, OVERHEAD_BLUE, game);
-        develop.set("uGrade", styled * (style.curve + (ownTone ? Develop.overcastCurve(cover, state.night) : 0f)), game + styled * style.saturation, styled * style.vignette);
-        develop.set("uLens", styled * style.bloom, styled * style.flare);
+        develop.set("uGrade", styled * (style.curve + (ownTone ? Develop.overcastCurve(cover, state.night) : 0f)), game + styled * style.saturation, eyes != null ? 0f : styled * style.vignette);
+        develop.set("uLens", styled * style.bloom, eyes != null ? 0f : styled * style.flare);
         develop.set("uShade", game + styled * style.shade[0] * lightShade[0], game + styled * style.shade[1] * lightShade[1], game + styled * style.shade[2] * lightShade[2]);
         develop.set("uSunlit", game + styled * style.sunlit[0] * lightLit[0], game + styled * style.sunlit[1] * lightLit[1], game + styled * style.sunlit[2] * lightLit[2]);
         develop.set("uTan", tanHalfFieldOfView * aspect, tanHalfFieldOfView);
+        develop.set("uCentre", centreX, centreY);
         develop.set("uNear", near);
         develop.set("uFar", far);
         // The way up in the world, as the eye sees it: across, up and ahead.
@@ -5666,7 +5786,7 @@ final class Pipeline {
         boolean sunAhead = ViewCamera.project(camera, tanHalfFieldOfView, aspect, camera.eyeX + state.sunX, camera.eyeY + state.sunY,
                 camera.eyeUp + state.sunUp, sunNdc);
         if (sunAhead) {
-            develop.set("uSunAt", sunNdc[0] * 0.5f + 0.5f, sunNdc[1] * 0.5f + 0.5f);
+            develop.set("uSunAt", (sunNdc[0] - centreX) * 0.5f + 0.5f, (sunNdc[1] - centreY) * 0.5f + 0.5f);
             develop.set("uRayColor", state.rayRed, state.rayGreen, state.rayBlue);
         } else {
             develop.set("uRayColor", 0f, 0f, 0f);
@@ -5779,7 +5899,7 @@ final class Pipeline {
         GL11.glBindTexture(GL_TEXTURE_2D, nearMap);
         GL13.glActiveTexture(GL_TEXTURE0);
         GL11.glBindTexture(GL_TEXTURE_2D, figureColor);
-        lightFiguresAs(camera, state, tanHalfFieldOfView, aspect, near, far, width, height, rangeFrom, shadedAndLit, beyond, fogStart, fogEnd);
+        lightFiguresAs(camera, state, tanHalfFieldOfView, aspect, near, far, width, height, true, rangeFrom, shadedAndLit, beyond, fogStart, fogEnd);
         figureLight.set("uOwnAmbient", 1f, 1f, 1f);
         figureLight.set("uFigureAmbient", view.characters.ambient);
         GL13.glActiveTexture(GL_TEXTURE0 + NORMAL_UNIT);
@@ -6011,7 +6131,6 @@ final class Pipeline {
                 drawHeld(camera, state, tanHalfFieldOfView, aspect, near, far);
             }
         }
-        view.characters.done();
         GL11.glDepthMask(true);
     }
 
@@ -6120,6 +6239,8 @@ final class Pipeline {
         }
         clearOwnTarget();
         ViewCamera.projection(tanHalfFieldOfView, aspect, HELD_NEAR, far, wheelArmsProjection);
+        wheelArmsProjection[8] += centreX;
+        wheelArmsProjection[9] += centreY;
         view.characters.drawWheelArms(wheelArmsProjection, cabinArms.skins);
         lightInTheCabin(near, ownMap);
     }
@@ -6472,7 +6593,7 @@ final class Pipeline {
             GL11.glBindTexture(GL_TEXTURE_2D, figureNormal);
             GL13.glActiveTexture(GL_TEXTURE0);
             GL11.glBindTexture(GL_TEXTURE_2D, figureColor);
-            lightFiguresAs(pose, state, tan, aspect, near, far, wide, high, 0f, shadedAndLit && !mirror, aside == ASIDE_SCOPE ? Math.min(beyond, 1f) : 0f,
+            lightFiguresAs(pose, state, tan, aspect, near, far, wide, high, aside == ASIDE_GLASS, 0f, shadedAndLit && !mirror, aside == ASIDE_SCOPE ? Math.min(beyond, 1f) : 0f,
                     fogStart, fogEnd);
             figureLight.set("uGlassPass", 0f);
             figureLight.set("uOwnAmbient", 1f, 1f, 1f);
@@ -6497,15 +6618,16 @@ final class Pipeline {
 
     /**
      * Tells figureLight the picture the figures it lights were drawn into, wide by high from pose, and the light of the
-     * scene they stand in, up to what a figure the eye is not inside has: rangeFrom, beyond, the fog and whether
+     * scene they stand in, up to what a figure the eye is not inside has: whether the picture's lens is the eye's, rangeFrom, beyond, the fog and whether
      * surfaces shine as for the world's own drawing.
      */
     private void lightFiguresAs(ViewCamera.Pose pose, SkyState state, float tan, float aspect, float near, float far, int wide, int high,
-            float rangeFrom, boolean shines, float beyondShown, float fogStart, float fogEnd) {
+            boolean asTheEye, float rangeFrom, boolean shines, float beyondShown, float fogStart, float fogEnd) {
         figureLight.set("uNearMatrix", nearMatrix);
         figureLight.set("uFarMatrix", farMatrix);
         figureLight.set("uSize", (float) wide, (float) high);
         figureLight.set("uTan", tan * aspect, tan);
+        figureLight.set("uCentre", asTheEye ? centreX : 0f, asTheEye ? centreY : 0f);
         figureLight.set("uNear", near);
         figureLight.set("uFar", far);
         figureLight.set("uEye", pose.eyeX, pose.eyeY, pose.eyeUp);
@@ -6737,7 +6859,7 @@ final class Pipeline {
             float[] muzzle = view.viewModel.muzzle, grip = view.viewModel.gripSeen;
             float reach = (float) Math.sqrt((muzzle[0] - grip[0]) * (muzzle[0] - grip[0]) + (muzzle[1] - grip[1]) * (muzzle[1] - grip[1])
                     + (muzzle[2] - grip[2]) * (muzzle[2] - grip[2]));
-            view.muzzleFlash.draw(muzzle, view.viewModel.pointing, reach, frameNanos, tanHalfFieldOfView, aspect, width, height, near, far);
+            view.muzzleFlash.draw(muzzle, view.viewModel.pointing, reach, frameNanos, tanHalfFieldOfView, aspect, centreX, centreY, width, height, near, far);
         } else {
             view.muzzleFlash.none();
         }
@@ -7406,7 +7528,7 @@ final class Pipeline {
         pieces.add(new Piece(OwnArms::linkProgram));
         pieces.add(new Piece(CabinDraw::link));
         pieces.add(new Piece(CharacterDraw::link));
-        for (Supplier<SmallProgram> small : List.<Supplier<SmallProgram>>of(() -> Crosshair.flat, () -> Crosshair.seen, () -> HitDirection.program, () -> FireCards.program, () -> FireDraw.program,
+        for (Supplier<SmallProgram> small : List.<Supplier<SmallProgram>>of(() -> Crosshair.flat, () -> Crosshair.seen, () -> HitDirection.program, () -> FireCards.program, () -> FireDraw.program, () -> HeadsetView.over,
                 () -> ImpactDraw.debris, () -> ImpactDraw.holeProgram, () -> ModeFade.program, () -> MuzzleFlash.burst, () -> SpriteColours.unpack, () -> Surroundings.distance, () -> Surroundings.shine)) {
             pieces.add(new Piece(() -> {
                 small.get().make();
@@ -7735,6 +7857,7 @@ final class Pipeline {
     final TextureDraw.GenericDrawer RELEASE = new TextureDraw.GenericDrawer() {
         @Override
         public void render() {
+            BetweenFrames.letGo();
             view.characters.setDown();
             view.worldScene.letGoOfViewers();
             SpriteColours.giveBackIdle();
@@ -7773,6 +7896,7 @@ final class Pipeline {
     final TextureDraw.GenericDrawer LET_GO = new TextureDraw.GenericDrawer() {
         @Override
         public void render() {
+            BetweenFrames.letGo();
             holds = false;
             ChunkBuffers.letGo(view.index);
             view.worldScene.farLand.catchUp();

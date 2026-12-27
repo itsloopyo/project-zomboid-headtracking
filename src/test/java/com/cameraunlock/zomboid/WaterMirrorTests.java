@@ -38,7 +38,7 @@ final class WaterMirrorTests {
                 for (int off = 0; off < 360; off += 15) {
                     ViewCamera.clean(eye, eyeX, eyeY, eyeUp, (float) Math.toRadians(towards + off), (float) Math.toRadians(-10));
                     WaterMirror.nothingSeen(rect);
-                    WaterMirror.takeIn(eye, plane, midX - 4f, midY - 4f, midX + 4f, midY + 4f, tan, ASPECT, roughness, corners, rect);
+                    WaterMirror.takeIn(eye, plane, midX - 4f, midY - 4f, midX + 4f, midY + 4f, tan, ASPECT, 0f, 0f, roughness, corners, rect);
                     boolean drawn = WaterMirror.showsAny(rect);
                     int away = Math.min(off, 360 - off);
                     if (away <= 30) {
@@ -175,7 +175,7 @@ final class WaterMirrorTests {
                         ViewCamera.clean(eye, eyeX, eyeY, eyeUp, (float) Math.toRadians(yaw), (float) Math.toRadians(pitch));
                         ViewCamera.turn(eye, 0f, 0f, (float) Math.toRadians(roll), true);
                         WaterMirror.nothingSeen(rect);
-                        WaterMirror.takeIn(eye, plane, chunk[0], chunk[1], chunk[2], chunk[3], tan, ASPECT, 1f, corners, rect);
+                        WaterMirror.takeIn(eye, plane, chunk[0], chunk[1], chunk[2], chunk[3], tan, ASPECT, 0f, 0f, 1f, corners, rect);
                         for (int i = 0; i <= 16; i++) {
                             for (int j = 0; j <= 16; j++) {
                                 float x = chunk[0] + (chunk[2] - chunk[0]) * i / 16f, y = chunk[1] + (chunk[3] - chunk[1]) * j / 16f;
@@ -207,7 +207,7 @@ final class WaterMirrorTests {
         // In front and far off, the rectangle is a small part of the picture.
         ViewCamera.clean(eye, eyeX, eyeY, eyeUp, (float) Math.toRadians(225), 0f);
         WaterMirror.nothingSeen(rect);
-        WaterMirror.takeIn(eye, plane, 6400f, 5096f, 6408f, 5104f, tan, ASPECT, WaterMirror.ruffle(0.25f), corners, rect);
+        WaterMirror.takeIn(eye, plane, 6400f, 5096f, 6408f, 5104f, tan, ASPECT, 0f, 0f, WaterMirror.ruffle(0.25f), corners, rect);
         WaterMirror.keepToPicture(rect);
         check((rect[2] - rect[0]) * (rect[3] - rect[1]) < 0.2f, "a pond a hundred tiles off takes a twentieth of the picture or less: " + rect[0] + " " + rect[1] + " " + rect[2] + " " + rect[3]);
     }
