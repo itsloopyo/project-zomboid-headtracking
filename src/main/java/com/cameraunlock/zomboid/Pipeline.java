@@ -426,6 +426,8 @@ final class Pipeline {
      * that would take a channel past black or white.
      */
     private static final float RCAS_STOPS = 0.2f;
+    /** As many stops less in a headset: with nothing to steady an eye's picture, sharpening it makes hard dots and dashes of a far fence or a rough wall. */
+    private static final float EYES_SOFTER = 2f;
     private static Program far, farTree;
     /** What the shaders are told as uBeyond this frame: see PipelineShaders.ENDS. Not 0 where the far land is drawn behind the built world. */
     private float beyond;
@@ -2421,7 +2423,7 @@ final class Pipeline {
         GL11.glBindTexture(GL_TEXTURE_2D, shows);
         program.set("uImage", 0);
         if (superResolved) {
-            program.set("uSharpness", (float) Math.pow(2.0, -RCAS_STOPS));
+            program.set("uSharpness", (float) Math.pow(2.0, -(eyes == null ? RCAS_STOPS : RCAS_STOPS + EYES_SOFTER)));
         } else {
             program.set("uSize", (float) width, (float) height);
         }
@@ -5710,7 +5712,9 @@ final class Pipeline {
         float middle = developed.middle();
         boolean local = ownTone && !Float.isNaN(middle);
         develop.set("uLevels", ownTone ? developed.takenAt(exposure) : 0f, ownTone ? developed.gain() : 1f, local ? middle : 0f);
-        develop.set("uLocal", local && !WITHOUT.contains("localtone") ? style.compress : 0f, local && !WITHOUT.contains("localtone") ? style.clarity : 0f, ownTone ? style.sharpen : 0f);
+        develop.set("uLocal", local && !WITHOUT.contains("localtone") ? style.compress : 0f, local && !WITHOUT.contains("localtone") ? style.clarity : 0f,
+                // It makes up for what the steadying softens, and an eye's picture is not steadied.
+                ownTone && eyes == null ? style.sharpen : 0f);
         develop.set("uEachColour", ownTone && !WITHOUT.contains("filmcolours") ? EACH_COLOUR : 0f);
         develop.set("uGranTurismo", granTurismo ? 1f : 0f);
         develop.set("uVibrance", ownTone && !WITHOUT.contains("vibrance") ? style.vibrance : 0f);

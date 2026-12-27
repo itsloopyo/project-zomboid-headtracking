@@ -64,6 +64,7 @@ final class HeadsetTests {
                 "the mark is drawn at the depth chosen");
         check(source("Pipeline.java").contains("if(eyes!=null&&first){markDepth.ask(sceneDepth,camera,aimShown,"), "the picture is asked for it, once a picture and in a headset alone");
         check(source("Pipeline.java").contains("shadedAndLit&&!seated&&eyes==null){drawDust("), "no dust in a headset, where a clear sky was full of white points");
+        check(source("Pipeline.java").contains("ownTone&&eyes==null?style.sharpen:0f"), "an eye's picture, which is not steadied, is not sharpened for it");
     }
 
     /** Gives a pace pictures at 90 a second for a while, each taking the card what the size drawn makes of `whole` milliseconds, `fixed` of them whatever the size. */
