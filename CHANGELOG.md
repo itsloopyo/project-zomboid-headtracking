@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.1] - 2026-12-27
+
+### Added
+
+- let your character hold and swing melee weapons and guns with the game's own animations, with a switch for each
+- show the other players in your vehicle in their seats, with the driver's hands on the wheel
+- release to testers first with pixi run patch, and to everyone with pixi run promote
+- list what you can do with a door or window beside the crosshair in first person, picked with the mouse wheel and E or the d-pad and A
+
+### Fixed
+
+- picking a menu entry with a controller no longer also opens the door or window you look at in first person
+- a controller's triggers no longer swing, shove or shoot in first person while the right-click menu or a map is open
+- move your own body and weapon smoothly in the pictures between frames, instead of stopping and jumping as you turn or swing
+
 ## [0.7.0] - 2026-12-22
 
 ### Added
