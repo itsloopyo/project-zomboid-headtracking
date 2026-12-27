@@ -403,6 +403,7 @@ final class Pipeline {
     HeadsetRoom.EyePicture[] eyes;
     /** Whether the last picture asked for was drawn for each of them. */
     boolean eyesDrawn;
+    final MarkDepth markDepth = new MarkDepth();
     /** With eyes, the shape of the one picture that has all either sees: the camera is then the head's, and the field of view that picture's. */
     float bothAspect;
     private static Program world, worldCalm, worldUntinted, worldDepth, grassLit, grassDepth, shadow, solidShadow, figureLight, sky, clouds, skyNear, bolt, occlusion, soften, volume, bloomDown, bloomUp, develop, meter;
@@ -1720,6 +1721,11 @@ final class Pipeline {
         view.characters.movers.end();
         if (last) {
             view.kerbSteps.sweep(System.nanoTime());
+        }
+        if (eyes != null && first) {
+            markDepth.ask(sceneDepth, camera, aimShown, tanHalfFieldOfView, aspect, centreX, centreY, near, far, width, height);
+            GL30.glBindFramebuffer(GL_FRAMEBUFFER, sceneTarget);
+            GL11.glViewport(0, 0, width, height);
         }
         stage(STAGE_FIGURES);
         drawSky(camera, state, tanHalfFieldOfView, aspect, near, far);
@@ -7535,7 +7541,7 @@ final class Pipeline {
         pieces.add(new Piece(OwnArms::linkProgram));
         pieces.add(new Piece(CabinDraw::link));
         pieces.add(new Piece(CharacterDraw::link));
-        for (Supplier<SmallProgram> small : List.<Supplier<SmallProgram>>of(() -> Crosshair.flat, () -> Crosshair.seen, () -> HitDirection.program, () -> FireCards.program, () -> FireDraw.program, () -> HeadsetView.over,
+        for (Supplier<SmallProgram> small : List.<Supplier<SmallProgram>>of(() -> Crosshair.flat, () -> Crosshair.seen, () -> HitDirection.program, () -> FireCards.program, () -> FireDraw.program, () -> HeadsetView.over, () -> MarkDepth.walk,
                 () -> ImpactDraw.debris, () -> ImpactDraw.holeProgram, () -> ModeFade.program, () -> MuzzleFlash.burst, () -> SpriteColours.unpack, () -> Surroundings.distance, () -> Surroundings.shine)) {
             pieces.add(new Piece(() -> {
                 small.get().make();

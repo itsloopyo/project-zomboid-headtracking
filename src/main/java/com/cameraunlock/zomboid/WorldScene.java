@@ -11535,7 +11535,7 @@ final class WorldScene {
             }
             // The pipeline returns without a picture while it is being made ready, and once it cannot draw.
             if (view.pipeline.eyesDrawn) {
-                HeadsetView.drew(view, standsAt, stands.along, stands.madeBy);
+                HeadsetView.drew(view, standsAt, MarkDepth.chosen(stands.along, view.pipeline.markDepth.along, FirstPerson.FAR_MARK), stands.madeBy);
             }
             lastDrawMillis = view.pipeline.lastMillis();
         }

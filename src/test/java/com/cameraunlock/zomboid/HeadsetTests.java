@@ -32,10 +32,29 @@ final class HeadsetTests {
         Checks.run("theMarkIsOnTheShotWithTheLeanHeldBack", HeadsetTests::theMarkIsOnTheShotWithTheLeanHeldBack);
         Checks.run("headStartIsLookedForUntilItIsThere", HeadsetTests::headStartIsLookedForUntilItIsThere);
         Checks.run("aLinkThatThrowsLeavesTheGameWithoutVr", HeadsetTests::aLinkThatThrowsLeavesTheGameWithoutVr);
+        Checks.run("theMarkGoesByWhatThePictureHasThere", HeadsetTests::theMarkGoesByWhatThePictureHasThere);
         Checks.run("aSearchThatThrowsIsNotMadeAgain", HeadsetTests::aSearchThatThrowsIsNotMadeAgain);
         Checks.run("aLabelIsOnItsThingWithTheLeanHeldBack", HeadsetTests::aLabelIsOnItsThingWithTheLeanHeldBack);
         Checks.run("theHudsFrameIsHandedOver", HeadsetTests::theHudsFrameIsHandedOver);
         Checks.run("theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone", HeadsetTests::theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone);
+    }
+
+    private static void theMarkGoesByWhatThePictureHasThere() {
+        near(MarkDepth.chosen(1.5f, 28f, 30f), 28, "over a stooping back, on the house behind and not the person");
+        near(MarkDepth.chosen(12f, 3f, 30f), 3, "on a car the game does not stop the aim at");
+        near(MarkDepth.chosen(1.5f, MarkDepth.NOTHING, 30f), 30, "past everything");
+        near(MarkDepth.chosen(5f, MarkDepth.UNKNOWN, 30f), 5, "the game's where the picture cannot tell");
+        check(MarkDepth.chosen(-1f, 3f, 30f) < 0f, "no mark stays none");
+        ViewCamera.Pose eye = new ViewCamera.Pose();
+        ViewCamera.clean(eye, 10600.25, 9400.5, 1.6, 0.7f, -0.3f);
+        float[] out = new float[3];
+        MarkDepth.seen(eye, eye.forwardX * 2.0, eye.forwardY * 2.0, eye.forwardUp * 2.0, out);
+        near(out[0], 0, "ahead is not to the right");
+        near(out[1], 0, "nor above");
+        near(out[2], 2, "but as far ahead as it is");
+        check(source("WorldScene.java").contains("HeadsetView.drew(view,standsAt,MarkDepth.chosen(stands.along,view.pipeline.markDepth.along,FirstPerson.FAR_MARK),stands.madeBy);"),
+                "the mark is drawn at the depth chosen");
+        check(source("Pipeline.java").contains("if(eyes!=null&&first){markDepth.ask(sceneDepth,camera,aimShown,"), "the picture is asked for it, once a picture and in a headset alone");
     }
 
     private static void theArmsStartWhereTheBodyWasDrawnInAHeadsetAlone() {

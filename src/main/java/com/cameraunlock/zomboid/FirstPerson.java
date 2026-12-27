@@ -3362,7 +3362,7 @@ public final class FirstPerson {
     }
 
     /** How far off the mark stands with nothing in reach under it, in tiles. */
-    private static final float FAR_MARK = 30f;
+    static final float FAR_MARK = 30f;
 
     private float eyeHeight(IsoPlayer player, float seconds) {
         if (view.modelHead.eyeOffset(player, yaw, seconds, headOffset)) {
