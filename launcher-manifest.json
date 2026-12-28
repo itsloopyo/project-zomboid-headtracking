@@ -2,7 +2,7 @@
   "schema_version": 4,
   "mod_info": {
     "name": "ProjectZomboidHeadTracking",
-    "version": "0.7.1",
+    "version": "0.8.0",
     "game_id": "project-zomboid"
   },
   "strategy": "JavaAgent",

@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.8.0] - 2026-12-28
+
+### Added
+
+- draw first person for both eyes of a VR headset when HeadStart has one
+- draw what you can do with a door in larger letters in VR
+- give VR its own graphics mode, whose Automatic starts at Medium and steps down when it misses the headset's own rate
+
+### Changed
+
+- draw the eyes smaller in VR when the graphics card cannot keep up with 90 pictures a second
+
+### Fixed
+
+- keep the headset's aim mark on what the shot hits while a wall holds the lean back
+- play on without VR when HeadStart's link throws, and find a HeadStart that comes into the game after the mod
+- tell HeadStart which frame the HUD was laid out for, so its marks stay put as the panel turns
+- hand HeadStart the frame the HUD was really laid out for, however old it is
+- join the arms to your own body in VR, on foot and in a vehicle seat
+- put the VR aim mark at the depth of what the picture shows there
+- draw no dust in the air in VR, where it filled a clear sky with white dots
+- sharpen the picture less in VR, where hard edges shimmered
+- stop wire fences glittering in VR by thinning them alike for both eyes
+- light the right eye by its own picture in VR, not by what the left eye sees
+- in a headset, shade corners by what both eyes' pictures hold, so a floor beside a door is as light in one eye as in the other
+- draw pictures between the game's frames when an item lies in view
+
 ## [0.7.1] - 2026-12-27
 
 ### Added
