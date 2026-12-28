@@ -191,6 +191,8 @@ final class SkyState {
     /** The pieces of what is knocked down or shot out round the eye, the first debrisCount records of debris: see Debris. */
     final float[] debris = new float[Debris.MOST * Debris.FLOATS];
     int debrisCount;
+    /** The item Place Item would put down, or null: see ItemGhost. */
+    ItemGhost.Frame placing;
 
     private static double driftedX, driftedY;
     private static double cloudsDriftedX, cloudsDriftedY;

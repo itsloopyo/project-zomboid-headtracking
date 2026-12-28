@@ -4333,6 +4333,7 @@ final class WorldScene {
             sky.carried = view.carriedLight.light;
             HeldLight.light(view.heldLight.now, floorRed, floorGreen, floorBlue, sky.daylightKept, sky.roomKept, sky.roomGold, sky.held);
             sky.outlined = Outlines.withGhost(Outlines.gather(player.getIndex(), view.centreUse.marked), view.dragAim.ghost);
+            sky.placing = ItemGhost.of(DragAim.of(player.getIndex()), terrain);
             sky.facedX = facedX;
             sky.facedY = facedY;
             sky.layersFromX = pose.eyeX;

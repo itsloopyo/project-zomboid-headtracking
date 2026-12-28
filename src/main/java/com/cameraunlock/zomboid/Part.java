@@ -44,6 +44,10 @@ enum Part {
     GAUGES_LIT_BY_DAY("FirstPerson", "GaugesLitByDay", true, false,
             "true: in first person in a vehicle, the gauges and displays of the dashboard are lit whenever the engine runs.\n"
                     + "false: they light up only as it gets dark."),
+    PLACED_ITEM_SHOWN("FirstPerson", "PlacedItemShown", true, false,
+            "true: with the game's Place Item, the mod's views show the item where it would be put down, outlined in green, or in\n"
+                    + "red where it does not fit. It needs ItemsAsModels and the game's 3D ground items option on. false: only the\n"
+                    + "square it would go on is outlined."),
     HEAR_FROM_THE_EYE("FirstPerson", "HearFromTheEye", false, true,
             "true: in first person you hear from your character's eyes: sounds turn with the view, walls between you and a sound\n"
                     + "muffle it, and rooms echo. false: you hear as the isometric view does, facing north-west on the map."),

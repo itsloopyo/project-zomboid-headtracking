@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL15;
 import zombie.core.Core;
@@ -108,8 +109,17 @@ public final class ItemModels {
 
     private static boolean placeHere(IsoWorldInventoryObject object, Placed placed) {
         InventoryItem item = object.getItem();
+        return placeHere(item, () -> ask(object), placed);
+    }
+
+    /** The same of an item that lies nowhere yet, as Place Item shows it: at a place on the map, its height in levels, turned by degrees. Logic thread. */
+    static boolean placeAt(InventoryItem item, IsoGridSquare square, float x, float y, float z, float turned, Placed placed) {
+        return placeHere(item, () -> ask(item, square, x, y, z, turned, true), placed);
+    }
+
+    private static boolean placeHere(InventoryItem item, Supplier<ItemModelRenderer.RenderStatus> asked, Placed placed) {
         try {
-            ItemModelRenderer.RenderStatus status = ask(object);
+            ItemModelRenderer.RenderStatus status = asked.get();
             if (status == ItemModelRenderer.RenderStatus.Loading) {
                 waiting.add(item);
                 return false;
@@ -190,14 +200,16 @@ public final class ItemModels {
     }
 
     private static ItemModelRenderer.RenderStatus ask(IsoWorldInventoryObject object) {
+        return ask(object.getItem(), object.getSquare(), object.getWorldPosX(), object.getWorldPosY(), object.getWorldPosZ(), -1f, false);
+    }
+
+    private static ItemModelRenderer.RenderStatus ask(InventoryItem item, IsoGridSquare square, float x, float y, float z, float turned, boolean noAtlas) {
         if (renderer == null) {
             renderer = new ItemModelRenderer();
         }
-        IsoGridSquare square = object.getSquare();
         asking = Thread.currentThread();
         try {
-            return renderer.renderMain(object.getItem(), square, square, object.getWorldPosX(), object.getWorldPosY(), object.getWorldPosZ() + LIFT,
-                    0f, -1f, false);
+            return renderer.renderMain(item, square, square, x, y, z + LIFT, 0f, turned, noAtlas);
         } finally {
             asking = null;
         }

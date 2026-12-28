@@ -354,6 +354,7 @@ final class Pipeline {
     private final ImpactDraw impacts = new ImpactDraw();
     private final LeafDraw leaves = new LeafDraw();
     private final DebrisDraw debrisDraw = new DebrisDraw();
+    private final ItemGhostDraw itemGhostDraw = new ItemGhostDraw();
     /** Whether this frame's picture shows where shots struck. */
     private boolean struck;
     private static final String[] MOVER_AT = new String[Movers.MOST], MOVER_BEFORE = new String[Movers.MOST];
@@ -1709,7 +1710,7 @@ final class Pipeline {
             // game's skins they hold would otherwise stay on the card until the save is left.
             Corpses.sweep(System.nanoTime());
         }
-        if (!overhead && state.outlined != null) {
+        if (!overhead && (state.outlined != null || state.placing != null)) {
             copyDepth(sceneTarget, outlineTarget);
             GL30.glBindFramebuffer(GL_FRAMEBUFFER, sceneTarget);
         }
@@ -1760,7 +1761,7 @@ final class Pipeline {
         if (state.leafCount > 0 && !overhead) {
             drawLeaves(steadying ? movesTarget : sceneTarget, camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
         }
-        if (state.debrisCount > 0 && !overhead) {
+        if ((state.debrisCount > 0 || state.placing != null) && !overhead) {
             drawFallingDebris(steadying ? movesTarget : sceneTarget, camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
         }
         stage(STAGE_SKY);
@@ -1824,7 +1825,7 @@ final class Pipeline {
         }
         drawBloom(exposure);
         stage(STAGE_GLOW);
-        outlinesDrawn = !overhead && state.outlined != null;
+        outlinesDrawn = !overhead && (state.outlined != null || state.placing != null);
         if (outlinesDrawn) {
             drawOutlined(camera, state, tanHalfFieldOfView, aspect, near, far, fogStart, fogEnd);
         }
@@ -3994,7 +3995,6 @@ final class Pipeline {
         lookFrom(camera, tanHalfFieldOfView, aspect, near, far, asideX, asideY);
         arrays();
         cardArrayOff();
-        debrisDraw.point(state.debris, state.debrisCount);
         GL11.glEnable(GL_DEPTH_TEST);
         GL11.glDepthFunc(GL_LEQUAL);
         GL11.glDepthMask(true);
@@ -4017,8 +4017,28 @@ final class Pipeline {
         fallingDebris.set("uDaylightKept", (float) Math.pow(state.daylightKept, 2.2));
         fallingDebris.set("uFog", fogStart, fogEnd);
         fallingDebris.set("uSeated", seated ? 1f : 0f);
+        fallingDebris.set("uFlat", 0f, 0f, 0f, 0f);
+        fallingDebris.set("uPicture", 0);
         setBeams(fallingDebris, TORCH_UNIT);
-        debrisDraw.draw(state.debrisCount);
+        if (state.debrisCount > 0) {
+            fallingDebris.set("uPictured", 0f);
+            debrisDraw.point(state.debris, state.debrisCount);
+            debrisDraw.draw(state.debrisCount);
+        }
+        if (state.placing != null) {
+            fallingDebris.set("uPictured", 1f);
+            // Lit as what the viewer holds is, which is within reach of where it goes: in a room by the room's light, and not by the sky.
+            fallingDebris.set("uOpenLight", state.held[HeldLight.STOOD], state.held[HeldLight.STOOD + 1], state.held[HeldLight.STOOD + 2]);
+            // As much of that light as a person beside it takes (FIGURE_LIGHT_MAIN).
+            fallingDebris.set("uDaylightKept", 1.7f);
+            if (state.held[HeldLight.OUTSIDE] < 0.5f) {
+                fallingDebris.set("uLightColor", 0f, 0f, 0f);
+            }
+            GL33.glBindSampler(0, spriteSampler);
+            itemGhostDraw.draw(state.placing);
+            GL33.glBindSampler(0, 0);
+            GL11.glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        }
         GL11.glDisable(GL_BLEND);
         GL11.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         GL11.glDisable(GL_DEPTH_TEST);
@@ -5631,8 +5651,8 @@ final class Pipeline {
         tellWorld(worldDepth, camera, state, tanHalfFieldOfView, aspect, fogStart, fogEnd);
         int outline = worldDepth.at("uOutline"), texel = worldDepth.at("uTexel"), painted = worldDepth.at("uTint"), joints = worldDepth.at("uJoint");
         float pixel = 2f * tanHalfFieldOfView / height;
-        long[] keys = outlined.keys();
-        float[] colours = outlined.colours();
+        long[] keys = outlined == null ? NO_KEYS : outlined.keys();
+        float[] colours = outlined == null ? null : outlined.colours();
         for (int k = 0; k < keys.length; k++) {
             projection[14] = drawnAt + projection[10] * (outlined.floors()[k] ? FLOOR_NEARER : OUTLINE_NEARER);
             GL11.glMatrixMode(GL_PROJECTION);
@@ -5690,8 +5710,49 @@ final class Pipeline {
             smoothSkins(false);
             resumeFlat();
         }
+        if (state.placing != null) {
+            outlineItemGhost(camera, state, tanHalfFieldOfView, aspect, near, far);
+        }
         GL11.glDepthMask(true);
         GL11.glDisable(GL_DEPTH_TEST);
+    }
+
+    private static final long[] NO_KEYS = {};
+
+    /**
+     * Draws the item being placed into the outlines, and then its depth: the item is drawn after the depth the outlines
+     * are over was copied, and develop leaves out what was drawn over a thing by the two depths differing, so the item's
+     * is made the same here, by the program and the matrices it was drawn into the picture with.
+     */
+    private void outlineItemGhost(ViewCamera.Pose camera, SkyState state, float tanHalfFieldOfView, float aspect, float near, float far) {
+        lookFrom(camera, tanHalfFieldOfView, aspect, near, far, asideX, asideY);
+        // The bodies' outlines, drawn before this, leave the depth test off.
+        GL11.glEnable(GL_DEPTH_TEST);
+        GL11.glDepthFunc(GL_LEQUAL);
+        GL11.glDepthMask(false);
+        GL11.glDisable(GL_BLEND);
+        GL11.glDisable(GL_CULL_FACE);
+        GL33.glBindSampler(0, spriteSampler);
+        cardArrayOff();
+        fallingDebris.use();
+        fallingDebris.set("uEye", camera.eyeX, camera.eyeY, camera.eyeUp);
+        fallingDebris.set("uSeated", seated ? 1f : 0f);
+        fallingDebris.set("uPicture", 0);
+        fallingDebris.set("uPictured", 1f);
+        boolean fits = state.placing.fits();
+        fallingDebris.set("uFlat", fits ? Outlines.FITS_RED : Outlines.CLASHES_RED, fits ? Outlines.FITS_GREEN : Outlines.CLASHES_GREEN,
+                fits ? Outlines.FITS_BLUE : Outlines.CLASHES_BLUE, 1f);
+        itemGhostDraw.draw(state.placing);
+        GL11.glColorMask(false, false, false, false);
+        GL11.glDepthMask(true);
+        itemGhostDraw.draw(state.placing);
+        GL11.glColorMask(true, true, true, true);
+        GL33.glBindSampler(0, 0);
+        GL11.glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        GL11.glDisableClientState(GL_COLOR_ARRAY);
+        GL11.glDisableClientState(GL_NORMAL_ARRAY);
+        GL11.glDisableClientState(GL_VERTEX_ARRAY);
+        Program.useOther(0);
     }
 
     private void drawDeveloped(ViewCamera.Pose camera, SkyState state, float tanHalfFieldOfView, float aspect, float exposure,
@@ -7948,6 +8009,7 @@ final class Pipeline {
             view.kerbSteps.forget();
             leaves.letGo();
             debrisDraw.letGo();
+            itemGhostDraw.letGo();
             SpriteColours.giveBackIdle();
             cabinDraw.forget();
             cabinDraw.forgetLooseGlass();

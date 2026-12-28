@@ -338,6 +338,8 @@ The mouse turns the view, and the movement keys move you relative to where you'r
 
 **Fishing** - hold right click with a rod and put the reticle on the water: the cast goes where the reticle is, within the game's reach. Let go of right click once the line is out, or it pays out more line. The bobber is drawn where it floats.
 
+**Placing items** - the game's Place Item shows the item where it will go, outlined in green, or in red where it doesn't fit. Point at a table or a shelf to put it on top. With a controller it shows where the game's own cursor has it. Untick **Show the item being placed** (`PlacedItemShown`) for the outline of the square alone.
+
 **Interaction** - put the reticle on a door, window, curtain, light switch, container, item on the ground, radio, TV or crafting station and press `E`. For a window over a counter or a dresser, put the reticle on its glass: `E` opens or shuts it, and the game walks your character over to it first if it can find a way. On an open window, a tap of `E` shuts it. Hold `E` on an open or broken window to climb through, if there's a floor on the other side to land on. On a fridge, `E` opens the fridge or the freezer, whichever half the reticle is on. Hold `E` on a container or a body to take everything in it, the same as the loot panel's **Take All** button. On anything else within reach, like a sink or a chair, `E` opens the game's own menu for it. You can also bring out the mouse pointer (middle click, or open the inventory) and right-click something in the view to open its menu, or left-click it to do what `E` would do, the same as clicking in the isometric view.
 
 A short line under the crosshair says what `E` will do to what it is on, such as Open Door, Close Window, Turn on, Loot Fridge, or Grab and the item's name. The actions and the names are the game's own, in the language you play in. Where holding `E` does something else, such as climbing through an open window or Take All on a container, the line says that too. It names `E` as you have the Interact key bound, or your controller's button. It shows only while the crosshair is on something `E` acts on, and not while the pointer is out, while you aim or while your character is busy with something. Untick **What Interact does** on the options page (`[FirstPerson] InteractLabel`) to turn it off.
@@ -597,6 +599,10 @@ GunFollowsAim=true
 ; true: in first person in a vehicle, the gauges and displays of the dashboard are lit whenever the engine runs.
 ; false: they light up only as it gets dark.
 GaugesLitByDay=true
+; true: with the game's Place Item, the mod's views show the item where it would be put down, outlined in green, or in
+; red where it does not fit. It needs ItemsAsModels and the game's 3D ground items option on. false: only the
+; square it would go on is outlined.
+PlacedItemShown=true
 ; true: in first person you hear from your character's eyes: sounds turn with the view, walls between you and a sound
 ; muffle it, and rooms echo. false: you hear as the isometric view does, facing north-west on the map.
 ; Takes effect when the game next starts. When off, the mod does not change the game's own code for this.

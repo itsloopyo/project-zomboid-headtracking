@@ -5734,11 +5734,13 @@ final class PipelineShaders {
             varying vec3 vWorld;
             varying vec3 vNormal;
             varying vec3 vPainted;
+            varying vec2 vAt;
 
             void main() {
                 vWorld = gl_Vertex.xyz;
                 vNormal = gl_Normal;
                 vPainted = gl_Color.rgb;
+                vAt = gl_MultiTexCoord0.xy;
                 gl_Position = gl_ModelViewProjectionMatrix * vec4(gl_Vertex.xyz - uEye, 1.0);
             }
             """;
@@ -5761,9 +5763,15 @@ final class PipelineShaders {
             uniform float uDaylightKept;
             uniform vec2 uFog;
             uniform float uSeated;
+            // The item being placed (ItemGhostDraw) has a picture, which a piece of debris has none of, and is drawn
+            // in uFlat's one colour into the outlines.
+            uniform sampler2D uPicture;
+            uniform float uPictured;
+            uniform vec4 uFlat;
             varying vec3 vWorld;
             varying vec3 vNormal;
             varying vec3 vPainted;
+            varying vec2 vAt;
             """ + BEAMS + """
 
             bool inside(vec3 c) {
@@ -5776,12 +5784,25 @@ final class PipelineShaders {
                 if (uSeated > 0.5 && distance(vWorld.xy, uEye.xy) < 0.9 && vWorld.z < uEye.z + 0.3) {
                     discard;
                 }
+                vec3 painted = vPainted;
+                if (uPictured > 0.5) {
+                    vec4 picture = texture2D(uPicture, vAt);
+                    if (picture.a < 0.5) {
+                        discard;
+                    }
+                    painted *= picture.rgb;
+                }
+                if (uFlat.a > 0.0) {
+                    gl_FragData[0] = uFlat;
+                    gl_FragData[1] = vec4(0.0);
+                    return;
+                }
                 vec3 n = normalize(vNormal);
                 vec3 sunColor = pow(uLightColor, vec3(2.2));
                 // Asked a little off the face, so a face does not shade itself in the map.
                 float sun = sunInAir(vWorld + n * 0.02, 1.0) * step(0.0, uLight.z);
                 float on = max(dot(n, uLight), 0.0);
-                vec3 albedo = pow(vPainted, vec3(2.2));
+                vec3 albedo = pow(painted, vec3(2.2));
                 vec3 sky = pow(uOpenLight, vec3(2.2)) * uDaylightKept * vec3(0.62, 0.69, 0.82) * (0.6 + 0.4 * max(n.z, 0.0));
                 vec3 lit = albedo * (sky + sunColor * (2.1 * sun * on));
                 vec3 dir;

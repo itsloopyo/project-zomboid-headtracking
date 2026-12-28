@@ -30,6 +30,7 @@ final class Faults {
      */
     static final Map<String, Part> PARTS = Map.ofEntries(
             Map.entry(BOTH_BEHIND, Part.THIRD_PERSON),
+            Map.entry("ItemGhost", Part.PLACED_ITEM_SHOWN), Map.entry("ItemGhostDraw", Part.PLACED_ITEM_SHOWN),
             Map.entry("HitDirection", Part.HIT_DIRECTION), Map.entry("HitArcs", Part.HIT_DIRECTION),
             Map.entry("ImpactDraw", Part.SHOT_IMPACTS),
             Map.entry("DebrisDraw", Part.FALLING_DEBRIS),

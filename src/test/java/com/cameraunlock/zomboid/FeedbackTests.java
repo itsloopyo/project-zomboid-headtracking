@@ -1,5 +1,7 @@
 package com.cameraunlock.zomboid;
 
+import java.nio.FloatBuffer;
+
 /** Tests of what players asked for after 0.8.0. */
 final class FeedbackTests {
     private FeedbackTests() {}
@@ -8,6 +10,8 @@ final class FeedbackTests {
         Checks.run("dialsGlowByDayWithTheEngineRunning", FeedbackTests::dialsGlowByDayWithTheEngineRunning);
         Checks.run("theHeadGivesUpOnALookBehindIt", FeedbackTests::theHeadGivesUpOnALookBehindIt);
         Checks.run("theLookIsMeasuredFromTheWayTheBodyIsDrawn", FeedbackTests::theLookIsMeasuredFromTheWayTheBodyIsDrawn);
+        Checks.run("aLineDownOntoATableMeetsItsTop", FeedbackTests::aLineDownOntoATableMeetsItsTop);
+        Checks.run("anItemsCornersArePlacedInTheWorld", FeedbackTests::anItemsCornersArePlacedInTheWorld);
         Checks.run("aLeanTakenBackLeavesTheMuzzleWhereItWas", FeedbackTests::aLeanTakenBackLeavesTheMuzzleWhereItWas);
         Checks.run("aViewLoadedIntoOverTheShoulderStartsThere", FeedbackTests::aViewLoadedIntoOverTheShoulderStartsThere);
     }
@@ -54,5 +58,37 @@ final class FeedbackTests {
                 Checks.check(Math.abs(ModelHead.yawOf(model[0], model[2]) - off) < 1e-4f, "facing " + facing + ", a look " + off + " to the right is read as one");
             }
         }
+    }
+
+    private static void aLineDownOntoATableMeetsItsTop() {
+        ViewCamera.Pose line = new ViewCamera.Pose();
+        ViewCamera.clean(line, 10.5, 20.5, 1.6, 0f, (float) -Math.PI / 6f);
+        // A table 0.8 high over the square two to the east: the line is 0.8 lower 1.386 along the ground, in the square one to the east.
+        DragAim.Tops far = (x, y, heights) -> {
+            heights[0] = 0.8f;
+            return x == 13 && y == 20 ? 1 : 0;
+        };
+        DragAim.Tops here = (x, y, heights) -> {
+            heights[0] = 0.8f;
+            return x == 11 && y == 20 ? 1 : 0;
+        };
+        Checks.check(Math.abs(DragAim.toATop(line, 3.2f, here) - 1.6f) < 1e-3f, "it is met where the line comes down to it: " + DragAim.toATop(line, 3.2f, here));
+        Checks.check(DragAim.toATop(line, 3.2f, far) == Float.POSITIVE_INFINITY, "and not where the line is under it");
+        Checks.check(DragAim.toATop(line, 1f, here) == Float.POSITIVE_INFINITY, "nor past a wall");
+        ViewCamera.clean(line, 10.5, 20.5, 0.5, 0f, 0.3f);
+        Checks.check(DragAim.toATop(line, 3.2f, here) == Float.POSITIVE_INFINITY, "nor looking up");
+    }
+
+    private static void anItemsCornersArePlacedInTheWorld() {
+        ItemModels.Shape shape = new ItemModels.Shape(new float[] {0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f}, new float[] {0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f},
+                new float[] {0f, 0f, 1f, 0f, 0f, 1f}, new int[] {0, 1, 2});
+        float[] quarterTurn = {0f, -1f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0.5f};
+        FloatBuffer corners = FloatBuffer.allocate(3 * ItemGhostDraw.FLOATS);
+        ItemGhostDraw.fill(new ItemGhost.Item(shape, 1, 0.25f, 0.5f, 0.5f, 0.25f, 1f, 0.5f, 0.2f, 10f, 20f, 3f, quarterTurn), corners);
+        int second = ItemGhostDraw.FLOATS;
+        Checks.check(corners.position() == 3 * ItemGhostDraw.FLOATS, "three corners filled");
+        Checks.check(corners.get(second) == 10f && corners.get(second + 1) == 21f && corners.get(second + 2) == 3.5f, "turned, then moved to where it lies");
+        Checks.check(corners.get(second + 9) == 0.75f && corners.get(second + 10) == 0.5f, "in its own part of its texture");
+        Checks.check(ItemGhost.turned(12f) == 10f && ItemGhost.turned(13f) == 15f, "turned in the game's steps of five degrees");
     }
 }

@@ -2330,7 +2330,9 @@ public final class FirstPerson {
      * picture.
      */
     private void aimDrag(IsoPlayer player, WorldScene.Frame scene) {
-        KahluaTable drag = View.onController(player) ? null : DragAim.of(view.index);
+        // With a controller the game moves the drag by the stick and the buttons, and it is only shown where the game has it.
+        boolean placedByStick = View.onController(player);
+        KahluaTable drag = DragAim.of(view.index);
         if (drag == null) {
             view.dragAim.aimed.forget();
             view.dragAim.ghost.clear();
@@ -2344,26 +2346,48 @@ public final class FirstPerson {
         boolean fits = DragAim.fitsOf(drag);
         // The game puts down what is dragged as the build button is let go, where canBeBuild says it fits.
         boolean buttonDown = player.getCharacterInputComponent().isBuildButtonDown();
-        if (dragButtonDown && !buttonDown) {
+        if (dragButtonDown && !buttonDown && !placedByStick) {
             boolean nowhere = view.dragAim.aimed.put(view.dragsInFirstPerson()) == DragAim.Put.NOWHERE;
             Log.info(String.format(Locale.ROOT, "drag %s let go on square %s, fits %b%s", drag.rawget("Type"),
                     square == null ? "none" : "(" + square.getX() + ", " + square.getY() + ", " + square.getZ() + ")", fits,
                     nowhere ? ", with no line for it: the game is handed no square" : ""));
         }
         dragButtonDown = buttonDown;
+        if (placedByStick) {
+            view.dragAim.aimed.forget();
+        } else if (!aimDragAlongTheLine(player, drag)) {
+            return;
+        }
+        view.dragAim.ghost.show(drag, square, fits);
+        if (TRACE && square != null && (square.getX() != dragSaidX || square.getY() != dragSaidY)) {
+            dragSaidX = square.getX();
+            dragSaidY = square.getY();
+            Log.info(String.format(Locale.ROOT, "drag %s on square (%d, %d, %d) fits %b", drag.rawget("Type"), square.getX(), square.getY(), square.getZ(), fits));
+        }
+        outlineDrag(scene, drag, square, fits);
+    }
+
+    /** Puts the drag where the line through the reticle or the pointer meets the world. False where there is no such line, and the drag is put nowhere. */
+    private boolean aimDragAlongTheLine(IsoPlayer player, KahluaTable drag) {
         ViewCamera.Pose line = pointer.on() ? lineThrough(Mouse.getXA(), Mouse.getYA()) : reticleOnScreen && reticleInPicture ? reticleLine : null;
         if (line == null) {
             view.dragAim.aimed.lose();
             view.dragAim.ghost.clear();
             view.crosshair.hideSquare();
             dragSaidX = Integer.MIN_VALUE;
-            return;
+            return false;
         }
         dragWorld.look(IsoWorld.instance.currentCell, (int) Math.floor(player.getZ()));
         dragWorld.boles = DragAim.onBoles(drag);
         dragWorld.windows = DragAim.onWindows(drag);
         float met = dragWorld.toSurface(line, dragGround, player.getZ() * ViewCamera.LEVEL_HEIGHT, DragAim.REACH);
         float along = DragAim.along(met);
+        // Place Item puts things on tables and shelves, so pointing at a table top is that table's square and not the floor behind it.
+        float top = ItemGhost.places(drag) ? DragAim.toATop(line, along, (atX, atY, heights) -> topsOf(player, atX, atY, heights)) : Float.POSITIVE_INFINITY;
+        if (top < along) {
+            view.dragAim.aim(line.eyeX + line.forwardX * top, line.eyeY + line.forwardY * top);
+            return true;
+        }
         float x = line.eyeX + line.forwardX * along, y = line.eyeY + line.forwardY * along;
         if (met <= DragAim.REACH && dragWorld.met == WorldQuery.WALL && !dragWorld.metBole) {
             if (dragWorld.metFacesX) {
@@ -2373,13 +2397,28 @@ public final class FirstPerson {
             }
         }
         view.dragAim.aim(x, y);
-        view.dragAim.ghost.show(drag, square, fits);
-        if (TRACE && square != null && (square.getX() != dragSaidX || square.getY() != dragSaidY)) {
-            dragSaidX = square.getX();
-            dragSaidY = square.getY();
-            Log.info(String.format(Locale.ROOT, "drag %s on square (%d, %d, %d) fits %b, the %s's floor square (%d, %d)", drag.rawget("Type"),
-                    square.getX(), square.getY(), square.getZ(), fits, pointer.on() ? "pointer" : "reticle", (int) Math.floor(x), (int) Math.floor(y)));
+        return true;
+    }
+
+    /** The tops things can be put on that stand on a square of the player's level: see DragAim.Tops. Their heights are as Place Item reads them, in 96ths of a level. */
+    private int topsOf(IsoPlayer player, int x, int y, float[] heights) {
+        int level = (int) Math.floor(player.getZ()), count = 0;
+        IsoGridSquare square = IsoWorld.instance.currentCell.getGridSquare(x, y, level);
+        if (square == null) {
+            return 0;
         }
+        java.util.List<IsoObject> objects = SquareObjects.of(square);
+        for (int i = 0; i < objects.size() && count < DragAim.MOST_TOPS; i++) {
+            float offset = objects.get(i).getSurfaceOffsetNoTable();
+            if (offset > 0f) {
+                heights[count++] = (level + offset / 96f) * ViewCamera.LEVEL_HEIGHT + view.worldScene.terrain.lift(x + 0.5f, y + 0.5f, level);
+            }
+        }
+        return count;
+    }
+
+    /** Outlines the square the game has a drag on, with the way what is dragged faces: see aimDrag. */
+    private void outlineDrag(WorldScene.Frame scene, KahluaTable drag, IsoGridSquare square, boolean fits) {
         float aspect = view.worldScene.drawnAspect();
         if (square == null || aspect == 0f) {
             view.crosshair.hideSquare();

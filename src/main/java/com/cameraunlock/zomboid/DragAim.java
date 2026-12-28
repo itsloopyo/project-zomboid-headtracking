@@ -359,6 +359,47 @@ final class DragAim {
         return Math.min(met, REACH);
     }
 
+    /** The heights of the tops things can be put on that stand on a square, in tiles over the flat map: how many, and each into heights. */
+    interface Tops {
+        int at(int x, int y, float[] heights);
+    }
+
+    /** The most tops of one square that are looked at. */
+    static final int MOST_TOPS = 8;
+
+    /** How far along a line looking down it first meets a top something can be put on, such as a table's, before it has gone a distance, or infinity. */
+    static float toATop(ViewCamera.Pose line, float before, Tops tops) {
+        if (line.forwardUp >= 0f) {
+            return Float.POSITIVE_INFINITY;
+        }
+        float[] heights = new float[MOST_TOPS];
+        int x = (int) Math.floor(line.eyeX), y = (int) Math.floor(line.eyeY);
+        int stepX = line.forwardX < 0f ? -1 : 1, stepY = line.forwardY < 0f ? -1 : 1;
+        float from = 0f;
+        while (from < before) {
+            float toX = line.forwardX == 0f ? Float.POSITIVE_INFINITY : (x + (stepX > 0 ? 1 : 0) - line.eyeX) / line.forwardX;
+            float toY = line.forwardY == 0f ? Float.POSITIVE_INFINITY : (y + (stepY > 0 ? 1 : 0) - line.eyeY) / line.forwardY;
+            float to = Math.min(Math.min(toX, toY), before), met = Float.POSITIVE_INFINITY;
+            int count = tops.at(x, y, heights);
+            for (int i = 0; i < count; i++) {
+                float at = (heights[i] - line.eyeUp) / line.forwardUp;
+                if (at >= from && at <= to) {
+                    met = Math.min(met, at);
+                }
+            }
+            if (met < Float.POSITIVE_INFINITY) {
+                return met;
+            }
+            if (toX < toY) {
+                x += stepX;
+            } else {
+                y += stepY;
+            }
+            from = to;
+        }
+        return Float.POSITIVE_INFINITY;
+    }
+
     /**
      * Where a drag is put across a wall's face that a line met, so it is on the square the line
      * came from: back off the wall's edge, which is at a whole tile, and not back along the line,
