@@ -33,6 +33,14 @@ enum Part {
     TORCH_FOLLOWS_HEAD("FirstPerson", "TorchFollowsHead", true, false,
             "true: in first person, a flashlight you carry points where your head turns, as far as LightMultiplier says.\n"
                     + "false: it points the way your character faces, whatever your head does."),
+    HEAD_FOLLOWS_LOOK("FirstPerson", "HeadFollowsLook", true, false,
+            "true: in the mod's views, your character's own head turns to what you look at, as far as a neck goes: seen from\n"
+                    + "behind, by the other players on your screen, in mirrors and in your shadow. Head tracking turns it further.\n"
+                    + "false: only head tracking turns it."),
+    GUN_FOLLOWS_AIM("FirstPerson", "GunFollowsAim", true, false,
+            "true: aiming a gun up or down in the third person and over the shoulder views, or in first person with FirstPersonGuns\n"
+                    + "off, your character leans back or forward from the waist so the gun points there. Only the picture changes, not\n"
+                    + "where shots go. false: your character holds the gun level, as the game animates it."),
     GAUGES_LIT_BY_DAY("FirstPerson", "GaugesLitByDay", true, false,
             "true: in first person in a vehicle, the gauges and displays of the dashboard are lit whenever the engine runs.\n"
                     + "false: they light up only as it gets dark."),

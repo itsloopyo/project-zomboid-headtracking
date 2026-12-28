@@ -343,7 +343,7 @@ public final class FirstPerson {
     /** Whether this frame's picture is drawn from the camera behind the character, who is then one of the people in it. */
     private boolean pictureBehind;
     /** The yaw the game's cursor is held ahead of the character along: the view's in first person, the aim's in third. */
-    private float cursorYaw;
+    private float cursorYaw, cursorPitch;
     /**
      * The aim: the clean view from where the shot starts, which is the clean eye moved by
      * whatever of a lean the weapon has. The weapon is drawn in this view and the shot is
@@ -392,6 +392,22 @@ public final class FirstPerson {
     /** The way the aim goes across the ground: from behind the character it is turned onto what the middle of the picture shows. */
     float aimYaw() {
         return inThirdPerson() ? cursorYaw : yaw;
+    }
+
+    /** The same up from level: see aimYaw. */
+    float aimPitch() {
+        return inThirdPerson() ? cursorPitch : pitch;
+    }
+
+    /** Whether the player's character stands free for its head to be turned to what the player looks at: see ModelHead. */
+    boolean headLooks(IsoPlayer player) {
+        return on && landed && !bodyLeads && player.getVehicle() == null && !player.isAsleep() && !player.isDead();
+    }
+
+    /** Whether the character aims a gun as the game animates it, for the gun to be pointed up or down with the aim: see ModelHead. */
+    boolean gunIsTheCharacters(IsoPlayer player) {
+        return headLooks(player) && player.isAiming() && player.getPrimaryHandItem() instanceof HandWeapon weapon && weapon.isAimedFirearm()
+                && (behind || ViewModel.leftToTheCharacter(player));
     }
 
     /**
@@ -1348,6 +1364,7 @@ public final class FirstPerson {
 
         float zoom = Core.getInstance().getZoom(player.getIndex());
         cursorYaw = yaw;
+        cursorPitch = pitch;
         float floorUp = player.getZ() * ViewCamera.LEVEL_HEIGHT + view.worldScene.terrain.lift(player.getX(), player.getY(), player.getZ());
         float height = eyeHeight(player, sinceLastFrame);
         world.look(IsoWorld.instance.currentCell, (int) Math.floor((risen != null ? risen : player).getZ()));
@@ -1813,6 +1830,7 @@ public final class FirstPerson {
         aimView.set(convergedAim);
         scene.reaim(aimView);
         cursorYaw = aimYaw;
+        cursorPitch = aimPitch;
     }
 
     private int treadSaid;

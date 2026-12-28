@@ -34,6 +34,7 @@ Third person puts the camera behind and a little above your character, so you se
 - **Vehicles** - in a vehicle the camera sits behind and above it, and you see the vehicle from outside. Look around with the mouse as you drive, and about a second after you stop looking around, the camera swings back behind the vehicle while it's moving.
 - **The map** - the map key opens the game's own map, since there are no hands in view to hold the paper map in.
 - **Head tracking** - turning your head turns the camera, and leaning moves it. Neither moves where you aim.
+- **Your character** - their head turns to what you look at, as far as a neck goes, and aiming a gun up or down leans them back or forward so the gun points there. That changes only the picture, not where shots go. Untick **Character's head follows your look** (`HeadFollowsLook`) or **Character's gun follows your aim** (`GunFollowsAim`) for the game's own pose.
 - **Turning it off** - untick **Third person view** on the options page (`ThirdPersonEnabled`) and `Delete` leaves it out.
 
 ### Over the shoulder
@@ -585,6 +586,14 @@ LightMultiplier=default
 ; true: in first person, a flashlight you carry points where your head turns, as far as LightMultiplier says.
 ; false: it points the way your character faces, whatever your head does.
 TorchFollowsHead=true
+; true: in the mod's views, your character's own head turns to what you look at, as far as a neck goes: seen from
+; behind, by the other players on your screen, in mirrors and in your shadow. Head tracking turns it further.
+; false: only head tracking turns it.
+HeadFollowsLook=true
+; true: aiming a gun up or down in the third person and over the shoulder views, or in first person with FirstPersonGuns
+; off, your character leans back or forward from the waist so the gun points there. Only the picture changes, not
+; where shots go. false: your character holds the gun level, as the game animates it.
+GunFollowsAim=true
 ; true: in first person in a vehicle, the gauges and displays of the dashboard are lit whenever the engine runs.
 ; false: they light up only as it gets dark.
 GaugesLitByDay=true

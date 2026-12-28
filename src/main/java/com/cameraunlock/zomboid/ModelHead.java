@@ -48,6 +48,27 @@ public final class ModelHead {
     private static final float MOST_YAW = (float) Math.toRadians(80), MOST_UP = (float) Math.toRadians(50),
             MOST_DOWN = (float) Math.toRadians(45), MOST_ROLL = (float) Math.toRadians(35);
 
+    /** How far the character leans from the waist to point a gun up or down. */
+    static final float MOST_LEAN_UP = (float) Math.toRadians(50), MOST_LEAN_DOWN = (float) Math.toRadians(45);
+    /** The bone the arms, the neck and the head all hang from, over the hips and the legs. */
+    private static final String WAIST = "Bip01_Spine1";
+    /** The time constant the head turns to the look by and the gun is raised and lowered by, in seconds. */
+    private static final float TURNS_IN = 0.09f;
+    /** How far off the way the body faces a look is before the head begins to give up on it, and where it has given up, in radians. */
+    static final float GIVES_UP_FROM = (float) Math.toRadians(100), GIVEN_UP_AT = (float) Math.toRadians(140);
+
+    private final BoneTurn leanTurn = new BoneTurn();
+    private final Vector3f waistPlace = new Vector3f(), waistSize = new Vector3f();
+    private final Quaternion waistTurn = new Quaternion();
+    private AnimationPlayer leant;
+    private int waist;
+    /** The look the head is turned to, off the way the body faces and up, how much of it is taken, and how far the gun is raised. */
+    private float lookYaw, lookPitch, looks, lean;
+    private long posedAt;
+    private final float[] ahead = new float[3];
+    /** The lean the skeleton is posed with now, the way over the ground it is up along, and where the waist is from the feet in the world, in tiles. */
+    private float leaning, leanX, leanY;
+    private final float[] waistAt = new float[3], held = new float[3];
     private final HeadTurn headTurn = new HeadTurn();
     private final Matrix4f inModel = new Matrix4f();
     private final Vector3f joint = new Vector3f();
@@ -227,8 +248,13 @@ public final class ModelHead {
             return;
         }
         keepPosed(animation, top);
-        float[] head = view.headTracking.headTurn();
-        if (head != null && !player.isDead()) {
+        long now = System.nanoTime();
+        float seconds = Math.min((now - posedAt) / 1e9f, 0.25f);
+        posedAt = now;
+        lean(animation, skeleton, player, seconds);
+        turnTo(animation, top, player, seconds);
+        float[] head = player.isDead() ? null : view.headTracking.headTurn();
+        if (head != null || looks > 0f) {
             float neckShare = view.firstPerson.seenFromTheEye() ? 0f : NECK_SHARE;
             if (FirstPerson.TRACE) {
                 animation.getBoneTransformAt(neck.index).getPRS(tracedPlace, tracedTurn, tracedScale);
@@ -240,7 +266,10 @@ public final class ModelHead {
                 topLeast = Math.min(topLeast, topAngle);
                 topMost = Math.max(topMost, topAngle);
             }
-            headTurn.turn(animation, neck, top, head[0], head[1], head[2], neckShare);
+            float yaw = head == null ? 0f : head[0], pitch = head == null ? 0f : head[1], roll = head == null ? 0f : head[2];
+            // What the head has to be turned from the way the animations have it facing, with the player's own turn on top.
+            headTurn.turn(animation, neck, top, yaw + looks * wrapped(lookYaw - aheadYaw), pitch + looks * (lookPitch - aheadPitch), roll,
+                    looks * aheadYaw, neckShare);
         }
         animation.getBoneModelTransform(top.index, inModel);
         HelperFunctions.getPosition(inModel, joint);
@@ -257,6 +286,109 @@ public final class ModelHead {
         }
     }
 
+    private float aheadYaw, aheadPitch;
+
+    /** Leans the body from the waist so a gun the game's animation holds level points up or down with the aim. */
+    private void lean(AnimationPlayer animation, SkinningData skeleton, IsoPlayer player, float seconds) {
+        leaning = 0f;
+        boolean leans = Part.GUN_FOLLOWS_AIM.on() && view.firstPerson.gunIsTheCharacters(player);
+        float wanted = leans ? Math.clamp(view.firstPerson.aimPitch(), -MOST_LEAN_DOWN, MOST_LEAN_UP) : 0f;
+        // At something on the ground close by the game's own animation points the gun down.
+        if (wanted < 0f && "true".equalsIgnoreCase(player.GetVariable("AimFloorAnim"))) {
+            wanted = 0f;
+        }
+        lean = ViewModelMath.ease(lean, wanted, seconds, TURNS_IN);
+        SkinningBone bone = Math.abs(lean) < 1e-3f ? null : skeleton.getBone(WAIST);
+        if (bone == null || bone.parent == null) {
+            return;
+        }
+        waist = bone.index;
+        animation.getBoneTransformAt(waist).getPRS(waistPlace, waistTurn, waistSize);
+        leant = animation;
+        float aim = view.firstPerson.aimYaw();
+        HitFlinch.toModel(animation.getRenderedAngle(), (float) Math.cos(aim), (float) Math.sin(aim), 0f, 1f, ahead);
+        leaning = lean;
+        leanX = (float) Math.cos(aim);
+        leanY = (float) Math.sin(aim);
+        animation.getBoneModelTransform(waist, inModel);
+        HelperFunctions.getPosition(inModel, joint);
+        float c = (float) Math.cos(animation.getRenderedAngle() + Math.PI) * Characters.CHARACTER_SCALE;
+        float s = (float) Math.sin(animation.getRenderedAngle() + Math.PI) * Characters.CHARACTER_SCALE;
+        waistAt[0] = c * joint.x + s * joint.z;
+        waistAt[1] = s * joint.x - c * joint.z;
+        waistAt[2] = joint.y * Characters.CHARACTER_SCALE;
+        // About the way across the aim, which is the way ahead crossed with straight up.
+        float sin = (float) Math.sin(lean / 2f);
+        leanTurn.turn(animation, bone, -ahead[2] * sin, 0f, ahead[0] * sin, (float) Math.cos(lean / 2f));
+    }
+
+    /**
+     * Puts the muzzle the game found on the posed skeleton back where the game's own animation has it: the lean is for
+     * the picture, and would otherwise move where a shot starts.
+     */
+    void unlean(IsoPlayer player, zombie.iso.Vector3 muzzle) {
+        if (leaning == 0f) {
+            return;
+        }
+        float x = player.getX() + waistAt[0], y = player.getY() + waistAt[1], z = player.getZ() + waistAt[2] / ViewCamera.LEVEL_HEIGHT;
+        held[0] = muzzle.x - x;
+        held[1] = muzzle.y - y;
+        held[2] = (muzzle.z - z) * ViewCamera.LEVEL_HEIGHT;
+        turnUp(held, leanX, leanY, -leaning);
+        muzzle.x = x + held[0];
+        muzzle.y = y + held[1];
+        muzzle.z = z + held[2] / ViewCamera.LEVEL_HEIGHT;
+    }
+
+    /** Turns a way in the world, in tiles, up by an angle along a way over the ground of length 1. */
+    static void turnUp(float[] way, float alongX, float alongY, float angle) {
+        float c = (float) Math.cos(angle), s = (float) Math.sin(angle);
+        float along = way[0] * alongX + way[1] * alongY, moved = along * c - way[2] * s - along;
+        way[0] += moved * alongX;
+        way[1] += moved * alongY;
+        way[2] = along * s + way[2] * c;
+    }
+
+    /** Works out how far the player looks from the way the body faces, and which way the animations have the head facing. */
+    private void turnTo(AnimationPlayer animation, SkinningBone top, IsoPlayer player, float seconds) {
+        boolean follows = Part.HEAD_FOLLOWS_LOOK.on() && view.firstPerson.headLooks(player);
+        float share = 0f;
+        if (follows) {
+            float yaw = view.firstPerson.aimYaw();
+            HitFlinch.toModel(animation.getRenderedAngle(), (float) Math.cos(yaw), (float) Math.sin(yaw), 0f, 1f, ahead);
+            float off = yawOf(ahead[0], ahead[2]);
+            share = taken(off);
+            lookYaw = ViewModelMath.ease(lookYaw, Math.clamp(off, -MOST_YAW, MOST_YAW), seconds, TURNS_IN);
+            lookPitch = ViewModelMath.ease(lookPitch, Math.clamp(view.firstPerson.aimPitch(), -MOST_DOWN, MOST_UP), seconds, TURNS_IN);
+        }
+        looks = ViewModelMath.ease(looks, share, seconds, TURNS_IN);
+        if (looks < 1e-3f) {
+            looks = 0f;
+            return;
+        }
+        animation.getBoneModelTransform(top.index, inModel);
+        float[] in = BodyLed.FORWARD_IN_HEAD;
+        float x = inModel.m00 * in[0] + inModel.m01 * in[1] + inModel.m02 * in[2], y = inModel.m10 * in[0] + inModel.m11 * in[1] + inModel.m12 * in[2];
+        float z = inModel.m20 * in[0] + inModel.m21 * in[1] + inModel.m22 * in[2];
+        aheadYaw = yawOf(x, z);
+        aheadPitch = (float) Math.atan2(y, Math.hypot(x, z));
+    }
+
+    /** How far to the right of the way the model faces, its own -z, a way in the model is, in radians: its right is its -x. */
+    static float yawOf(float x, float z) {
+        return (float) Math.atan2(-x, -z);
+    }
+
+    /** How much of a look that far off the way the body faces the head takes: all of one ahead or to the side, and none of one behind. */
+    static float taken(float off) {
+        float t = Math.clamp((GIVEN_UP_AT - Math.abs(off)) / (GIVEN_UP_AT - GIVES_UP_FROM), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    private static float wrapped(float angle) {
+        return (float) Math.IEEEremainder(angle, 2 * Math.PI);
+    }
+
     private float angle(Quaternion turn) {
         return (float) Math.toDegrees(2.0 * Math.acos(Math.min(1f, Math.abs(turn.w))));
     }
@@ -264,6 +396,10 @@ public final class ModelHead {
     /** Called from AnimationPlayer.updateAnimation_StandardAnimation once the matrices the model is drawn with are made. */
     public void posed(AnimationPlayer animation) {
         headTurn.putBack(animation);
+        if (leant == animation) {
+            leant = null;
+            animation.getBoneTransformAt(waist).set(waistPlace, waistTurn, waistSize);
+        }
     }
 
     /** Says once why the head is not turned on this build of the game, if it is not. */
@@ -283,22 +419,31 @@ public final class ModelHead {
      */
     static void turnHead(BoneTurn boneTurn, AnimationPlayer animation, SkinningBone neck, SkinningBone top, float yaw, float pitch, float roll,
             float neckShare) {
+        turnHead(boneTurn, animation, neck, top, yaw, pitch, roll, 0f, neckShare);
+    }
+
+    /** The same, pitch and roll being about the way {@code facing} to the right of the model's own, in radians. */
+    static void turnHead(BoneTurn boneTurn, AnimationPlayer animation, SkinningBone neck, SkinningBone top, float yaw, float pitch, float roll,
+            float facing, float neckShare) {
         yaw = Math.clamp(yaw, -MOST_YAW, MOST_YAW);
         pitch = Math.clamp(pitch, -MOST_DOWN, MOST_UP);
         roll = Math.clamp(roll, -MOST_ROLL, MOST_ROLL);
         if (neckShare > 0f) {
-            turn(boneTurn, animation, neck, yaw * neckShare, pitch * neckShare, roll * neckShare);
+            turn(boneTurn, animation, neck, yaw * neckShare, pitch * neckShare, roll * neckShare, facing);
         }
-        turn(boneTurn, animation, top, yaw * (1f - neckShare), pitch * (1f - neckShare), roll * (1f - neckShare));
+        turn(boneTurn, animation, top, yaw * (1f - neckShare), pitch * (1f - neckShare), roll * (1f - neckShare), facing);
     }
 
     /** Turns one bone about its own joint, in the model's axes: yaw about straight up, then pitch about the turned side, then roll about the way the head then faces. */
-    private static void turn(BoneTurn boneTurn, AnimationPlayer animation, SkinningBone bone, float yaw, float pitch, float roll) {
-        float sy = (float) Math.sin(yaw / 2f), cy = (float) Math.cos(yaw / 2f);
+    private static void turn(BoneTurn boneTurn, AnimationPlayer animation, SkinningBone bone, float yaw, float pitch, float roll, float facing) {
+        float sy = (float) Math.sin((yaw + facing) / 2f), cy = (float) Math.cos((yaw + facing) / 2f);
         float sx = (float) Math.sin(pitch / 2f), cx = (float) Math.cos(pitch / 2f);
         // The tracker's roll is positive tilting to the left, which about the model's forward axis is a negative turn.
         float sz = (float) Math.sin(-roll / 2f), cz = (float) Math.cos(roll / 2f);
         float w = cy * cx, x = cy * sx, y = sy * cx, z = -sy * sx;
-        boneTurn.turn(animation, bone, cz * x + y * sz, cz * y - x * sz, w * sz + cz * z, w * cz - z * sz);
+        float rx = cz * x + y * sz, ry = cz * y - x * sz, rz = w * sz + cz * z, rw = w * cz - z * sz;
+        // First of all the way it faces is turned to straight ahead, which the yaw then turns back.
+        float sf = (float) Math.sin(-facing / 2f), cf = (float) Math.cos(facing / 2f);
+        boneTurn.turn(animation, bone, rx * cf - rz * sf, ry * cf + rw * sf, rz * cf + rx * sf, rw * cf - ry * sf);
     }
 }

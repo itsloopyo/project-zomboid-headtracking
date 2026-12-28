@@ -30,6 +30,11 @@ final class HeadTurn {
 
     /** Turns the head as ModelHead.turnHead does, keeping what else hangs from the neck where it was in the model. */
     void turn(AnimationPlayer animation, SkinningBone neck, SkinningBone top, float yaw, float pitch, float roll, float neckShare) {
+        turn(animation, neck, top, yaw, pitch, roll, 0f, neckShare);
+    }
+
+    /** The same, pitch and roll being about the way {@code facing} to the right of the model's own, in radians. */
+    void turn(AnimationPlayer animation, SkinningBone neck, SkinningBone top, float yaw, float pitch, float roll, float facing, float neckShare) {
         count = 0;
         keep(animation, neck);
         keep(animation, top);
@@ -42,7 +47,7 @@ final class HeadTurn {
             }
         }
         turnedIn = animation;
-        ModelHead.turnHead(boneTurn, animation, neck, top, yaw, pitch, roll, neckShare);
+        ModelHead.turnHead(boneTurn, animation, neck, top, yaw, pitch, roll, facing, neckShare);
         if (count > 2) {
             animation.getBoneModelTransform(neck.index, neckInModel);
             Matrix4f.invert(neckInModel, neckInModel);

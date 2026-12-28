@@ -557,6 +557,7 @@ public final class Controls {
      * aim point at the hip and with the sights up alike, so that is the way the shot goes.
      */
     void muzzle(BallisticsController ballistics, Vector3 muzzle, Vector3 direction) {
+        view.modelHead.unlean(view.player(), muzzle);
         if (!view.firstPerson.lookCaptured()) {
             return;
         }
