@@ -86,6 +86,7 @@ public final class BetweenFrames {
             "zombie.core.skinnedmodel.model.ModelOutlines$Drawer",
             // The two that make a picture for an atlas, which do nothing once it is made.
             "zombie.core.skinnedmodel.DeadBodyAtlas$RenderJob", "zombie.core.skinnedmodel.model.WorldItemAtlas$RenderJob",
+            "zombie.core.skinnedmodel.model.WorldItemAtlas$ItemTextureDepthDrawer",
             "zombie.core.skinnedmodel.DeadBodyAtlas$BodyTextureDrawer", "zombie.core.skinnedmodel.DeadBodyAtlas$BodyTextureDepthDrawer", "zombie.core.opengl.ShaderUniformSetter", "zombie.ui.UI3DModel$Drawer", "zombie.iso.sprite.ClockHands", "zombie.worldMap.WorldMapRenderer$Drawer",
             "zombie.iso.fboRenderChunk.FBORenderShadows$Drawer", "zombie.iso.fboRenderChunk.FBORenderWorldMarkers$Drawer",
             "zombie.iso.fboRenderChunk.FBORenderAreaHighlights$Drawer", "zombie.iso.fboRenderChunk.FBORenderTracerEffects$Drawer");
