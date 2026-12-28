@@ -22,7 +22,10 @@ enum Part {
                     + "on to go to an isometric graphics mode other than Low."),
     THIRD_PERSON("General", "ThirdPersonEnabled", true, false,
             "true: the first person key goes on from first person to a third person view from behind your character, and from\n"
-                    + "there back to the isometric view. false: it switches between first person and the isometric view only."),
+                    + "there on to the over the shoulder view while OverTheShoulderEnabled is on. false: it leaves this view out."),
+    OVER_THE_SHOULDER("General", "OverTheShoulderEnabled", true, false,
+            "true: the first person key goes on to an over the shoulder view, a third person view closer in and over your\n"
+                    + "character's right shoulder, before it goes back to the isometric view. false: it leaves this view out."),
     CUSTOMISE_CHARACTER_HEAD("General", "CustomiseCharacterHead", true, true,
             "true: on the game's Customise Character screen, the character shown turns its head as you turn yours, as your\n"
                     + "reflection would, and with TalkingMouths on its mouth moves with what you say into your microphone, unless\n"

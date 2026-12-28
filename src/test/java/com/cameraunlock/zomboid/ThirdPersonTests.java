@@ -5,6 +5,8 @@ final class ThirdPersonTests {
     private ThirdPersonTests() {}
 
     static void run() {
+        Checks.run("theKeyGoesThroughTheViewsThatAreOn", ThirdPersonTests::theKeyGoesThroughTheViewsThatAreOn);
+        Checks.run("theShoulderViewStandsCloserAndToTheRight", ThirdPersonTests::theShoulderViewStandsCloserAndToTheRight);
         Checks.run("inTheOpenTheCameraStandsBehindAndOverThePivotLookingTheWayTheMouseDoes", ThirdPersonTests::inTheOpenTheCameraStandsBehindAndOverThePivotLookingTheWayTheMouseDoes);
         Checks.run("aWallBehindShortensTheBoomAtOnceAndItIsLetOutSlowly", ThirdPersonTests::aWallBehindShortensTheBoomAtOnceAndItIsLetOutSlowly);
         Checks.run("theCameraIsKeptUnderTheCeilingAndOverTheFloor", ThirdPersonTests::theCameraIsKeptUnderTheCeilingAndOverTheFloor);
@@ -29,6 +31,28 @@ final class ThirdPersonTests {
         Checks.run("inACrampedPlaceTheCameraComesInOverTheShoulderAndGoesBackOutInTheOpen", ThirdPersonTests::inACrampedPlaceTheCameraComesInOverTheShoulderAndGoesBackOutInTheOpen);
     }
 
+    private static void theKeyGoesThroughTheViewsThatAreOn() {
+        ThirdPerson.Stand eye = ThirdPerson.Stand.EYE, behind = ThirdPerson.Stand.BEHIND, shoulder = ThirdPerson.Stand.SHOULDER;
+        check(ThirdPerson.after(eye, true, true) == behind && ThirdPerson.after(behind, true, true) == shoulder
+                && ThirdPerson.after(shoulder, true, true) == null, "first person, third person, over the shoulder, the game's own");
+        check(ThirdPerson.after(eye, true, false) == behind && ThirdPerson.after(behind, true, false) == null, "over the shoulder off is left out");
+        check(ThirdPerson.after(eye, false, true) == shoulder && ThirdPerson.after(shoulder, false, true) == null, "third person off is left out");
+        check(ThirdPerson.after(eye, false, false) == null, "with both off first person goes to the game's own");
+    }
+
+    private static void theShoulderViewStandsCloserAndToTheRight() {
+        ThirdPerson rig = new ThirdPerson();
+        rig.advance(true, true, false, false, ThirdPerson.SWING_SECONDS / 4f);
+        check(near(rig.hipRight(), ThirdPerson.SHOULDER_RIGHT, 1e-5) && near(rig.hipBehind(), ThirdPerson.SHOULDER_BEHIND, 1e-5),
+                "from the eye the camera goes straight out to the shoulder");
+        rig.advance(true, true, false, false, ThirdPerson.SWING_SECONDS);
+        rig.advance(true, false, false, false, ThirdPerson.SHOULDER_SECONDS / 2f);
+        check(rig.hipBehind() > ThirdPerson.SHOULDER_BEHIND && rig.hipBehind() < ThirdPerson.BEHIND, "between the two views it is on the way: " + rig.hipBehind());
+        rig.advance(true, false, false, false, ThirdPerson.SHOULDER_SECONDS);
+        check(near(rig.hipBehind(), ThirdPerson.BEHIND, 1e-5) && near(rig.hipRight(), ThirdPerson.RIGHT, 1e-5) && near(rig.hipAbove(), ThirdPerson.ABOVE, 1e-5),
+                "and ends where third person has it");
+    }
+
     private static void check(boolean condition, String what) {
         Checks.check(condition, what);
     }
@@ -43,7 +67,7 @@ final class ThirdPersonTests {
     /** A rig all the way out, as the key leaves it once the camera has swung out. */
     private static ThirdPerson out() {
         ThirdPerson rig = new ThirdPerson();
-        rig.cut(true);
+        rig.cut(true, false);
         return rig;
     }
 
@@ -114,10 +138,10 @@ final class ThirdPersonTests {
         check(seats.seatedRight(ThirdPerson.AIM_RIGHT) == ThirdPerson.AIM_RIGHT, "on foot it stands where it is wanted");
         seats.seat(true);
         check(seats.seatedRight(0f) == ThirdPerson.AIM_RIGHT, "on the frame they sit down it is still over the shoulder");
-        seats.advance(true, false, false, ThirdPerson.SEAT_SECONDS / 2f);
+        seats.advance(true, false, false, false, ThirdPerson.SEAT_SECONDS / 2f);
         float halfway = seats.seatedRight(0f);
         check(halfway > 0f && halfway < ThirdPerson.AIM_RIGHT, "half way through the glide it is between: " + halfway);
-        seats.advance(true, false, false, ThirdPerson.SEAT_SECONDS);
+        seats.advance(true, false, false, false, ThirdPerson.SEAT_SECONDS);
         check(seats.seatedRight(0f) == 0f, "and then behind the vehicle");
     }
 
@@ -173,13 +197,13 @@ final class ThirdPersonTests {
         ViewCamera.Pose look = looking(0f, 0f), clean = new ViewCamera.Pose(), camera = new ViewCamera.Pose();
         place(rig, look, look, OPEN, 0f, Float.POSITIVE_INFINITY, 1f / 60f, clean, camera);
         check(near(camera.exactX(), PIVOT_X, 1e-5) && near(camera.exactUp(), PIVOT_UP, 1e-5), "at the eye the camera is at the pivot");
-        rig.advance(true, false, false, ThirdPerson.SWING_SECONDS / 2f);
+        rig.advance(true, false, false, false, ThirdPerson.SWING_SECONDS / 2f);
         check(near(rig.share(), 0.5f, 1e-4) && !rig.atTheEye() && !rig.behind(), "half the swing's time is half the way out: " + rig.share());
-        rig.advance(true, false, false, ThirdPerson.SWING_SECONDS);
+        rig.advance(true, false, false, false, ThirdPerson.SWING_SECONDS);
         check(rig.behind(), "the whole swing's time is all the way out");
-        rig.advance(false, false, false, ThirdPerson.SWING_SECONDS * 2f);
+        rig.advance(false, false, false, false, ThirdPerson.SWING_SECONDS * 2f);
         check(rig.atTheEye(), "and back in again");
-        rig.advance(false, true, false, ThirdPerson.AIM_SECONDS);
+        rig.advance(false, false, true, false, ThirdPerson.AIM_SECONDS);
         check(near(rig.aimShare(), 1f, 1e-5), "the sights bring it over the shoulder in AIM_SECONDS");
     }
 
@@ -247,11 +271,11 @@ final class ThirdPersonTests {
     private static void aSprintTakesTheCameraBackAndStoppingBringsItIn() {
         ThirdPerson rig = out();
         check(rig.sprintShare() == 0f, "a rig starts at a walk");
-        rig.advance(true, false, true, ThirdPerson.SPRINT_SECONDS / 2f);
+        rig.advance(true, false, false, true, ThirdPerson.SPRINT_SECONDS / 2f);
         check(near(rig.sprintShare(), 0.5f, 1e-4), "half the time is half the way back: " + rig.sprintShare());
-        rig.advance(true, false, true, ThirdPerson.SPRINT_SECONDS);
+        rig.advance(true, false, false, true, ThirdPerson.SPRINT_SECONDS);
         check(rig.sprintShare() == 1f, "and all the way back after SPRINT_SECONDS");
-        rig.advance(true, false, false, ThirdPerson.SPRINT_SECONDS);
+        rig.advance(true, false, false, false, ThirdPerson.SPRINT_SECONDS);
         check(rig.sprintShare() == 0f, "and in again as the sprint ends");
     }
 
@@ -313,12 +337,12 @@ final class ThirdPersonTests {
         rig.follow(4.0, 0.0, 2.5, 1f / 60f);
         check(rig.followX() < 0.5, "the frame the character sits the pivot has hardly moved: " + rig.followX());
         check(rig.seatedBehind(wanted) == ThirdPerson.BEHIND && rig.seatedAbove(0.9f) == ThirdPerson.ABOVE, "and the camera stands as far back and up as it stood");
-        rig.advance(true, false, false, ThirdPerson.SEAT_SECONDS / 2f);
+        rig.advance(true, false, false, false, ThirdPerson.SEAT_SECONDS / 2f);
         rig.seat(true);
         rig.follow(4.0, 0.0, 2.5, 1f / 60f);
         float halfway = rig.seatedBehind(wanted);
         check(near(halfway, (ThirdPerson.BEHIND + wanted) / 2f, 1e-4), "half the time is half the way back: " + halfway);
-        rig.advance(true, false, false, ThirdPerson.SEAT_SECONDS);
+        rig.advance(true, false, false, false, ThirdPerson.SEAT_SECONDS);
         for (int frame = 0; frame < 120; frame++) {
             rig.seat(true);
             rig.follow(4.0, 0.0, 2.5, 1f / 60f);
@@ -326,7 +350,7 @@ final class ThirdPersonTests {
         check(rig.seatedBehind(wanted) == wanted && rig.seatedAbove(0.9f) == 0.9f, "the whole time is all the way");
         check(near(rig.followX(), 4.0, 1e-4) && near(rig.followUp(), 2.5, 1e-4), "with the pivot over the vehicle: " + rig.followX() + ", " + rig.followUp());
         // A cut forgets the seat: the next placing on foot is not a getting up.
-        rig.cut(true);
+        rig.cut(true, false);
         rig.seat(false);
         check(rig.seatedBehind(ThirdPerson.BEHIND) == ThirdPerson.BEHIND, "after a cut the camera starts where it is wanted");
     }

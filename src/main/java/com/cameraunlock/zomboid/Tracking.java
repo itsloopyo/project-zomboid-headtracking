@@ -236,6 +236,7 @@ final class Tracking {
         Quality.setHeadset(chosen ? Quality.CUSTOM : live.headsetQuality());
         firstPersonAtLoad.set(live.firstPerson());
         thirdPersonAtLoad.set(live.thirdPerson());
+        overTheShoulderAtLoad.set(live.overTheShoulder());
         HillHeight.set(live.hillHeight());
         MuzzleFlash.set(live.muzzleFlash());
         Crosshair.set(live.crosshair());
@@ -402,6 +403,8 @@ final class Tracking {
         firstPersonAtLoad.updateAndGet(bits -> bits & ~changed | live.firstPerson() & changed);
         int thirdChanged = live.thirdPerson() ^ was.thirdPerson();
         thirdPersonAtLoad.updateAndGet(bits -> bits & ~thirdChanged | live.thirdPerson() & thirdChanged);
+        int shoulderChanged = live.overTheShoulder() ^ was.overTheShoulder();
+        overTheShoulderAtLoad.updateAndGet(bits -> bits & ~shoulderChanged | live.overTheShoulder() & shoulderChanged);
         int vehiclesChanged = live.firstPersonInVehicles() ^ was.firstPersonInVehicles();
         if (vehiclesChanged != 0) {
             int now = firstPersonInVehicles.updateAndGet(bits -> bits & ~vehiclesChanged | live.firstPersonInVehicles() & vehiclesChanged);
@@ -529,7 +532,7 @@ final class Tracking {
         String id = config.optionId(option);
         int part = Config.graphicsPart(id), player = qualityPlayer(id), overheadPlayer = overheadQualityPlayer(id);
         int stylePlayer = playerOf(id, Config::styleKey), viewPlayer = playerOf(id, Config::firstPersonRow);
-        int behindPlayer = playerOf(id, Config::thirdPersonRow);
+        int behindPlayer = playerOf(id, Config::thirdPersonRow), shoulderPlayer = playerOf(id, Config::overTheShoulderRow);
         return switch (id) {
             case TRACKING_MODE_OPTION -> trackingMode;
             case AIM_MODE_OPTION -> aimMode;
@@ -545,6 +548,7 @@ final class Tracking {
                     : stylePlayer >= 0 ? Style.of(stylePlayer).ordinal()
                     : viewPlayer >= 0 ? firstPersonRemembered(viewPlayer) ? 1 : 0
                     : behindPlayer >= 0 ? thirdPersonRemembered(behindPlayer) ? 1 : 0
+                    : shoulderPlayer >= 0 ? overTheShoulderRemembered(shoulderPlayer) ? 1 : 0
                     : id.equals(SPLIT_SCREEN_OPTION) ? SplitScreen.row()
                     : held(id, option);
         };
@@ -1143,6 +1147,17 @@ final class Tracking {
         setBit(thirdPersonAtLoad, player, on);
     }
 
+    /** The same for the over the shoulder view: the file's OverTheShoulder rows. */
+    private static final AtomicInteger overTheShoulderAtLoad = new AtomicInteger();
+
+    static boolean overTheShoulderRemembered(int player) {
+        return (overTheShoulderAtLoad.get() & 1 << player) != 0;
+    }
+
+    static void overTheShoulderAtLoad(int player, boolean on) {
+        setBit(overTheShoulderAtLoad, player, on);
+    }
+
     /** For each player, by their number's bit, whether getting into a vehicle and out again switches the view: the file's FirstPersonInVehicles rows. */
     private static final AtomicInteger firstPersonInVehicles = new AtomicInteger();
 
@@ -1266,6 +1281,11 @@ final class Tracking {
     static void rememberThirdPerson(int player, boolean on) {
         thirdPersonAtLoad(player, on);
         save(() -> config.saveThirdPerson(player, on));
+    }
+
+    static void rememberOverTheShoulder(int player, boolean on) {
+        overTheShoulderAtLoad(player, on);
+        save(() -> config.saveOverTheShoulder(player, on));
     }
 
     /** The other way for two players to share the screen, kept for the next start. */

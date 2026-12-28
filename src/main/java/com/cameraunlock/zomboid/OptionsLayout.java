@@ -37,7 +37,7 @@ final class OptionsLayout {
                 new Group(QUICK, "Each list below switches a whole class of settings on or off. A list shows Mixed when your settings match "
                         + "none of its lines.", null, Tracking.ENABLED_OPTION),
                 new Group(FIRST_PERSON, null, "FirstPerson", Part.FIRST_PERSON.key, Config.firstPersonInVehiclesRow(0), Config.firstPersonRow(0),
-                        Part.THIRD_PERSON.key, Config.thirdPersonRow(0),
+                        Part.THIRD_PERSON.key, Config.thirdPersonRow(0), Part.OVER_THE_SHOULDER.key, Config.overTheShoulderRow(0),
                         "FieldOfView", "ThirdPersonFieldOfView", "MouseLookSpeed", "StickLookSpeed", "Crosshair", Part.HIT_DIRECTION.key, Part.HIGHLIGHTS.key, Part.INTERACT_LABEL.key, Part.INVENTORY_STAYS_OPEN.key, Part.QUICK_LOOT.key, Part.QUICK_ACTIONS.key, Part.HEAR_FROM_THE_EYE.key, Part.HEAD_LED_VIEW_WHEN_DOWN.key, Part.NAME_TAGS_AT_HEADS.key, Part.CAPTIONS_OVER_SETS.key,
                         Part.QUICK_RAGDOLLS.key, Part.HIT_FLINCH.key, Part.FIGURES_BEHIND_WALLS.key, Part.PEOPLE_IN_YOUR_VEHICLE.key, Part.MELEE_HELD_UP.key, Part.GUNS_HELD_UP.key, Part.OVERARM_THROW.key, Part.FISHING_ROD.key, Part.WATCH_GLANCE.key,
                         Part.HELD_MAP.key, "HillHeight"),
@@ -61,7 +61,7 @@ final class OptionsLayout {
                 new Group(SPLIT_SCREEN, null, null, "SplitScreen")));
         for (int player = 1; player < View.COUNT; player++) {
             groups.add(new Group("Player " + (player + 1), null, null, Config.qualityKey(player), Config.overheadQualityKey(player), Config.styleKey(player),
-                    Config.firstPersonRow(player), Config.thirdPersonRow(player), Config.firstPersonInVehiclesRow(player)));
+                    Config.firstPersonRow(player), Config.thirdPersonRow(player), Config.overTheShoulderRow(player), Config.firstPersonInVehiclesRow(player)));
         }
         groups.add(new Group(VOICE, null, "Voice"));
         return groups.toArray(Group[]::new);
@@ -83,8 +83,10 @@ final class OptionsLayout {
             Map.entry("FirstPersonInVehicles", "Switch to first person in vehicles"),
             Map.entry(Part.THIRD_PERSON.key, "Third person view"),
             Map.entry("ThirdPerson", "Load saves in third person"),
+            Map.entry(Part.OVER_THE_SHOULDER.key, "Over the shoulder view"),
+            Map.entry("OverTheShoulder", "Load saves over the shoulder"),
             Map.entry("FieldOfView", "Field of view"),
-            Map.entry("ThirdPersonFieldOfView", "Third person field of view"),
+            Map.entry("ThirdPersonFieldOfView", "Third person and shoulder field of view"),
             Map.entry("MouseLookSpeed", "Mouse look speed"),
             Map.entry("StickLookSpeed", "Controller look speed"),
             Map.entry("Crosshair", "Crosshair"),
@@ -581,10 +583,10 @@ final class OptionsLayout {
         return values;
     }
 
-    /** Whether a key is a player's FirstPerson, ThirdPerson or FirstPersonInVehicles row. */
+    /** Whether a key is a player's FirstPerson, ThirdPerson, OverTheShoulder or FirstPersonInVehicles row. */
     private static boolean isFirstPersonUse(String id) {
         String own = basis(id);
-        return own.equals(Config.firstPersonRow(0)) || own.equals(Config.thirdPersonRow(0)) || own.equals(Config.firstPersonInVehiclesRow(0));
+        return own.equals(Config.firstPersonRow(0)) || own.equals(Config.thirdPersonRow(0)) || own.equals(Config.overTheShoulderRow(0)) || own.equals(Config.firstPersonInVehiclesRow(0));
     }
 
     /**

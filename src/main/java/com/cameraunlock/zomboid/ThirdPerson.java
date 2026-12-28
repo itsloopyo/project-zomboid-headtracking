@@ -20,6 +20,10 @@ package com.cameraunlock.zomboid;
 final class ThirdPerson {
     /** On foot: how far behind the pivot the camera stands, how far over it and how far to its right, in tiles. */
     static final float BEHIND = 2.4f, ABOVE = 0.3f, RIGHT = 0f;
+    /** The same in the over the shoulder view: the character stands left of the middle of the picture, and the way ahead is clear. */
+    static final float SHOULDER_BEHIND = 1.5f, SHOULDER_ABOVE = 0.16f, SHOULDER_RIGHT = 0.5f;
+    /** How long the camera takes to go from its place behind to its place over the shoulder, or back. */
+    static final float SHOULDER_SECONDS = 0.35f;
     /** With the sights up: the same, in over the right shoulder. */
     static final float AIM_BEHIND = 1.1f, AIM_ABOVE = 0.12f, AIM_RIGHT = 0.5f;
     /**
@@ -73,6 +77,8 @@ final class ThirdPerson {
 
     /** 0 at the eye, 1 behind, and even in time between. */
     private float out;
+    /** 0 in the third person view, 1 in the over the shoulder view, even in time between. */
+    private float shouldered;
     /** 0 on foot at the hip, 1 with the sights up, eased. */
     private float aimed;
     /** 0 where the walls leave the boom on foot its whole length, 1 where they leave too little to see past the head, eased; and whether it has been measured since the camera was last placed. */
@@ -140,7 +146,10 @@ final class ThirdPerson {
      * Moves the camera towards its place behind the character or in to the eye, and over the
      * shoulder or off it, over a frame of the given length.
      */
-    void advance(boolean behind, boolean aiming, boolean sprinting, float seconds) {
+    void advance(boolean behind, boolean shoulder, boolean aiming, boolean sprinting, float seconds) {
+        // From the eye the camera goes straight out to the place asked for, and not by way of the other.
+        float over = shoulder ? 1f : 0f;
+        shouldered = out == 0f ? over : over > shouldered ? Math.min(shouldered + seconds / SHOULDER_SECONDS, 1f) : Math.max(shouldered - seconds / SHOULDER_SECONDS, over);
         out = behind ? Math.min(out + seconds / SWING_SECONDS, 1f) : Math.max(out - seconds / SWING_SECONDS, 0f);
         aimed = aiming ? Math.min(aimed + seconds / AIM_SECONDS, 1f) : Math.max(aimed - seconds / AIM_SECONDS, 0f);
         sprinted = sprinting ? Math.min(sprinted + seconds / SPRINT_SECONDS, 1f) : Math.max(sprinted - seconds / SPRINT_SECONDS, 0f);
@@ -185,8 +194,30 @@ final class ThirdPerson {
         return t * t * (3f - 2f * t);
     }
 
+    /** The mod's views, in the order the first person key goes through them. */
+    enum Stand {
+        EYE("first person"), BEHIND("third person"), SHOULDER("over the shoulder");
+
+        /** What the log and the hints call it, and what the screen says as it comes on. */
+        final String name, said;
+
+        Stand(String name) {
+            this.name = name;
+            said = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        }
+    }
+
+    /** The view the key goes on to from one of the mod's, by which of the two behind the character are on, or null for the game's own. */
+    static Stand after(Stand now, boolean behindOn, boolean shoulderOn) {
+        if (now == Stand.EYE && behindOn) {
+            return Stand.BEHIND;
+        }
+        return now != Stand.SHOULDER && shoulderOn ? Stand.SHOULDER : null;
+    }
+
     /** Puts the camera at one end with no way between. */
-    void cut(boolean behind) {
+    void cut(boolean behind, boolean shoulder) {
+        shouldered = shoulder ? 1f : 0f;
         out = behind ? 1f : 0f;
         unplaced();
     }
@@ -203,8 +234,9 @@ final class ThirdPerson {
      * room says over a frame, or puts it there at once after a cut.
      */
     void cramp(ViewCamera.Pose look, double pivotX, double pivotY, double pivotUp, Walls walls, float levelFloor, float ceiling, float seconds) {
-        float awayX = -look.forwardX * BEHIND + look.rightX * RIGHT, awayY = -look.forwardY * BEHIND + look.rightY * RIGHT;
-        float awayUp = -look.forwardUp * BEHIND + look.rightUp * RIGHT + ABOVE;
+        float behind = hipBehind(), above = hipAbove(), right = hipRight();
+        float awayX = -look.forwardX * behind + look.rightX * right, awayY = -look.forwardY * behind + look.rightY * right;
+        float awayUp = -look.forwardUp * behind + look.rightUp * right + above;
         float flat = (float) Math.hypot(awayX, awayY);
         float left = 1f;
         if (flat > 1e-4f) {
@@ -215,6 +247,21 @@ final class ThirdPerson {
         float constant = wanted > cramped ? CRAMP_SECONDS : UNCRAMP_SECONDS;
         cramped = crampKnown ? cramped + (wanted - cramped) * (1f - (float) Math.exp(-seconds / constant)) : wanted;
         crampKnown = true;
+    }
+
+    /** How far behind the pivot the camera stands on foot at the hip, in the view asked for or on its way to it. */
+    float hipBehind() {
+        return BEHIND + (SHOULDER_BEHIND - BEHIND) * smooth(shouldered);
+    }
+
+    /** How far over the pivot it stands there. */
+    float hipAbove() {
+        return ABOVE + (SHOULDER_ABOVE - ABOVE) * smooth(shouldered);
+    }
+
+    /** How far to the pivot's right it stands there. */
+    float hipRight() {
+        return RIGHT + (SHOULDER_RIGHT - RIGHT) * smooth(shouldered);
     }
 
     /** The share of the way a cramped place has brought the camera in over the shoulder, setting off slowly. */

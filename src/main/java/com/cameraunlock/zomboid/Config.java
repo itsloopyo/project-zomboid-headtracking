@@ -70,7 +70,7 @@ final class Config {
      * rows as a bit a player, the HillHeight row, the MuzzleFlash row, the Crosshair row, the RegripTwoHandedWeapons row, the SplitScreen row, the rows of [Graphics], the TalkingMouths row
      * and each player's microphone.
      */
-    record Live(float fieldOfView, float thirdPersonFieldOfView, float mouseLookSpeed, float stickLookSpeed, int own, int rules, int[] quality, int headsetQuality, int[] overheadQuality, int[] style, boolean spreadLightUpdates, int firstPerson, int thirdPerson, int firstPersonInVehicles, float hillHeight, boolean muzzleFlash, boolean crosshair, boolean regrip, int splitScreen,
+    record Live(float fieldOfView, float thirdPersonFieldOfView, float mouseLookSpeed, float stickLookSpeed, int own, int rules, int[] quality, int headsetQuality, int[] overheadQuality, int[] style, boolean spreadLightUpdates, int firstPerson, int thirdPerson, int overTheShoulder, int firstPersonInVehicles, float hillHeight, boolean muzzleFlash, boolean crosshair, boolean regrip, int splitScreen,
             Quality.Picture custom, boolean talkingMouths, List<String> microphones, Set<Part> parts) {}
 
     /** The keys of [Content], in the order of Own's bits. */
@@ -94,7 +94,7 @@ final class Config {
     private final int headsetQuality;
     /** By player, the rows of their first person graphics mode, their isometric view's and their picture style. */
     private final int[] quality = new int[View.COUNT], overheadQuality = new int[View.COUNT], style = new int[View.COUNT];
-    private final int[] firstPerson = new int[View.COUNT], thirdPerson = new int[View.COUNT], firstPersonInVehicles = new int[View.COUNT];
+    private final int[] firstPerson = new int[View.COUNT], thirdPerson = new int[View.COUNT], overTheShoulder = new int[View.COUNT], firstPersonInVehicles = new int[View.COUNT];
     private final int cycleQualityKey, cycleStyleKey, splitScreenKey;
     /** The keys each key list row comes with, by the row's key: core's four are the game's own per_game rows of cameraunlock-core. */
     static final Map<String, String> DEFAULT_KEYS = Map.of("CycleTrackingModeKey", "PageUp", "YawModeKey", "PageDown", "TrueFreeLookKey", "Insert",
@@ -196,11 +196,12 @@ final class Config {
 
         describe(Part.FIRST_PERSON);
         describe(Part.THIRD_PERSON);
+        describe(Part.OVER_THE_SHOULDER);
         fieldOfView = localFloat("General", "FieldOfView",
                 "Vertical field of view of the first person view, in degrees: 40 to 110.",
                 writable | live, FieldOfView.DEFAULT_DEGREES, MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW);
         thirdPersonFieldOfView = localFloat("General", "ThirdPersonFieldOfView",
-                "Vertical field of view of the third person view, in degrees: 40 to 110.",
+                "Vertical field of view of the third person and over the shoulder views, in degrees: 40 to 110.",
                 writable | live, FieldOfView.DEFAULT_BEHIND_DEGREES, MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW);
         mouseLookSpeed = localFloat("General", "MouseLookSpeed",
                 "How fast the mouse turns the first and third person view: 1 is the mod's own speed, 0.5 half as fast, 2 twice as\n"
@@ -236,6 +237,9 @@ final class Config {
         thirdPerson[0] = localBool("General", "ThirdPerson",
                 "true: saves that load in first person load in the third person view instead, while ThirdPersonEnabled is on.\n"
                         + "Switching the view changes this to match.", writable | live, false);
+        overTheShoulder[0] = localBool("General", "OverTheShoulder",
+                "true: saves that load in first person load in the over the shoulder view instead, while OverTheShoulderEnabled is\n"
+                        + "on, whatever ThirdPerson says. Switching the view changes this to match.", writable | live, false);
         firstPersonInVehicles[0] = localBool("General", "FirstPersonInVehicles",
                 "true: getting into a vehicle switches to first person, and getting out switches back to the isometric view, even\n"
                         + "with FirstPersonEnabled off. The first person key still switches the view at any time, and a view it chose is kept\n"
@@ -277,6 +281,8 @@ final class Config {
             firstPerson[player] = localBool("Players", firstPersonRow(player), whose + "view at load, as FirstPerson.",
                     writable | live, false);
             thirdPerson[player] = localBool("Players", thirdPersonRow(player), whose + "third person at load, as ThirdPerson.",
+                    writable | live, false);
+            overTheShoulder[player] = localBool("Players", overTheShoulderRow(player), whose + "over the shoulder view at load, as OverTheShoulder.",
                     writable | live, false);
             firstPersonInVehicles[player] = localBool("Players", firstPersonInVehiclesRow(player),
                     whose + "view in vehicles, as FirstPersonInVehicles.", writable | live, false);
@@ -376,8 +382,8 @@ final class Config {
         describeParts("Optimizations");
 
         core.configConceptHotkeyTaps("FirstPersonKey", CameraUnlock.ROW_PER_GAME | writable,
-                "Goes from the isometric view to first person, on to third person while ThirdPersonEnabled is on, and back to the\n"
-                        + "isometric view. Tap once for player 1, twice for player 2, three times for player 3, four times for player 4.\n"
+                "Goes from the isometric view to first person, on to third person while ThirdPersonEnabled is on, on to over the\n"
+                        + "shoulder while OverTheShoulderEnabled is on, and back to the isometric view. Tap once for player 1, twice for player 2, three times for player 3, four times for player 4.\n"
                         + "Held, it puts every player into first person if any is in the isometric view, or else every player back into it.\n"
                         + "While Project Viewpoint, another mod, runs, Delete is left out, as Viewpoint opens its settings window on Delete.",
                 DEFAULT_KEYS.get("FirstPersonKey"), FIRST_PERSON_TAPS, FIRST_PERSON_ALL);
@@ -571,6 +577,7 @@ final class Config {
             puts.put(styleKey(player), value -> Style.set(whose, (int) value));
             puts.put(firstPersonRow(player), value -> Tracking.firstPersonAtLoad(whose, value != 0));
             puts.put(thirdPersonRow(player), value -> Tracking.thirdPersonAtLoad(whose, value != 0));
+            puts.put(overTheShoulderRow(player), value -> Tracking.overTheShoulderAtLoad(whose, value != 0));
             puts.put(firstPersonInVehiclesRow(player), value -> Tracking.firstPersonInVehicles(whose, value != 0));
         }
         puts.put(HEADSET_QUALITY, value -> Quality.setHeadset((int) value));
@@ -643,6 +650,11 @@ final class Config {
     /** The key of a player's row of whether their saves that load in first person load in third person: ThirdPerson, SecondPlayerThirdPerson and so on. */
     static String thirdPersonRow(int player) {
         return PLAYER_ROW[player] + "ThirdPerson";
+    }
+
+    /** The same of the over the shoulder view: OverTheShoulder, SecondPlayerOverTheShoulder and so on. */
+    static String overTheShoulderRow(int player) {
+        return PLAYER_ROW[player] + "OverTheShoulder";
     }
 
     static String firstPersonInVehiclesRow(int player) {
@@ -788,13 +800,14 @@ final class Config {
             custom[part] = part == RENDER_SCALE || part == REFLECTION_SCALE ? core.configGetFloat(graphics[part]) : core.configGetInt(graphics[part]);
         }
         int[] qualities = new int[View.COUNT], overheadQualities = new int[View.COUNT], styles = new int[View.COUNT];
-        int firstPersons = 0, thirdPersons = 0, inVehicles = 0;
+        int firstPersons = 0, thirdPersons = 0, overShoulders = 0, inVehicles = 0;
         for (int player = 0; player < View.COUNT; player++) {
             qualities[player] = core.configGetInt(quality[player]);
             overheadQualities[player] = core.configGetInt(overheadQuality[player]) + Quality.LOW;
             styles[player] = core.configGetInt(style[player]);
             firstPersons |= core.configGetInt(firstPerson[player]) << player;
             thirdPersons |= core.configGetInt(thirdPerson[player]) << player;
+            overShoulders |= core.configGetInt(overTheShoulder[player]) << player;
             inVehicles |= core.configGetInt(firstPersonInVehicles[player]) << player;
         }
         Set<Part> partsOn = EnumSet.noneOf(Part.class);
@@ -803,7 +816,7 @@ final class Config {
                 partsOn.add(part);
             }
         }
-        return new Live(core.configGetFloat(fieldOfView), core.configGetFloat(thirdPersonFieldOfView), core.configGetFloat(mouseLookSpeed), core.configGetFloat(stickLookSpeed), rows, changed, qualities, core.configGetInt(headsetQuality), overheadQualities, styles, core.configGetInt(spreadLightUpdates) != 0, firstPersons, thirdPersons, inVehicles, core.configGetFloat(hillHeight), core.configGetInt(muzzleFlash) != 0, core.configGetInt(crosshair) != 0, core.configGetInt(regrip) != 0, core.configGetInt(splitScreen), picture(custom),
+        return new Live(core.configGetFloat(fieldOfView), core.configGetFloat(thirdPersonFieldOfView), core.configGetFloat(mouseLookSpeed), core.configGetFloat(stickLookSpeed), rows, changed, qualities, core.configGetInt(headsetQuality), overheadQualities, styles, core.configGetInt(spreadLightUpdates) != 0, firstPersons, thirdPersons, overShoulders, inVehicles, core.configGetFloat(hillHeight), core.configGetInt(muzzleFlash) != 0, core.configGetInt(crosshair) != 0, core.configGetInt(regrip) != 0, core.configGetInt(splitScreen), picture(custom),
                 core.configGetInt(talkingMouths) != 0, List.of(microphones()), partsOn);
     }
 
@@ -980,6 +993,10 @@ final class Config {
 
     boolean saveThirdPerson(int player, boolean on) {
         return saved("player " + (player + 1) + "'s third person at load", core.configSaveInt(thirdPerson[player], on ? 1 : 0));
+    }
+
+    boolean saveOverTheShoulder(int player, boolean on) {
+        return saved("player " + (player + 1) + "'s over the shoulder view at load", core.configSaveInt(overTheShoulder[player], on ? 1 : 0));
     }
 
     boolean saveSplitScreen(int row) {

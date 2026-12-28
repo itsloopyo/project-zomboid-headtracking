@@ -230,8 +230,10 @@ public final class FirstPerson {
      * ThirdPerson. Kept while the camera flies home from there, so it sets off from behind.
      */
     private volatile boolean behind;
-    /** The next switch to the mod's view from the game's own goes to third person: the view a save loads in. */
-    private boolean behindOnSwitch;
+    /** While behind: the view asked for is the over the shoulder one, third person with the camera closer in and over the right shoulder. */
+    private boolean shoulder;
+    /** The next switch to the mod's view from the game's own goes to third person, or over the shoulder: the view a save loads in. */
+    private boolean behindOnSwitch, shoulderOnSwitch;
     /**
      * First person was asked for while Project Viewpoint's view was on: it is mixed in at the eye
      * over Viewpoint's picture, and Viewpoint's view is switched off once it covers it.
@@ -729,8 +731,9 @@ public final class FirstPerson {
             view.hearing.rest();
             view.flight.cut(false);
             behind = false;
+            shoulder = false;
             behindOnSwitch = false;
-            thirdPerson.cut(false);
+            thirdPerson.cut(false, false);
             Quality.inFirstPerson(view.index, false);
             if (pictureUp) {
                 pictureUp = false;
@@ -756,7 +759,8 @@ public final class FirstPerson {
         // Switched back on while the camera is still on its way home from behind, it goes back there.
         if (on && view.flight.home()) {
             behind = behindOnSwitch;
-            thirdPerson.cut(behind);
+            shoulder = behind && shoulderOnSwitch;
+            thirdPerson.cut(behind, shoulder);
         }
         behindOnSwitch = false;
         if (on && player.getVehicle() != null) {
@@ -773,7 +777,33 @@ public final class FirstPerson {
             view.flight.atTheEye();
         }
         overViewpoint &= on;
-        Log.info(who() + (behind ? "third person " : "first person ") + (on ? "on, " + facings(player) : "off"));
+        Log.info(who() + standing().name + " " + (on ? "on, " + facings(player) : "off"));
+    }
+
+    /** Which of the mod's views is asked for. */
+    private ThirdPerson.Stand standing() {
+        return !behind ? ThirdPerson.Stand.EYE : shoulder ? ThirdPerson.Stand.SHOULDER : ThirdPerson.Stand.BEHIND;
+    }
+
+    /** The view the first person key goes on to from this one, or null for the game's own. */
+    private ThirdPerson.Stand nextStand() {
+        return ThirdPerson.after(standing(), Part.THIRD_PERSON.on(), overTheShoulderOn());
+    }
+
+    /** Whether the over the shoulder view can be gone to. Its camera is third person's, and a fault in that takes both. */
+    private static boolean overTheShoulderOn() {
+        return Part.OVER_THE_SHOULDER.on() && !Part.THIRD_PERSON.broken();
+    }
+
+    /** Keeps which of the views behind the character a save loads in. */
+    private void rememberStand(ThirdPerson.Stand stand) {
+        boolean third = stand == ThirdPerson.Stand.BEHIND, over = stand == ThirdPerson.Stand.SHOULDER;
+        if (Tracking.thirdPersonRemembered(view.index) != third) {
+            Tracking.rememberThirdPerson(view.index, third);
+        }
+        if (Tracking.overTheShoulderRemembered(view.index) != over) {
+            Tracking.rememberOverTheShoulder(view.index, over);
+        }
     }
 
     /** The first patch first person needs that the game's code did not take, as the log says it, or null. */
@@ -946,7 +976,8 @@ public final class FirstPerson {
         }
         view.flight.cut(false);
         behind = false;
-        thirdPerson.cut(false);
+        shoulder = false;
+        thirdPerson.cut(false, false);
         view.hearing.rest();
     }
 
@@ -1013,15 +1044,17 @@ public final class FirstPerson {
             switchedForVehicle = false;
             switchHintDone();
             boolean asked = on || gettingReady;
-            // Tapped, the key goes on from first person to third person and from there to the game's own
-            // view. Held for every player, it puts each of them in or out of the mod's views as they are.
-            if (on && !behind && (pressed & Config.FIRST_PERSON_ALL) == 0 && Part.THIRD_PERSON.on()) {
+            // Tapped, the key goes on from first person to third person, over the shoulder and from there to the
+            // game's own view. Held for every player, it puts each of them in or out of the mod's views as they are.
+            ThirdPerson.Stand next = on && (pressed & Config.FIRST_PERSON_ALL) == 0 ? nextStand() : null;
+            if (next != null) {
                 behind = true;
-                Tracking.rememberThirdPerson(view.index, true);
+                shoulder = next == ThirdPerson.Stand.SHOULDER;
+                rememberStand(next);
                 // Within the lower limit the mouse has from behind, before the camera swings out.
                 setLook(yaw, pitch);
-                say("Third person");
-                Log.info(who() + "third person on");
+                say(next.said);
+                Log.info(who() + next.name + " on");
             } else {
                 if (!asked && !Part.FIRST_PERSON.on()) {
                     Tracking.applyForKey(Map.of(Part.FIRST_PERSON.key, 1.0), "the first person key");
@@ -1032,7 +1065,7 @@ public final class FirstPerson {
                 }
                 // Pressed again on the way out of third person, the flight turns back to it.
                 if (behind) {
-                    Tracking.rememberThirdPerson(view.index, on);
+                    rememberStand(on ? standing() : ThirdPerson.Stand.EYE);
                 }
             }
         }
@@ -1093,8 +1126,9 @@ public final class FirstPerson {
             // In a headset a save opens in first person, whatever the view was when last switched.
             boolean headsetUp = HeadsetView.isUp();
             if (!on && !gettingReady && Part.FIRST_PERSON.row() && (headsetUp || Tracking.firstPersonRemembered(view.index))) {
-                behindOnSwitch = !headsetUp && Part.THIRD_PERSON.on() && Tracking.thirdPersonRemembered(view.index);
-                Log.info(who() + (behindOnSwitch ? "third person" : "first person") + " was on when the view was last switched: asked for again");
+                shoulderOnSwitch = !headsetUp && overTheShoulderOn() && Tracking.overTheShoulderRemembered(view.index);
+                behindOnSwitch = shoulderOnSwitch || !headsetUp && Part.THIRD_PERSON.on() && Tracking.thirdPersonRemembered(view.index);
+                Log.info(who() + (shoulderOnSwitch ? "over the shoulder" : behindOnSwitch ? "third person" : "first person") + " was on when the view was last switched: asked for again");
                 toggle();
                 hintsOnLanding = on || gettingReady;
             } else if (!on && !gettingReady) {
@@ -1138,12 +1172,14 @@ public final class FirstPerson {
         if (on && behind && Part.THIRD_PERSON.broken()) {
             // At once, and with the file left as it is: the camera's own code threw, and the next start has third person back.
             // Nothing of the camera's is asked again: the picture is the eye's from now (see pictureView).
-            Log.info(who() + "third person off: it threw, back to first person");
+            Log.info(who() + standing().name + " off: it threw, back to first person");
             behind = false;
-        } else if (on && behind && !Part.THIRD_PERSON.on()) {
-            Log.info(who() + "third person off: " + Part.THIRD_PERSON.key + " is off in " + Config.FILE_NAME + ", back to first person");
+            shoulder = false;
+        } else if (on && behind && !(shoulder ? Part.OVER_THE_SHOULDER : Part.THIRD_PERSON).on()) {
+            Log.info(who() + standing().name + " off: " + (shoulder ? Part.OVER_THE_SHOULDER : Part.THIRD_PERSON).key + " is off in " + Config.FILE_NAME + ", back to first person");
             behind = false;
-            Tracking.rememberThirdPerson(view.index, false);
+            shoulder = false;
+            rememberStand(ThirdPerson.Stand.EYE);
         }
         long now = System.nanoTime();
         long frameNanos = now - lastFrameNanos;
@@ -1160,7 +1196,8 @@ public final class FirstPerson {
         }
         if (!on && view.flight.home() && behind) {
             behind = false;
-            thirdPerson.cut(false);
+            shoulder = false;
+            thirdPerson.cut(false, false);
         }
         if (overViewpoint && view.flight.shown() == 1f) {
             overViewpoint = false;
@@ -1191,7 +1228,8 @@ public final class FirstPerson {
             stride.landed(now);
             if (hintsOnLanding) {
                 hintsOnLanding = false;
-                sayHints(player, behind || !Part.THIRD_PERSON.on() ? "the isometric view" : "third person", "the save loaded in " + (behind ? "third person" : "first person"));
+                ThirdPerson.Stand next = nextStand();
+                sayHints(player, next == null ? "the isometric view" : next.name, "the save loaded in " + standing().name);
             }
         } else if (!on) {
             stride.reset();
@@ -1352,7 +1390,7 @@ public final class FirstPerson {
         // The player's own aim input, with a weapon or without, and not the game's aiming, which a melee swing also sets: a swing
         // would pull the camera onto the shoulder.
         if (!Part.THIRD_PERSON.broken()) {
-            thirdPerson.advance(behind, view.controls.playerAims(player) && vehicle == null && !bodyLeads, player.isSprinting() && vehicle == null,
+            thirdPerson.advance(behind, shoulder, view.controls.playerAims(player) && vehicle == null && !bodyLeads, player.isSprinting() && vehicle == null,
                     sinceLastFrame);
         }
         // The arms are the game's own while its animation has the body: they are what fights the zombie off.
@@ -1679,9 +1717,10 @@ public final class FirstPerson {
             // In a cramped place the camera is over the shoulder as it is for the sights.
             thirdPerson.cramp(behindLook, pivotX, pivotY, pivotUp, behindWalls, levelFloor, ceiling, seconds);
             float aimed = Math.max(thirdPerson.aimShare(), thirdPerson.crampShare());
-            back = ThirdPerson.BEHIND + (ThirdPerson.AIM_BEHIND - ThirdPerson.BEHIND) * aimed + ThirdPerson.SPRINT_BEHIND * thirdPerson.sprintShare() * (1f - aimed);
-            above = ThirdPerson.ABOVE + (ThirdPerson.AIM_ABOVE - ThirdPerson.ABOVE) * aimed;
-            right = ThirdPerson.RIGHT + (ThirdPerson.AIM_RIGHT - ThirdPerson.RIGHT) * aimed;
+            float hipBack = thirdPerson.hipBehind(), hipUp = thirdPerson.hipAbove(), hipRight = thirdPerson.hipRight();
+            back = hipBack + (ThirdPerson.AIM_BEHIND - hipBack) * aimed + ThirdPerson.SPRINT_BEHIND * thirdPerson.sprintShare() * (1f - aimed);
+            above = hipUp + (ThirdPerson.AIM_ABOVE - hipUp) * aimed;
+            right = hipRight + (ThirdPerson.AIM_RIGHT - hipRight) * aimed;
         }
         back = thirdPerson.seatedBehind(back);
         above = thirdPerson.seatedAbove(above);

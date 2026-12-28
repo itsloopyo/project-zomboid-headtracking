@@ -19,6 +19,9 @@ final class Faults {
 
     private static final String PACKAGE = Faults.class.getPackageName() + ".";
 
+    /** The camera of third person and of the view over the shoulder: its fault is third person's, or with that off the other's. */
+    private static final String BOTH_BEHIND = "ThirdPerson";
+
     /**
      * The classes each part alone is made of, and which nothing calls while the part is off but to
      * let go of what it holds: see Faults. A part whose code is reached whatever it says (a patch
@@ -26,7 +29,7 @@ final class Faults {
      * off would stop nothing.
      */
     static final Map<String, Part> PARTS = Map.ofEntries(
-            Map.entry("ThirdPerson", Part.THIRD_PERSON),
+            Map.entry(BOTH_BEHIND, Part.THIRD_PERSON),
             Map.entry("HitDirection", Part.HIT_DIRECTION), Map.entry("HitArcs", Part.HIT_DIRECTION),
             Map.entry("ImpactDraw", Part.SHOT_IMPACTS),
             Map.entry("DebrisDraw", Part.FALLING_DEBRIS),
@@ -59,6 +62,9 @@ final class Faults {
                 continue;
             }
             Part part = PARTS.get(owner);
+            if (owner.equals(BOTH_BEHIND) && !part.on()) {
+                part = Part.OVER_THE_SHOULDER;
+            }
             if (part == null || !part.on()) {
                 return null;
             }

@@ -6,6 +6,15 @@ final class FeedbackTests {
 
     static void run() {
         Checks.run("dialsGlowByDayWithTheEngineRunning", FeedbackTests::dialsGlowByDayWithTheEngineRunning);
+        Checks.run("aViewLoadedIntoOverTheShoulderStartsThere", FeedbackTests::aViewLoadedIntoOverTheShoulderStartsThere);
+    }
+
+    private static void aViewLoadedIntoOverTheShoulderStartsThere() {
+        ThirdPerson rig = new ThirdPerson();
+        rig.cut(true, true);
+        Checks.check(Math.abs(rig.hipRight() - ThirdPerson.SHOULDER_RIGHT) < 1e-6f, "over the shoulder at once: " + rig.hipRight());
+        rig.cut(true, false);
+        Checks.check(rig.hipRight() < ThirdPerson.SHOULDER_RIGHT, "and behind at once");
     }
 
     private static void dialsGlowByDayWithTheEngineRunning() {

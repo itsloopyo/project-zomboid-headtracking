@@ -22,7 +22,7 @@ When you play offline, the mod also changes some of the game's rules. Shots go t
 
 ## First person
 
-Press `Delete` to go from the isometric view to first person, on foot or in a vehicle. Press it again for third person, and once more to go back to the isometric view. Saves load in whichever view you used last, and a hint on screen shows the key that switches views, then the key that changes graphics quality.
+Press `Delete` to go from the isometric view to first person, on foot or in a vehicle. Press it again for third person, again for over the shoulder, and once more to go back to the isometric view. Saves load in whichever view you used last, and a hint on screen shows the key that switches views, then the key that changes graphics quality.
 
 ### Third person
 
@@ -34,7 +34,11 @@ Third person puts the camera behind and a little above your character, so you se
 - **Vehicles** - in a vehicle the camera sits behind and above it, and you see the vehicle from outside. Look around with the mouse as you drive, and about a second after you stop looking around, the camera swings back behind the vehicle while it's moving.
 - **The map** - the map key opens the game's own map, since there are no hands in view to hold the paper map in.
 - **Head tracking** - turning your head turns the camera, and leaning moves it. Neither moves where you aim.
-- **Turning it off** - untick **Third person view** on the options page (`ThirdPersonEnabled`) and `Delete` switches between first person and the isometric view only.
+- **Turning it off** - untick **Third person view** on the options page (`ThirdPersonEnabled`) and `Delete` leaves it out.
+
+### Over the shoulder
+
+Over the shoulder is a view of its own, after third person. The camera stands closer in and over your character's right shoulder, so they are to the left of the picture and the way ahead is clear. Everything else works as it does in third person. Untick **Over the shoulder view** on the options page (`OverTheShoulderEnabled`) and `Delete` leaves it out.
 
 ### World and graphics
 
@@ -285,7 +289,7 @@ Centring belongs to your tracker, recenter there.
 
 | Key | Action |
 | --- | --- |
-| `Delete` or `Scroll Lock` | Go from isometric to first person, third person and back (`Delete` is skipped while Project Viewpoint runs) |
+| `Delete` or `Scroll Lock` | Go from isometric to first person, third person, over the shoulder and back (`Delete` is skipped while Project Viewpoint runs) |
 | `Page Up` | Track head rotation and movement, rotation only, or movement only |
 | `Page Down` | Switch between horizon-relative and camera-relative head turns |
 | `Insert` | Change aiming mode |
@@ -306,13 +310,13 @@ Centring belongs to your tracker, recenter there.
 
 To change any of these keys, open the mod's options page and go to Keys at the bottom: click a key, then press the new one, with Shift, Ctrl or Alt if you like. The mod listens for the new key as soon as you apply.
 
-Every key saves its new setting to `CameraUnlock.ini` as you press it, and `Delete` also saves which view your next load starts in (`FirstPerson` and `ThirdPerson`). There's no key to turn head tracking on or off: use the Head tracking on tick box at the top of the mod's options page, or `EnableOnStartup` in `CameraUnlock.ini`. There's no recenter key either, so centre the view in your tracker app.
+Every key saves its new setting to `CameraUnlock.ini` as you press it, and `Delete` also saves which view your next load starts in (`FirstPerson`, `ThirdPerson` and `OverTheShoulder`). There's no key to turn head tracking on or off: use the Head tracking on tick box at the top of the mod's options page, or `EnableOnStartup` in `CameraUnlock.ini`. There's no recenter key either, so centre the view in your tracker app.
 
 ### Mouse and keyboard
 
 The mouse turns the view, and the movement keys move you relative to where you're looking. If you walk or sneak in any direction other than straight ahead, diagonals included, your character keeps facing where you look, in the game's aiming stance but at the speed you'd walk or sneak forwards. Jog sideways or backwards and you keep jogging pace. Sprinting goes straight ahead or on a forward diagonal, at the game's own pace, and turns into a jog sideways or backwards. That's how it works offline and on servers without PvP. Set `FacesTheView=false` if you'd rather your character always turned to face the way it's going, as in vanilla. On a PvP server your character only keeps facing where you look when walking sideways or backwards, at the game's slower aiming speed: see [Multiplayer](#multiplayer).
 
-**Look speed** - **Mouse look speed** on the mod's options page (`MouseLookSpeed`) sets how fast the mouse turns the view, in first person, third person and vehicles alike: 1 is the normal speed, 0.5 half as fast and 2 twice as fast, from 0.1 to 3. It doesn't change head tracking, which turns the view as far as your tracker sends.
+**Look speed** - **Mouse look speed** on the mod's options page (`MouseLookSpeed`) sets how fast the mouse turns the view, in every one of the mod's views and in vehicles alike: 1 is the normal speed, 0.5 half as fast and 2 twice as fast, from 0.1 to 3. It doesn't change head tracking, which turns the view as far as your tracker sends.
 
 | Input | Action |
 | --- | --- |
@@ -353,7 +357,7 @@ A short line under the crosshair says what `E` will do to what it is on, such as
 
 **Modern FPS controller layout** - the mod adds a **Modern FPS** preset to the game's own list in **Options > Controller**. It is the game's Default layout with sprint on the left stick click and crouch on the right stick click. Click the left stick while jogging and you keep sprinting until you ease off the stick or aim. Push it sideways or back while your character faces where you look and the sprint becomes a jog, and you click again to sprint once you are heading ahead. The click works the same way with any layout of your own that keeps sprint on the left stick click. The game's stick click wheel (toggle crouch, sit on the ground, auto walk) opens when you hold the right stick click instead of the left, in any layout with crouch on the right stick click. The game's own presets are unchanged and still listed.
 
-**More players** - tap `Delete` twice to switch player 2's view, three times for player 3's and four times for player 4's. Hold it to change everyone at once: if anyone is in the isometric view, everyone in it goes to first person, and holding it again puts everyone in the isometric view. Holding it never takes anyone to third person, and anyone already there stays there when the others go to first person. Players on a controller can double-tap **Back** instead. Send player 2's tracker to port **4243**, player 3's to **4244** and player 4's to **4245**.
+**More players** - tap `Delete` twice to switch player 2's view, three times for player 3's and four times for player 4's. Hold it to change everyone at once: if anyone is in the isometric view, everyone in it goes to first person, and holding it again puts everyone in the isometric view. Holding it never takes anyone to third person or over the shoulder, and anyone already there stays there when the others go to first person. Players on a controller can double-tap **Back** instead. Send player 2's tracker to port **4243**, player 3's to **4244** and player 4's to **4245**.
 
 ## Configuration
 
@@ -442,11 +446,14 @@ DataFreshnessMs=default
 ; Takes effect at once. From the next start, off also stops the mod changing the game's own code for this.
 FirstPersonEnabled=true
 ; true: the first person key goes on from first person to a third person view from behind your character, and from
-; there back to the isometric view. false: it switches between first person and the isometric view only.
+; there on to the over the shoulder view while OverTheShoulderEnabled is on. false: it leaves this view out.
 ThirdPersonEnabled=true
+; true: the first person key goes on to an over the shoulder view, a third person view closer in and over your
+; character's right shoulder, before it goes back to the isometric view. false: it leaves this view out.
+OverTheShoulderEnabled=true
 ; Vertical field of view of the first person view, in degrees: 40 to 110.
 FieldOfView=70.0
-; Vertical field of view of the third person view, in degrees: 40 to 110.
+; Vertical field of view of the third person and over the shoulder views, in degrees: 40 to 110.
 ThirdPersonFieldOfView=60.0
 ; How fast the mouse turns the first and third person view: 1 is the mod's own speed, 0.5 half as fast, 2 twice as
 ; fast, from 0.1 to 3.0. Your head's turns are your tracker's and do not change with it.
@@ -476,6 +483,9 @@ FirstPerson=false
 ; true: saves that load in first person load in the third person view instead, while ThirdPersonEnabled is on.
 ; Switching the view changes this to match.
 ThirdPerson=false
+; true: saves that load in first person load in the over the shoulder view instead, while OverTheShoulderEnabled is
+; on, whatever ThirdPerson says. Switching the view changes this to match.
+OverTheShoulder=false
 ; true: getting into a vehicle switches to first person, and getting out switches back to the isometric view, even
 ; with FirstPersonEnabled off. The first person key still switches the view at any time, and a view it chose is kept
 ; when you get out.
@@ -548,8 +558,8 @@ CycleTrackingModeKey=PageUp
 YawModeKey=PageDown
 ; Cycles the aim mode: sights locked, free look with a marker, stock sights.
 TrueFreeLookKey=Insert
-; Goes from the isometric view to first person, on to third person while ThirdPersonEnabled is on, and back to the
-; isometric view. Tap once for player 1, twice for player 2, three times for player 3, four times for player 4.
+; Goes from the isometric view to first person, on to third person while ThirdPersonEnabled is on, on to over the
+; shoulder while OverTheShoulderEnabled is on, and back to the isometric view. Tap once for player 1, twice for player 2, three times for player 3, four times for player 4.
 ; Held, it puts every player into first person if any is in the isometric view, or else every player back into it.
 ; While Project Viewpoint, another mod, runs, Delete is left out, as Viewpoint opens its settings window on Delete.
 FirstPersonKey=Delete, ScrollLock
@@ -760,6 +770,8 @@ SecondPlayerStyle=Bleak
 SecondPlayerFirstPerson=false
 ; Player 2's third person at load, as ThirdPerson.
 SecondPlayerThirdPerson=false
+; Player 2's over the shoulder view at load, as OverTheShoulder.
+SecondPlayerOverTheShoulder=false
 ; Player 2's view in vehicles, as FirstPersonInVehicles.
 SecondPlayerFirstPersonInVehicles=false
 ; Player 3's first person graphics mode, as Quality.
@@ -772,6 +784,8 @@ ThirdPlayerStyle=Bleak
 ThirdPlayerFirstPerson=false
 ; Player 3's third person at load, as ThirdPerson.
 ThirdPlayerThirdPerson=false
+; Player 3's over the shoulder view at load, as OverTheShoulder.
+ThirdPlayerOverTheShoulder=false
 ; Player 3's view in vehicles, as FirstPersonInVehicles.
 ThirdPlayerFirstPersonInVehicles=false
 ; Player 4's first person graphics mode, as Quality.
@@ -784,6 +798,8 @@ FourthPlayerStyle=Bleak
 FourthPlayerFirstPerson=false
 ; Player 4's third person at load, as ThirdPerson.
 FourthPlayerThirdPerson=false
+; Player 4's over the shoulder view at load, as OverTheShoulder.
+FourthPlayerOverTheShoulder=false
 ; Player 4's view in vehicles, as FirstPersonInVehicles.
 FourthPlayerFirstPersonInVehicles=false
 
@@ -1133,7 +1149,7 @@ Each part of the mod, gameplay tweak, game fix and optimization has its own tick
 **Quick settings**, at the top of the page, has the head tracking switch and five lists that each change a whole group of settings at once:
 
 - **Head tracking on** - on or off, saved as `EnableOnStartup`. No key turns it on or off.
-- **Everything** - `On` ticks every box on the page except Keep the inventory open, Talking mouths, Horizon-relative head turns, the Custom graphics settings, and each player's Load saves in first person, Load saves in third person and Switch to first person in vehicles. It also turns head tracking on, and sets every player's first person graphics to High. `Off` unticks the same boxes, Keep the inventory open and Switch to first person in vehicles, which brings back the game's own content, sets every player's graphics to Low (the game's own look) in both views, and puts split screen back to side by side, as in vanilla. Head tracking and Talking mouths stay as they are, so you can turn back on just the parts you want.
+- **Everything** - `On` ticks every box on the page except Keep the inventory open, Talking mouths, Horizon-relative head turns, the Custom graphics settings, and each player's Load saves in first person, Load saves in third person, Load saves over the shoulder and Switch to first person in vehicles. It also turns head tracking on, and sets every player's first person graphics to High. `Off` unticks the same boxes, Keep the inventory open and Switch to first person in vehicles, which brings back the game's own content, sets every player's graphics to Low (the game's own look) in both views, and puts split screen back to side by side, as in vanilla. Head tracking and Talking mouths stay as they are, so you can turn back on just the parts you want.
 - **First person** - `On` turns first person on and Switch to first person in vehicles off for every player, without changing which view their saves load in. `In vehicles only` unticks First person view and ticks Switch to first person in vehicles for every player: saves load in the isometric view, getting into a vehicle switches to first person and getting out switches back. `Off` unticks both, so there is no first person view until you press `Delete`, which ticks First person view again.
 - **Enhanced graphics** - `On` ticks every box under Graphics and Mod content, and switches any player whose first person graphics are on Low to High. `Off` unticks them, which brings back the game's own content, and sets every player's graphics to Low in both views.
 - **Gameplay tweaks** - ticks or unticks every box under Gameplay tweaks.
