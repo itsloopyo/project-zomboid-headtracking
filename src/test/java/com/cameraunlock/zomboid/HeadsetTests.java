@@ -44,6 +44,7 @@ final class HeadsetTests {
         Checks.run("aProcessorThatIsLateNowMoreAndNowLessDoesNotShrinkTheEyes", HeadsetTests::aProcessorThatIsLateNowMoreAndNowLessDoesNotShrinkTheEyes);
         Checks.run("aDriverThatHoldsTheProcessorUpForTheCardDoesNotStopTheEyesGettingSmaller", HeadsetTests::aDriverThatHoldsTheProcessorUpForTheCardDoesNotStopTheEyesGettingSmaller);
         Checks.run("aCrowdStillGatheringDoesNotStopTheEyesGettingSmaller", HeadsetTests::aCrowdStillGatheringDoesNotStopTheEyesGettingSmaller);
+        Checks.run("aPlaceOneEyeSeesIsFoundInTheOthersPicture", HeadsetTests::aPlaceOneEyeSeesIsFoundInTheOthersPicture);
         Checks.run("aHitchDoesNotShrinkTheEyes", HeadsetTests::aHitchDoesNotShrinkTheEyes);
     }
 
@@ -116,6 +117,48 @@ final class HeadsetTests {
         check(high * fresh.share() * fresh.share() < was * 1.05 && high * fresh.share() * fresh.share() > was * 0.85, "High may be as small as Medium: " + fresh.share());
         fresh.mode(now, 900_000L);
         check(fresh.share() >= EyePace.LEAST, "and a mode that draws little is not made smaller than its own least");
+    }
+
+    /** The shade in a corner is read off one eye's picture, and has to be the same in both: see PipelineShaders.OCCLUSION. */
+    private static void aPlaceOneEyeSeesIsFoundInTheOthersPicture() {
+        HeadsetRoom.EyePicture left = eyeAt(-0.032, -0.21f), right = eyeAt(0.032, 0.21f);
+        float[] rows = new float[12];
+        for (float yaw : new float[] {0f, 0.1f}) {
+            right = eyeAt(0.032, 0.21f);
+            ViewCamera.turn(right.pose, yaw, 0f, 0f, true);
+            right.seenFrom(left, rows);
+            for (float[] place : new float[][] {{0f, 0f, 1f}, {0.9f, -0.4f, 1.5f}, {-2f, 1f, 4f}, {30f, 5f, 40f}}) {
+                ViewCamera.Pose from = left.pose, to = right.pose;
+                double x = from.exactX() + place[0] * from.rightX + place[1] * from.upX + place[2] * from.forwardX - to.exactX();
+                double y = from.exactY() + place[0] * from.rightY + place[1] * from.upY + place[2] * from.forwardY - to.exactY();
+                double up = from.exactUp() + place[0] * from.rightUp + place[1] * from.upUp + place[2] * from.forwardUp - to.exactUp();
+                double ahead = x * to.forwardX + y * to.forwardY + up * to.forwardUp;
+                near(said(rows, 0, place) / said(rows, 8, place), (x * to.rightX + y * to.rightY + up * to.rightUp) / ahead / (right.tanHalf * right.aspect) - right.centreX,
+                        "across the other eye's picture");
+                near(said(rows, 4, place) / said(rows, 8, place), (x * to.upX + y * to.upY + up * to.upUp) / ahead / right.tanHalf - right.centreY, "and up it");
+            }
+        }
+        String shade = PipelineShaders.OCCLUSION.replaceAll("\\s", "");
+        check(shade.split("counted\\(", -1).length == 6 && shade.split("shown\\(", -1).length == 3,
+                "every place the shade is read from is asked of both pictures");
+        check(source("Pipeline.java").contains("eyes[1-i].seenFrom(eye,inOtherEye);") && source("Pipeline.java").split("Arrays\\.fill\\(inOtherEye,0f\\);",-1).length==3,
+                "for each eye, and not on a monitor, nor after an eye whose drawing threw");
+    }
+
+    private static HeadsetRoom.EyePicture eyeAt(double aside, float centre) {
+        HeadsetRoom.EyePicture eye = new HeadsetRoom.EyePicture();
+        ViewCamera.clean(eye.pose, 0, 0, 0, 0.7f, -0.35f);
+        ViewCamera.turn(eye.pose, 0f, 0f, 0.1f, true);
+        eye.pose.eyeAt(10778.5 + aside * eye.pose.rightX, 9765.5 + aside * eye.pose.rightY, 0.7 + aside * eye.pose.rightUp);
+        eye.tanHalf = 1.1f;
+        eye.aspect = 0.9f;
+        eye.centreX = centre;
+        eye.centreY = -0.05f;
+        return eye;
+    }
+
+    private static double said(float[] rows, int at, float[] place) {
+        return rows[at] * place[0] + rows[at + 1] * place[1] + rows[at + 2] * place[2] + rows[at + 3];
     }
 
     private static void aCrowdThatComesAndGoesDoesNotKeepChangingTheEyes() {

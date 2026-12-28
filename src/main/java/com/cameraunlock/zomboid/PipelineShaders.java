@@ -5904,6 +5904,10 @@ final class PipelineShaders {
             uniform vec2 uTan;
             // Where the middle of the view the projection opens round lies off the picture's, as the projection takes it: 0 but in a headset.
             uniform vec2 uCentre;
+            // In a headset, where in the other eye's picture what this one sees is: see HeadsetRoom.EyePicture.seenFrom. All 0 on a monitor.
+            uniform vec4 uOtherAcross;
+            uniform vec4 uOtherUp;
+            uniform vec4 uOtherAhead;
             uniform float uNear;
             uniform float uFar;
 
@@ -5943,6 +5947,24 @@ final class PipelineShaders {
                 return step(0.0, at.x) * step(at.x, 1.0) * step(0.0, at.y) * step(at.y, 1.0);
             }
 
+            // How far outside the other eye's picture a place is, 1 for half the picture's width or height, and below 0 within it.
+            float outsideOther(vec3 q) {
+                vec4 at = vec4(q, 1.0);
+                float ahead = dot(uOtherAhead, at);
+                if (ahead <= 0.0) {
+                    return 1.0;
+                }
+                vec2 there = abs(vec2(dot(uOtherAcross, at), dot(uOtherUp, at))) / ahead;
+                return max(there.x, there.y) - 1.0;
+            }
+
+            // How much a place read for the shade of another counts. A door the one eye's picture had no room for
+            // shaded the floor before it in the other alone, and the floor glimmered: what both eyes see is shaded by
+            // what both pictures hold. What one eye alone sees, alone 1, is shaded by all its picture has.
+            float counted(vec2 at, vec3 q, float alone) {
+                return shown(at) * (alone >= 1.0 || outsideOther(q) <= 0.0 ? 1.0 : alone);
+            }
+
             void main() {
                 vec2 uv = gl_FragCoord.xy / uSize;
                 vec2 middle = (floor(uv * uFull) + 0.5) / uFull;
@@ -5952,6 +5974,7 @@ final class PipelineShaders {
                     return;
                 }
                 vec3 p = placeOf(middle, depth);
+                float alone = dot(uOtherAhead, uOtherAhead) == 0.0 ? 1.0 : smoothstep(0.0, 0.25, outsideOther(p));
                 // The surface's slope is taken towards whichever neighbour on each side is nearer
                 // in depth. Taken across a step, where two pieces of a wall meet a hair apart, the
                 // surface came out tilted, the samples beside it on the flat wall read as standing
@@ -6000,7 +6023,7 @@ final class PipelineShaders {
                     vec2 off = vec2(cos(a) * uTan.y / uTan.x, sin(a)) * (along * reach);
                     vec3 v = (placeAt(uv + off) - p) / small;
                     float far2 = dot(v, v);
-                    blocked += max(dot(v, n) - 0.04, 0.0) / (far2 + 0.03) * step(far2, RADIUS * RADIUS * 3.0) * shown(uv + off);
+                    blocked += max(dot(v, n) - 0.04, 0.0) / (far2 + 0.03) * step(far2, RADIUS * RADIUS * 3.0) * counted(uv + off, p + v * small, alone);
                 }
                 float open = clamp(1.0 - blocked * (1.5 / float(SAMPLES)), 0.0, 1.0);
                 // The same again over the width of a room: the corner where two walls and a
@@ -6014,7 +6037,7 @@ final class PipelineShaders {
                     vec2 off = vec2(cos(a) * uTan.y / uTan.x, sin(a)) * (sqrt(along) * roomy);
                     vec3 v = (placeAt(uv + off) - p) / small;
                     float far2 = dot(v, v);
-                    broad += max(dot(v, n) - 0.05, 0.0) / (far2 + 0.15) * step(far2, ROOM_RADIUS * ROOM_RADIUS * 2.0) * shown(uv + off);
+                    broad += max(dot(v, n) - 0.05, 0.0) / (far2 + 0.15) * step(far2, ROOM_RADIUS * ROOM_RADIUS * 2.0) * counted(uv + off, p + v * small, alone);
                 }
                 open *= clamp(1.0 - broad * (2.0 / float(ROOM_SAMPLES)), 0.4, 1.0);
                 // Light does not stop at the first thing it falls on. A sunlit lawn throws
@@ -6029,7 +6052,7 @@ final class PipelineShaders {
                     vec2 at = uv + vec2(cos(a) * uTan.y / uTan.x, sin(a)) * (sqrt(along) * wide);
                     vec3 v = (placeAt(at) - p) / small;
                     float far2 = dot(v, v);
-                    float faces = max(dot(v, n), 0.0) / sqrt(far2 + 0.0001) * shown(at);
+                    float faces = max(dot(v, n), 0.0) / sqrt(far2 + 0.0001) * counted(at, p + v * small, alone);
                     lent += min(texture2D(uScene, at).rgb, vec3(4.0)) * (faces * step(far2, BOUNCE_RADIUS * BOUNCE_RADIUS * 4.0) / (1.0 + far2));
                 }
                 lent *= 1.6 / float(BOUNCE_SAMPLES) * (1.0 - smoothstep(25.0, 50.0, p.z));
@@ -6052,7 +6075,7 @@ final class PipelineShaders {
                         float behind = (q.z - placeAt(at).z) / small;
                         // By how far behind, and not by whether: a ray that only just passes
                         // behind something shades a little, so the shade has no edge to jump.
-                        shaded = max(shaded, smoothstep(0.02, 0.07, behind) * (1.0 - smoothstep(0.25, 0.35, behind)) * step(0.5, shown(at)));
+                        shaded = max(shaded, smoothstep(0.02, 0.07, behind) * (1.0 - smoothstep(0.25, 0.35, behind)) * counted(at, q, alone));
                     }
                     open *= 1.0 - 0.38 * shaded * sunOn;
                 }

@@ -399,6 +399,8 @@ final class Pipeline {
      * before the middles of its pictures, what HeadsetRoom.lens works out for each eye.
      */
     private float centreX, centreY;
+    /** In a headset, where a place one eye sees is in the other's picture (HeadsetRoom.EyePicture.seenFrom), and all 0 on a monitor. */
+    private final float[] inOtherEye = new float[12];
     /** For a headset, what each eye's picture is drawn from and into; null on a monitor. Set for one draw. */
     HeadsetRoom.EyePicture[] eyes;
     final EyePace eyePace = new EyePace();
@@ -1404,6 +1406,9 @@ final class Pipeline {
                 Log.error("first person cannot be drawn" + left, thrown);
             }
             view.characters.unwind();
+            // Thrown between a headset's eyes, it would leave a monitor's picture as if seen through one of the lenses.
+            lookThrough(0f, 0f);
+            Arrays.fill(inOtherEye, 0f);
             // The other view's frames go on, and are not to find this as the throw left it.
             CharacterDraw.bare = false;
         } finally {
@@ -1586,6 +1591,7 @@ final class Pipeline {
                 for (int i = 0; i < eyes.length; i++) {
                     HeadsetRoom.EyePicture eye = eyes[i];
                     lookThrough(eye.centreX, eye.centreY);
+                    eyes[1 - i].seenFrom(eye, inOtherEye);
                     view.characters.seenByNone();
                     boolean glass = eyeSees(eye.pose, eye.tanHalf, eye.aspect, near);
                     own.set(eye.own);
@@ -1596,6 +1602,7 @@ final class Pipeline {
                             i == eyes.length - 1);
                 }
                 lookThrough(0f, 0f);
+                Arrays.fill(inOtherEye, 0f);
                 eyesDrawn = true;
             }
             reportStages();
@@ -5353,6 +5360,9 @@ final class Pipeline {
         occlusion.set("uSize", (float) levelWidth[0], (float) levelHeight[0]);
         occlusion.set("uTan", tanHalfFieldOfView * aspect, tanHalfFieldOfView);
         occlusion.set("uCentre", centreX, centreY);
+        occlusion.set("uOtherAcross", inOtherEye[0], inOtherEye[1], inOtherEye[2], inOtherEye[3]);
+        occlusion.set("uOtherUp", inOtherEye[4], inOtherEye[5], inOtherEye[6], inOtherEye[7]);
+        occlusion.set("uOtherAhead", inOtherEye[8], inOtherEye[9], inOtherEye[10], inOtherEye[11]);
         occlusion.set("uNear", near);
         occlusion.set("uFar", far);
         quad();

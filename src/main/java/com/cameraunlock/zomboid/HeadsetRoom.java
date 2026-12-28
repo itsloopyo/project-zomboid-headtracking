@@ -26,6 +26,29 @@ final class HeadsetRoom {
         /** Where ownBody is from the room's origin, which is where the frame's eye is taken to be. */
         final float[] bodyFromRoom = new float[3];
         int target;
+
+        /**
+         * Where in this eye's picture a place is that another eye sees across to its right, up its up and ahead of it, in out:
+         * three rows, each taken with (across, up, ahead, 1), and the first two over the third are -1 to 1 within the picture.
+         */
+        void seenFrom(EyePicture other, float[] out) {
+            ViewCamera.Pose to = pose, from = other.pose;
+            float awayX = (float) (from.exactX() - to.exactX()), awayY = (float) (from.exactY() - to.exactY()), awayUp = (float) (from.exactUp() - to.exactUp());
+            row(out, 0, to.rightX, to.rightY, to.rightUp, from, awayX, awayY, awayUp);
+            row(out, 4, to.upX, to.upY, to.upUp, from, awayX, awayY, awayUp);
+            row(out, 8, to.forwardX, to.forwardY, to.forwardUp, from, awayX, awayY, awayUp);
+            for (int i = 0; i < 4; i++) {
+                out[i] = out[i] / (tanHalf * aspect) - centreX * out[8 + i];
+                out[4 + i] = out[4 + i] / tanHalf - centreY * out[8 + i];
+            }
+        }
+
+        private static void row(float[] out, int at, float x, float y, float up, ViewCamera.Pose from, float awayX, float awayY, float awayUp) {
+            out[at] = x * from.rightX + y * from.rightY + up * from.rightUp;
+            out[at + 1] = x * from.upX + y * from.upY + up * from.upUp;
+            out[at + 2] = x * from.forwardX + y * from.forwardY + up * from.forwardUp;
+            out[at + 3] = x * awayX + y * awayY + up * awayUp;
+        }
     }
 
     /** What a frame of the game has for a headset: written by the logic thread as the frame is built, read as it is drawn. */
