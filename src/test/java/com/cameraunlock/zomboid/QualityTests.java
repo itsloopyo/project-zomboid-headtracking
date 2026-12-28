@@ -21,6 +21,13 @@ final class QualityTests {
         Checks.run("automaticStepsDownWhileThePictureIsSlow", QualityTests::automaticStepsDownWhileThePictureIsSlow);
         Checks.run("automaticPicksTheLevelThatHoldsAndNeverStepsAgain", QualityTests::automaticPicksTheLevelThatHoldsAndNeverStepsAgain);
         Checks.run("everyPatternTheReviewsNamedDoesWhatItShould", QualityTests::everyPatternTheReviewsNamedDoesWhatItShould);
+        Checks.run("automaticBeginsAtMediumInAHeadsetAndKeepsToItsRate", QualityTests::automaticBeginsAtMediumInAHeadsetAndKeepsToItsRate);
+        Checks.run("whatAutomaticPicksInAHeadsetAndOutOfItAreApart", QualityTests::whatAutomaticPicksInAHeadsetAndOutOfItAreApart);
+        Checks.run("aModeThePlayerChoosesIsForAHeadsetToo", QualityTests::aModeThePlayerChoosesIsForAHeadsetToo);
+        Checks.run("aHeadsetsRateIsTimedWithNothingDrawn", QualityTests::aHeadsetsRateIsTimedWithNothingDrawn);
+        Checks.run("onlyPicturesThatCouldKeepTheRateAreCounted", QualityTests::onlyPicturesThatCouldKeepTheRateAreCounted);
+        Checks.run("framesThatCannotBeDrawnAgainStopTheCountOnlyWhereTheyAreMost", QualityTests::framesThatCannotBeDrawnAgainStopTheCountOnlyWhereTheyAreMost);
+        Checks.run("splitScreenLowersBothModesOfTheFirstPlayer", QualityTests::splitScreenLowersBothModesOfTheFirstPlayer);
         Checks.run("automaticSaysItsStepsAndLeavesItsPickToBeSaid", QualityTests::automaticSaysItsStepsAndLeavesItsPickToBeSaid);
         Checks.run("automaticsFloorIsTheStockLookAndItPicksLow", QualityTests::automaticsFloorIsTheStockLookAndItPicksLow);
         Checks.run("theGamesFrameLimitIsNotASlowPicture", QualityTests::theGamesFrameLimitIsNotASlowPicture);
@@ -461,6 +468,228 @@ final class QualityTests {
             level = Quality.name(0);
         }
         return steps;
+    }
+
+    /** The game's frames at 60 a second with a headset's pictures at a rate among them, one frame of the game to each few. */
+    private static long inHeadset(long now, float pictures, float seconds) {
+        long end = now + (long) (seconds * SECOND);
+        long game = now;
+        for (; now < end; now += (long) (SECOND / pictures)) {
+            while (game <= now) {
+                Quality.frame(0, game, 0f);
+                game += SECOND / 60;
+            }
+            Quality.headsetPicture(now, 90f, true, true);
+        }
+        return now;
+    }
+
+    private static void outOfTheHeadset() {
+        Quality.headset(false);
+        Quality.set(0, Quality.HIGH);
+        Quality.rest(0);
+        Quality.decided();
+        Quality.stepSaid();
+    }
+
+    private static void automaticBeginsAtMediumInAHeadsetAndKeepsToItsRate() {
+        try {
+            Quality.setFlat(Quality.HIGH);
+            Quality.setHeadset(Quality.AUTOMATIC);
+            Quality.headset(true);
+            check(Quality.name(0).equals("Automatic (Medium)"), "in a headset it begins at Medium: " + Quality.name(0));
+            long now = inHeadset(SECOND, 90f, 17f);
+            check(Quality.name(0).equals("Automatic (Medium)"), "and is still measuring: " + Quality.name(0));
+            now = inHeadset(now, 90f, 3f);
+            check(Quality.row(0) == Quality.MEDIUM && Quality.decided() == 1, "Medium that keeps the headset's rate is picked, and never High: " + Quality.name(0));
+            Quality.setFlat(Quality.HIGH);
+            Quality.setHeadset(Quality.AUTOMATIC);
+            now = inHeadset(now + SECOND, 60f, 5.5f);
+            check(Quality.name(0).equals("Automatic (Medium)"), "the eyes are drawn smaller before the level is judged: " + Quality.name(0));
+            now = inHeadset(now, 80f, 7f);
+            check(Quality.name(0).equals("Automatic (Low)"), "80 pictures of 90 is too slow there, well over 45 as it is: " + Quality.name(0));
+            now = inHeadset(now, 90f, 20f);
+            check(Quality.row(0) == Quality.LOW, "and Low is picked: " + Quality.name(0));
+            Quality.setFlat(Quality.HIGH);
+            Quality.setHeadset(Quality.AUTOMATIC);
+            now = inHeadset(now + SECOND, 90f, 7f);
+            now = inHeadset(now, 80f, 3.1f);
+            now = inHeadset(now, 90f, 14f);
+            check(Quality.row(0) == Quality.MEDIUM, "one slow stretch, as new land is made, takes nothing down: " + Quality.name(0));
+        } finally {
+            outOfTheHeadset();
+        }
+    }
+
+    private static void whatAutomaticPicksInAHeadsetAndOutOfItAreApart() {
+        try {
+            Quality.setFlat(Quality.AUTOMATIC);
+            Quality.setHeadset(Quality.AUTOMATIC);
+            long now = frames(SECOND, 60f, 14f);
+            check(Quality.flatRow(0) == Quality.HIGH && Quality.headsetRow() == Quality.AUTOMATIC, "High picked on the monitor leaves the headset's still to pick");
+            Quality.headset(true);
+            check(Quality.name(0).equals("Automatic (Medium)"), "which begins as the headset comes up: " + Quality.name(0));
+            now = inHeadset(now, 90f, 22f);
+            check(Quality.headsetRow() == Quality.MEDIUM && Quality.flatRow(0) == Quality.HIGH && Quality.decided() != 0, "Medium picked in the headset leaves the monitor's High");
+            Quality.headset(false);
+            check(Quality.row(0) == Quality.HIGH, "which comes back with the headset gone: " + Quality.name(0));
+            Quality.setFlat(Quality.AUTOMATIC);
+            Quality.setHeadset(Quality.AUTOMATIC);
+            Quality.headset(true);
+            inHeadset(now + SECOND, 90f, 22f);
+            Quality.headset(false);
+            check(Quality.headsetRow() == Quality.MEDIUM && Quality.name(0).equals("Automatic (High)"), "and picked in the headset first, the monitor's is still to pick, from High: " + Quality.name(0));
+        } finally {
+            outOfTheHeadset();
+        }
+    }
+
+    private static void aModeThePlayerChoosesIsForAHeadsetToo() {
+        try {
+            for (boolean worn : new boolean[] {false, true}) {
+                for (int mode : new int[] {Quality.LOW, Quality.HIGH, Quality.CUSTOM}) {
+                    Quality.setFlat(Quality.MEDIUM);
+            Quality.setHeadset(Quality.AUTOMATIC);
+                    Quality.headset(worn);
+                    Quality.set(0, mode);
+                    long now = worn ? inHeadset(SECOND, 40f, 40f) : frames(SECOND, 20f, 40f);
+                    check(Quality.row(0) == mode, "the mode chosen stays, however slow: " + Quality.name(0));
+                    Quality.headset(!worn);
+                    check(Quality.row(0) == mode && Quality.flatRow(0) == mode && Quality.headsetRow() == mode, "and is the same with the headset on and off: " + Quality.name(0));
+                }
+            }
+        } finally {
+            outOfTheHeadset();
+        }
+    }
+
+    /** A headset at a rate whose every begin waits for its next frame, which is up for so many of them. */
+    private static Headset at(float rate, int lasts, long[] clock) {
+        return new Headset() {
+            private int begun;
+            private long exact = clock[0];
+
+            @Override
+            public int begin(Frame out) {
+                // Looked for every 1.3 ms, and once 40 ms late.
+                exact += (long) (SECOND / rate);
+                clock[0] = (exact / 1_300_000L + 1) * 1_300_000L + (begun == 9 ? 40_000_000L : 0L);
+                if (begun == 9) {
+                    exact = clock[0];
+                }
+                return begun++ < lasts ? WORLD : OFF;
+            }
+
+            @Override
+            public void show(Pictures pictures) {}
+
+            @Override
+            public void end() {}
+
+            @Override
+            public void cannotBe(String why) {}
+        };
+    }
+
+    private static void aHeadsetsRateIsTimedWithNothingDrawn() {
+        for (float rate : new float[] {60f, 72f, 80f, 90f, 120f}) {
+            long[] clock = {SECOND};
+            float told = HeadsetView.timed(at(rate, 1000, clock), new Headset.Frame(), () -> clock[0]);
+            check(Math.abs(told - rate) < rate * 0.02f, "a headset of " + rate + " a second is told as one: " + told);
+        }
+        long[] woken = {SECOND};
+        Headset wokenLate = new Headset() {
+            private int begun;
+
+            @Override
+            public int begin(Frame out) {
+                // Two waits end 0.6 of a frame late, and the next frame is on time.
+                woken[0] = SECOND + (long) ((++begun + (begun == 7 || begun == 15 ? 0.6 : 0.0)) * SECOND / 90);
+                return WORLD;
+            }
+
+            @Override
+            public void show(Pictures pictures) {}
+
+            @Override
+            public void end() {}
+
+            @Override
+            public void cannotBe(String why) {}
+        };
+        float told = HeadsetView.timed(wokenLate, new Headset.Frame(), () -> woken[0]);
+        check(Math.abs(told - 90f) < 0.9f, "waits that end late do not make it read too high: " + told);
+        HeadsetView.Most most = new HeadsetView.Most();
+        float shows = 45f;
+        for (long now = SECOND; now < 6 * SECOND; now += SECOND / 90) {
+            shows = most.begun(now, shows);
+        }
+        check(Math.abs(shows - 90f) < 1f, "one timed at every other frame is put right in play: " + shows);
+        for (long now = 6 * SECOND; now < 12 * SECOND; now += SECOND / 60) {
+            shows = most.begun(now, shows);
+        }
+        check(Math.abs(shows - 90f) < 1f, "and pictures that come late do not lower it: " + shows);
+        long[] clock = {SECOND};
+        check(HeadsetView.timed(at(90f, 9, clock), new Headset.Frame(), () -> clock[0]) == 0f, "one that goes meanwhile is not known");
+    }
+
+    /** With the inventory open the world is not drawn, and a frame that cannot be drawn again comes at the game's rate: neither is the mode's doing. */
+    private static void onlyPicturesThatCouldKeepTheRateAreCounted() {
+        try {
+            Quality.setHeadset(Quality.AUTOMATIC);
+            Quality.headset(true);
+            long now = inHeadset(SECOND, 90f, 7f);
+            for (int i = 0; i < 15; i++) {
+                now = inHeadset(now, 90f, 2f);
+                for (int frame = 0; frame < 120; frame++, now += SECOND / 60) {
+                    Quality.frame(0, now, 0f);
+                    Quality.headsetPicture(now, 90f, false, true);
+                }
+            }
+            check(Quality.name(0).equals("Automatic (Medium)"), "the inventory opened and shut again and again takes nothing down: " + Quality.name(0));
+            inHeadset(now, 90f, 14f);
+            check(Quality.row(0) == Quality.MEDIUM, "and Medium is picked in the end: " + Quality.name(0));
+        } finally {
+            outOfTheHeadset();
+        }
+    }
+
+    /** A thing lying in the world could not be drawn again: one such frame now and then left Automatic never judging. */
+    private static void framesThatCannotBeDrawnAgainStopTheCountOnlyWhereTheyAreMost() {
+        for (int every : new int[] {90, 1}) {
+            try {
+                Quality.setHeadset(Quality.AUTOMATIC);
+                Quality.headset(true);
+                long now = SECOND;
+                for (int i = 0; i < 50 * 45; i++, now += SECOND / 50) {
+                    Quality.frame(0, now, 0f);
+                    Quality.headsetPicture(now, 90f, true, i % every != 0);
+                }
+                check(every == 1 ? Quality.name(0).equals("Automatic (Medium)") : Quality.name(0).contains("Low"),
+                        "slow pictures, one in " + every + " that cannot be drawn again: " + Quality.name(0));
+                // The share is as it began for the next.
+                for (int i = 0; i < 600; i++) {
+                    Quality.headsetPicture(now, 90f, false, true);
+                }
+            } finally {
+                outOfTheHeadset();
+            }
+        }
+    }
+
+    private static void splitScreenLowersBothModesOfTheFirstPlayer() {
+        try {
+            Quality.setFlat(Quality.HIGH);
+            Quality.setHeadset(Quality.LOW);
+            Quality.headset(true);
+            check((Quality.players(2) & 1) != 0, "the first player's modes are lowered, to be saved");
+            check(Quality.row(0) == Quality.LOW, "the headset's, which was not High, is left");
+            Quality.headset(false);
+            check(Quality.row(0) == Quality.MEDIUM, "and High is not come back to as the headset goes: " + Quality.name(0));
+        } finally {
+            Quality.players(1);
+            outOfTheHeadset();
+        }
     }
 
     private static void automaticSaysItsStepsAndLeavesItsPickToBeSaid() {

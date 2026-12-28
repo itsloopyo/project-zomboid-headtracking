@@ -1,7 +1,10 @@
 package com.cameraunlock.zomboid;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
@@ -161,6 +164,73 @@ public final class HeadsetView {
         }
     }
 
+    /** How many frames are waited for to tell the headset's rate. */
+    static final int TIMED = 24;
+    /** How many pictures a second the headset shows, or 0 where it is not known. Render thread. */
+    private static float shows;
+    /** Whether the last frame can be drawn again between two of the game's, without which no picture comes at the headset's rate. Render thread. */
+    static boolean repeats;
+
+    /**
+     * How many frames a second a headset has, which HeadStart does not say: that many are waited for with nothing drawn
+     * between, a quarter of a second once as the headset comes up. 0 if it goes meanwhile.
+     */
+    static float timed(Headset headset, Headset.Frame out, LongSupplier clock) {
+        long[] apart = new long[TIMED];
+        // The first comes at once if it is there already.
+        if (headset.begin(out) != Headset.WORLD) {
+            return 0f;
+        }
+        long before = clock.getAsLong();
+        for (int i = 0; i < TIMED; i++) {
+            if (headset.begin(out) != Headset.WORLD) {
+                return 0f;
+            }
+            long now = clock.getAsLong();
+            apart[i] = now - before;
+            before = now;
+        }
+        // The whole time over the frames, less any that came late: a frame is looked for in steps of half a millisecond
+        // or more, and one gap alone is a whole number of them. The gap after a late one is short by as much, and goes with it.
+        long[] sorted = apart.clone();
+        Arrays.sort(sorted);
+        long late = sorted[TIMED / 2] * 3 / 2, all = 0L;
+        int frames = 0;
+        for (int i = 0; i < TIMED; i++) {
+            if (apart[i] <= late && (i == 0 || apart[i - 1] <= late)) {
+                all += apart[i];
+                frames++;
+            }
+        }
+        return frames == 0 ? 0f : frames * 1e9f / Math.max(all, 1L);
+    }
+
+    /** The most frames begun a second over two seconds of play: a headset timed while it handed out every other frame is put right by it. */
+    static final class Most {
+        private static final long OVER_NANOS = 2_000_000_000L;
+        private long since;
+        private int frames;
+
+        float begun(long now, float shows) {
+            if (since == 0L) {
+                since = now;
+                frames = 0;
+                return shows;
+            }
+            frames++;
+            if (now - since < OVER_NANOS) {
+                return shows;
+            }
+            float rate = frames * 1e9f / (now - since);
+            since = now;
+            frames = 0;
+            // A little more is the same rate timed again.
+            return rate > shows * 1.02f ? rate : shows;
+        }
+    }
+
+    private static Most most = new Most();
+
     /**
      * Before a picture is drawn: with a headset up, waits for its next frame. A picture begun and not yet drawn is
      * kept, unless it was begun too long ago. Render thread.
@@ -190,7 +260,18 @@ public final class HeadsetView {
         }
         int before = state;
         state = headset.begin(frame);
+        if (!up(state)) {
+            shows = 0f;
+            most = new Most();
+        } else if (state == Headset.WORLD && shows == 0f) {
+            shows = timed(headset, frame, System::nanoTime);
+            Log.info(String.format(Locale.ROOT, "VR headset: shows %.1f pictures a second", shows));
+            state = headset.begin(frame);
+        }
         begunAt = System.nanoTime();
+        if (state == Headset.WORLD && shows > 0f) {
+            shows = most.begun(begunAt, shows);
+        }
         begun = takesPictures(state);
         worldDrawn = false;
         if (state == Headset.WORLD) {
@@ -440,6 +521,7 @@ public final class HeadsetView {
             GL30.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawTo);
             GL30.glBindFramebuffer(GL_READ_FRAMEBUFFER, readFrom);
             headset.show(pictures);
+            Quality.headsetPicture(System.nanoTime(), shows, worldDrawn, repeats);
         } catch (RuntimeException | LinkageError thrown) {
             broke(thrown);
         } finally {

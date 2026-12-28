@@ -71,6 +71,8 @@ final class OptionsDraft {
     private final Map<String, Setting> byId = new HashMap<>();
     /** Player 1's first person graphics mode, and the rows of [Graphics], which show its picture. */
     private final Setting quality;
+    /** The same in a VR headset, which goes with it as it changes (Quality.set) until it is changed after. */
+    private final Setting headset;
     private final List<Setting> graphics = new ArrayList<>();
     /**
      * Whether the rows of [Graphics] were last given Custom's own picture, as the screen opened
@@ -95,6 +97,7 @@ final class OptionsDraft {
             throw new IllegalStateException("the options screen has " + graphics.size() + " of the " + Config.GRAPHICS.length + " rows of [Graphics]");
         }
         quality = setting(Config.qualityKey(0));
+        headset = setting(Config.HEADSET_QUALITY);
         quickLists = OptionsLayout.quickLists(options, layout);
     }
 
@@ -176,8 +179,10 @@ final class OptionsDraft {
                 row.givenShown = row.staged;
             }
             rowsFromCustom = setting.staged == Quality.CUSTOM;
+            headset.staged = controls.put(headset, setting.staged);
         } else if (Config.graphicsPart(setting.described.id) >= 0 && quality.staged != Quality.CUSTOM) {
             quality.staged = controls.put(quality, Quality.CUSTOM);
+            headset.staged = controls.put(headset, Quality.CUSTOM);
         }
     }
 
@@ -205,6 +210,11 @@ final class OptionsDraft {
         }
         Quality.Picture asked = Config.picture(picture);
         boolean asks = quality.staged == Quality.CUSTOM && (rowsChanged || !rowsFromCustom) && !asked.equals(Quality.custom());
+        if (asks || changed.containsKey(quality.described.id)) {
+            // Taking the one sets both, so what the page holds for the other is given after it.
+            changed.remove(headset.described.id);
+            changed.put(headset.described.id, headset.staged);
+        }
         Set<String> taken = Tracking.applyScreen(changed, asks ? asked : null);
         if (taken.contains(quality.described.id)) {
             rowsFromCustom = quality.staged == Quality.CUSTOM;

@@ -38,6 +38,10 @@ import java.util.function.UnaryOperator;
  * come back within 10 s are what the player sees, and the stretch is judged whole. Custom draws the picture the rows of [Graphics]
  * describe, a row for each thing the other modes decide (Config).
  *
+ * In a VR headset the first player's first person mode is one of its own, which Automatic picks apart: it begins at
+ * Medium there and is judged by the pictures the headset is given and not by the game's frames. Neither pick changes
+ * the other, and a mode the player chooses is for both.
+ *
  * The rows are read again while the game runs. The thread that watches the file sets them, the
  * logic thread sets them on its hotkey and from the game's options screen, reads how far to build
  * and steps Automatic, and the render thread reads the rest as it draws a frame. set, custom
@@ -127,6 +131,16 @@ final class Quality {
      * Each array is replaced whole when a player's changes, so a thread reading it sees one or the other.
      */
     private static volatile int[] rows = filled(AUTOMATIC), overheadRows = filled(LOW);
+    /** The first player's first person mode out of a headset and in one. The one in effect is in rows too. */
+    private static int flatRow = AUTOMATIC, headsetRow = AUTOMATIC;
+    private static boolean inHeadset;
+    /** The share of a headset's own rate its pictures have to come at, and how many counts running have to be under it for a step down. */
+    private static final float HEADSET_KEEPS = 0.95f;
+    private static final int HEADSET_SLOW_COUNTS = 2;
+    /** How long a level has in a headset before it is judged: the eyes are first drawn smaller for it (EyePace). */
+    private static final long HEADSET_SETTLES_IN_NANOS = 6_000_000_000L;
+    private static int slowCounts;
+    private static boolean levelIsNew;
     /** By view: whether it is in first person, flying to or from it, or getting ready for it. */
     private static final boolean[] inFirstPerson = new boolean[View.COUNT];
     /**
@@ -227,8 +241,13 @@ final class Quality {
         int lowered = 0;
         for (int player = 0; player < Math.min(count, View.COUNT); player++) {
             boolean high = rows[player] == HIGH || overheadRows[player] == HIGH;
+            if (player == 0) {
+                high |= flatRow == HIGH || headsetRow == HIGH;
+                flatRow = flatRow == HIGH ? MEDIUM : flatRow;
+                headsetRow = headsetRow == HIGH ? MEDIUM : headsetRow;
+            }
             if (rows[player] == HIGH) {
-                set(player, MEDIUM);
+                putInEffect(player, MEDIUM);
             }
             if (overheadRows[player] == HIGH) {
                 setOverhead(player, MEDIUM);
@@ -243,9 +262,68 @@ final class Quality {
 
     /**
      * Sets a player's first person mode. Automatic's level and what it has counted begin again
-     * when a player at the screen goes to it and no other player at the screen is in it.
+     * when a player at the screen goes to it and no other player at the screen is in it. The first
+     * player's is then the same in a headset and out of one.
      */
     static synchronized void set(int player, int asked) {
+        if (player == 0) {
+            flatRow = asked;
+            headsetRow = asked;
+        }
+        putInEffect(player, asked);
+    }
+
+    /** Sets the first player's first person mode out of a headset alone. */
+    static synchronized void setFlat(int asked) {
+        flatRow = asked;
+        if (!inHeadset) {
+            putInEffect(0, asked);
+        }
+    }
+
+    /** Sets the first player's first person mode in a headset alone. */
+    static synchronized void setHeadset(int asked) {
+        headsetRow = asked;
+        if (inHeadset) {
+            putInEffect(0, asked);
+        }
+    }
+
+    /** Whether a VR headset is up, which puts the first player's mode for it in effect. Logic thread. */
+    static synchronized void headset(boolean up) {
+        if (up == inHeadset) {
+            return;
+        }
+        inHeadset = up;
+        int asked = up ? headsetRow : flatRow;
+        if (asked == AUTOMATIC && rows[0] == AUTOMATIC) {
+            beginAutomatic();
+            refresh();
+        } else {
+            putInEffect(0, asked);
+        }
+    }
+
+    /** A player's first person mode out of a headset. */
+    static synchronized int flatRow(int player) {
+        return player == 0 ? flatRow : rows[player];
+    }
+
+    /** The first player's first person mode in a headset. */
+    static synchronized int headsetRow() {
+        return headsetRow;
+    }
+
+    /** After rows has changed other than by the player: the first player's is kept for where they are. */
+    private static void keepFirst() {
+        if (inHeadset) {
+            headsetRow = rows[0];
+        } else {
+            flatRow = rows[0];
+        }
+    }
+
+    private static void putInEffect(int player, int asked) {
         if (asked == rows[player]) {
             return;
         }
@@ -278,10 +356,12 @@ final class Quality {
     }
 
     private static void beginAutomatic() {
-        level = HIGH;
+        level = inHeadset ? MEDIUM : HIGH;
         while (level > STOCK && undrawnFirst.contains(AUTOMATIC_AT[level])) {
             level--;
         }
+        levelIsNew = true;
+        slowCounts = 0;
         countedSince = 0L;
         settlesAt = 0L;
         lastCut = 0L;
@@ -479,7 +559,7 @@ final class Quality {
      * Custom, and Automatic first while it has not yet picked theirs, which no list goes back to.
      */
     static int[] choices(int player) {
-        return rows[player] == AUTOMATIC ? new int[] {AUTOMATIC, LOW, MEDIUM, HIGH, CUSTOM} : new int[] {LOW, MEDIUM, HIGH, CUSTOM};
+        return flatRow(player) == AUTOMATIC ? new int[] {AUTOMATIC, LOW, MEDIUM, HIGH, CUSTOM} : new int[] {LOW, MEDIUM, HIGH, CUSTOM};
     }
 
     static int overheadRow(int player) {
@@ -522,7 +602,8 @@ final class Quality {
             }
             level = to;
             countedSince = 0L;
-            settlesAt = now + SETTLES_IN_NANOS;
+            settlesAt = now + (inHeadset ? HEADSET_SETTLES_IN_NANOS : SETTLES_IN_NANOS);
+            slowCounts = 0;
             heldFor = 0L;
             stepUnsaid = true;
         } else {
@@ -537,6 +618,7 @@ final class Quality {
             next[view] = to;
             if (firstPerson) {
                 rows = next;
+                keepFirst();
             } else {
                 overheadRows = next;
             }
@@ -666,9 +748,40 @@ final class Quality {
         for (int other = 0; other < counting.length; other++) {
             automatic |= counting[other] && rows[other] == AUTOMATIC;
         }
-        if (!automatic) {
+        if (automatic && !inHeadset) {
+            count(now, limit, limit > 0f ? Math.min(SLOWEST, limit * SLOWEST_OF_LIMIT) : SLOWEST);
+        }
+    }
+
+    /**
+     * Counts a picture of the world given to a headset, which is what Automatic goes by there: between two of the game's
+     * frames the last is drawn again. Render thread.
+     *
+     * @param rate  how many pictures a second the headset shows, or 0 where that is not known
+     * @param world whether the world is in it, which it is not with the inventory open
+     * @param again whether its frame can be drawn again between two of the game's: with most that cannot, the pictures come
+     *              at the game's rate, whatever the mode
+     */
+    static synchronized void headsetPicture(long now, float rate, boolean world, boolean again) {
+        onceOnly += ((again ? 0f : 1f) - onceOnly) / 60f;
+        if (!inHeadset || !counting[0] || rows[0] != AUTOMATIC) {
             return;
         }
+        if (!world || rate <= 0f || onceOnly > 0.5f) {
+            countedSince = 0L;
+            return;
+        }
+        if (levelIsNew) {
+            levelIsNew = false;
+            settlesAt = now + HEADSET_SETTLES_IN_NANOS;
+        }
+        count(now, rate, rate * HEADSET_KEEPS);
+    }
+
+    /** The share of the headset's last sixty or so pictures whose frame could not be drawn again. */
+    private static float onceOnly;
+
+    private static void count(long now, float limit, float slowest) {
         long since = lastFrame;
         lastFrame = now;
         if (now < settlesAt) {
@@ -715,11 +828,14 @@ final class Quality {
         counted = runs = runFrames = runHitches = 0;
         runHitchNanos = runStallNanos = 0L;
         inRun = hitched = false;
-        float slowest = countLimit > 0f ? Math.min(SLOWEST, countLimit * SLOWEST_OF_LIMIT) : SLOWEST;
         if (rate < slowest && level > STOCK) {
+            if (inHeadset && ++slowCounts < HEADSET_SLOW_COUNTS) {
+                return;
+            }
             stepDown(now, rate);
             return;
         }
+        slowCounts = 0;
         heldFor += time;
         if (heldFor >= DECIDES_AFTER_NANOS || level == STOCK) {
             decide(rate);
@@ -747,6 +863,7 @@ final class Quality {
             }
         }
         rows = next;
+        keepFirst();
         decidedUnsaved |= players;
         stepUnsaid = false;
         refresh();
@@ -765,8 +882,9 @@ final class Quality {
     private static void stepDown(long now, float rate) {
         level--;
         refresh();
+        slowCounts = 0;
         countedSince = 0L;
-        settlesAt = now + SETTLES_IN_NANOS;
+        settlesAt = now + (inHeadset ? HEADSET_SETTLES_IN_NANOS : SETTLES_IN_NANOS);
         heldFor = 0L;
         stepUnsaid = true;
         Log.info(String.format(Locale.ROOT, "first person picture quality: Automatic goes down to %s, the picture was drawn %.0f times a second", LEVELS[level], rate));

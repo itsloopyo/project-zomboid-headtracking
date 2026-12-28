@@ -231,6 +231,9 @@ final class Tracking {
             Quality.setOverhead(player, live.overheadQuality()[player]);
             Style.set(player, live.style()[player]);
         }
+        // Automatic never picks Custom, so the player did, before the file had a row for a headset.
+        boolean chosen = live.quality()[0] == Quality.CUSTOM && live.headsetQuality() == Quality.AUTOMATIC;
+        Quality.setHeadset(chosen ? Quality.CUSTOM : live.headsetQuality());
         firstPersonAtLoad.set(live.firstPerson());
         thirdPersonAtLoad.set(live.thirdPerson());
         HillHeight.set(live.hillHeight());
@@ -374,8 +377,14 @@ final class Tracking {
             Quality.set(0, Quality.CUSTOM);
             sayGraphics(1);
             config.saveQuality(0, Quality.CUSTOM);
-        } else if (live.quality()[0] != was.quality()[0]) {
-            Quality.set(0, live.quality()[0]);
+            config.saveHeadsetQuality(Quality.CUSTOM);
+        } else {
+            if (live.quality()[0] != was.quality()[0]) {
+                Quality.setFlat(live.quality()[0]);
+            }
+            if (live.headsetQuality() != was.headsetQuality()) {
+                Quality.setHeadset(live.headsetQuality());
+            }
         }
         for (int player = 0; player < View.COUNT; player++) {
             if (player > 0 && live.quality()[player] != was.quality()[player]) {
@@ -529,8 +538,9 @@ final class Tracking {
             case LOCAL_SMOOTHING_OPTION -> settings.localSmoothing;
             case REMOTE_SMOOTHING_OPTION -> settings.remoteSmoothing;
             case LIGHT_MULTIPLIER_OPTION -> settings.lightMultiplier;
-            default -> part >= 0 ? Config.values(Quality.pictureOf(Quality.row(0)))[part]
-                    : player >= 0 ? Quality.row(player)
+            default -> part >= 0 ? Config.values(Quality.pictureOf(Quality.flatRow(0)))[part]
+                    : player >= 0 ? Quality.flatRow(player)
+                    : id.equals(Config.HEADSET_QUALITY) ? Quality.headsetRow()
                     : overheadPlayer >= 0 ? Quality.overheadRow(overheadPlayer) - Quality.LOW
                     : stylePlayer >= 0 ? Style.of(stylePlayer).ordinal()
                     : viewPlayer >= 0 ? firstPersonRemembered(viewPlayer) ? 1 : 0
@@ -659,6 +669,11 @@ final class Tracking {
                         saving.put(Config.GRAPHICS[part], values[part]);
                     }
                     saving.put(Config.qualityKey(0), (double) Quality.CUSTOM);
+                }
+                // A mode chosen is for a headset too: see Quality.set.
+                Double chosen = saving.get(Config.qualityKey(0));
+                if (chosen != null) {
+                    saving.putIfAbsent(Config.HEADSET_QUALITY, chosen);
                 }
                 config.saveOptions(saving);
             } finally {
@@ -792,6 +807,7 @@ final class Tracking {
             if (unanswered != null) {
                 Log.info(unanswered);
             }
+            Quality.headset(HeadsetView.isUp());
             sayGraphics(saveLowered(Quality.players(IsoPlayer.numPlayers)));
             sayGraphics(savePicked(Quality.decided()));
             sayGraphics(saveLowered(Quality.stepped()));
@@ -828,9 +844,9 @@ final class Tracking {
     private static int saveLowered(int lowered) {
         for (int i = 0; i < View.COUNT; i++) {
             if ((lowered & 1 << i) != 0) {
-                int player = i, firstQuality = Quality.row(i), overhead = Quality.overheadRow(i);
+                int player = i, overhead = Quality.overheadRow(i);
+                saveFirstPersonMode(i);
                 save(() -> {
-                    config.saveQuality(player, firstQuality);
                     config.saveIsometricQuality(player, overhead);
                 });
             }
@@ -842,11 +858,20 @@ final class Tracking {
     private static int savePicked(int picked) {
         for (int i = 0; i < View.COUNT; i++) {
             if ((picked & 1 << i) != 0) {
-                int player = i, mode = Quality.row(i);
-                save(() -> config.saveQuality(player, mode));
+                saveFirstPersonMode(i);
             }
         }
         return picked;
+    }
+
+    private static void saveFirstPersonMode(int player) {
+        int flat = Quality.flatRow(player), inHeadset = Quality.headsetRow();
+        save(() -> {
+            config.saveQuality(player, flat);
+            if (player == 0) {
+                config.saveHeadsetQuality(inHeadset);
+            }
+        });
     }
 
     /**
@@ -1079,7 +1104,7 @@ final class Tracking {
     static void setGraphicsMode(int player, boolean firstPerson, int mode) {
         if (firstPerson) {
             Quality.set(player, mode);
-            save(() -> config.saveQuality(player, mode));
+            saveFirstPersonMode(player);
         } else {
             Quality.setOverhead(player, mode);
             save(() -> config.saveIsometricQuality(player, mode));

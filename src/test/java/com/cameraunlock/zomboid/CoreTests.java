@@ -733,12 +733,15 @@ public final class CoreTests {
         Quality.inFirstPerson(0, true);
         check(Quality.said(0).equals("First person (Automatic, High)"), "first person names its mode, and in Automatic the level it is at: " + Quality.said(0));
         Tracking.cycleGraphicsMode(0);
-        check(Quality.name(0).equals("Low") && Quality.overheadRow(0) == Quality.LOW && saved("Quality=Low") && holds("IsometricQuality=Low")
+        check(Quality.name(0).equals("Low") && Quality.overheadRow(0) == Quality.LOW && saved("Quality=Low", "HeadsetQuality=Low") && holds("IsometricQuality=Low")
                         && Quality.said(0).equals("First person (Low)"),
                 "in first person it goes from Automatic to Low, saves it, and leaves the isometric view's: " + Quality.said(0));
         Tracking.cycleGraphicsMode(0);
         check(Quality.name(0).equals("Medium") && Quality.overheadRow(0) == Quality.LOW && saved("Quality=Medium") && holds("IsometricQuality=Low"),
                 "and on to Medium, the isometric view still in Low");
+        Quality.headset(true);
+        check(Quality.name(0).equals("Medium"), "a mode chosen with the key is the headset's too");
+        Quality.headset(false);
         Tracking.cycleStyle(0);
         check(Style.of(0) == Style.WARM && saved("Style=Warm"), "the picture style's action goes round to Warm and saves it");
         Tracking.cycleGraphicsMode(2);
@@ -1318,13 +1321,52 @@ public final class CoreTests {
         }
     }
 
+    /** The page is made before a headset is up, and is opened while its mode is still to be picked. */
+    private static void theOptionsScreenHasAHeadsetsModeOfItsOwn() throws IOException, InterruptedException {
+        String key = Config.HEADSET_QUALITY;
+        int was = Quality.flatRow(0), wasInHeadset = Quality.headsetRow();
+        Quality.set(0, Quality.MEDIUM);
+        Screen screen = Screen.opened();
+        Quality.setHeadset(Quality.AUTOMATIC);
+        Quality.headset(true);
+        try {
+            screen.draft().fill();
+            for (OptionsDraft.Setting setting : screen.draft().settings) {
+                if (setting.values != null) {
+                    setting.lineOf((int) setting.staged);
+                }
+            }
+            check(screen.shows("Quality") == Quality.MEDIUM && screen.shows(key) == Quality.AUTOMATIC, "each list shows its own mode, with a line for it");
+            screen.set("Quality", Quality.HIGH);
+            check(screen.shows(key) == Quality.HIGH, "a mode chosen is shown for the headset too");
+            screen.apply();
+            check(Quality.flatRow(0) == Quality.HIGH && Quality.headsetRow() == Quality.HIGH && Quality.row(0) == Quality.HIGH && saved("Quality=High", "HeadsetQuality=High"),
+                    "and applied and saved in both");
+            screen.set("Quality", Quality.LOW);
+            screen.set(key, Quality.HIGH);
+            screen.apply();
+            check(Quality.flatRow(0) == Quality.LOW && Quality.headsetRow() == Quality.HIGH && saved("Quality=Low", "HeadsetQuality=High"),
+                    "the headset's changed after it is kept apart, though the page showed it before");
+            screen.set(key, Quality.MEDIUM);
+            screen.apply();
+            check(Quality.flatRow(0) == Quality.LOW && Quality.row(0) == Quality.MEDIUM && saved("Quality=Low", "HeadsetQuality=Medium"), "and changed alone leaves the monitor's");
+        } finally {
+            Quality.headset(false);
+            Tracking.setGraphicsMode(0, true, was);
+            screen.draft().fill();
+            screen.set(key, wasInHeadset);
+            screen.apply();
+        }
+        check(saved("Quality=" + Quality.name(0).replaceAll(" .*", "")), "and put back");
+    }
+
     private static void settingsOfTheGamesOptionsScreenAreSavedAndTaken() throws IOException, InterruptedException {
         CameraUnlock.Option[] options = Tracking.options();
         StringBuilder ids = new StringBuilder();
         for (CameraUnlock.Option option : options) {
             ids.append(option.id).append(' ');
         }
-        check(ids.toString().equals("EnableOnStartup WorldSpaceYaw TrackingMode LocalSmoothing RemoteSmoothing AimMode LightMultiplier FirstPersonEnabled ThirdPersonEnabled FieldOfView ThirdPersonFieldOfView MouseLookSpeed StickLookSpeed Quality IsometricQuality "
+        check(ids.toString().equals("EnableOnStartup WorldSpaceYaw TrackingMode LocalSmoothing RemoteSmoothing AimMode LightMultiplier FirstPersonEnabled ThirdPersonEnabled FieldOfView ThirdPersonFieldOfView MouseLookSpeed StickLookSpeed Quality HeadsetQuality IsometricQuality "
                         + "Style FirstPerson ThirdPerson FirstPersonInVehicles HillHeight MuzzleFlash Crosshair RegripTwoHandedWeapons SplitScreen CustomiseCharacterHead TorchFollowsHead HearFromTheEye LightningBolts "
                         + "ShotImpacts FallingDebris LampShadows ColouredGlassLight FarVehiclesAndZombies FarLandDetail ModdedVehicleInteriors QuickRagdolls HitFlinch HitDirection HeadLedViewWhenDown ItemsAsModels FinerSkins LeaveOutScreenGrey WetOnThePlayer AimBlur GranTurismoToneMapping NameTagsAtHeads CaptionsOverSets Highlights InteractLabel InventoryStaysOpen QuickLoot QuickActions FiguresBehindWalls FirstPersonMelee FirstPersonGuns PeopleInYourVehicle OverarmThrow FishingRod SurroundingsInReflections WatchGlance HeldMap SecondPlayerQuality "
                         + "SecondPlayerIsometricQuality SecondPlayerStyle SecondPlayerFirstPerson SecondPlayerThirdPerson SecondPlayerFirstPersonInVehicles ThirdPlayerQuality ThirdPlayerIsometricQuality "
@@ -1349,7 +1391,7 @@ public final class CoreTests {
         }
         check(page.toString().equals("[Quick settings] EnableOnStartup "
                         + "[First person] FirstPersonEnabled FirstPersonInVehicles FirstPerson ThirdPersonEnabled ThirdPerson FieldOfView ThirdPersonFieldOfView MouseLookSpeed StickLookSpeed Crosshair HitDirection Highlights InteractLabel InventoryStaysOpen QuickLoot QuickActions HearFromTheEye HeadLedViewWhenDown NameTagsAtHeads CaptionsOverSets "
-                        + "QuickRagdolls HitFlinch FiguresBehindWalls PeopleInYourVehicle FirstPersonMelee FirstPersonGuns OverarmThrow FishingRod WatchGlance HeldMap HillHeight [Head tracking] TrackingMode AimMode WorldSpaceYaw LocalSmoothing RemoteSmoothing TorchFollowsHead LightMultiplier CustomiseCharacterHead [Graphics] Quality IsometricQuality Style LightningBolts ShotImpacts FallingDebris LampShadows ColouredGlassLight MuzzleFlash WetOnThePlayer AimBlur GranTurismoToneMapping ItemsAsModels FinerSkins "
+                        + "QuickRagdolls HitFlinch FiguresBehindWalls PeopleInYourVehicle FirstPersonMelee FirstPersonGuns OverarmThrow FishingRod WatchGlance HeldMap HillHeight [Head tracking] TrackingMode AimMode WorldSpaceYaw LocalSmoothing RemoteSmoothing TorchFollowsHead LightMultiplier CustomiseCharacterHead [Graphics] Quality HeadsetQuality IsometricQuality Style LightningBolts ShotImpacts FallingDebris LampShadows ColouredGlassLight MuzzleFlash WetOnThePlayer AimBlur GranTurismoToneMapping ItemsAsModels FinerSkins "
                         + "LeaveOutScreenGrey SurroundingsInReflections FarVehiclesAndZombies FarLandDetail ModdedVehicleInteriors HiddenWallDecor [Custom graphics] TreeQuality GrassDensity GrassDistance RenderScale ViewDistance ZombiesAndPropsDrawDistance "
                         + "FarTreeDistance RainOnGlass ShadingAndLight Reflections ReflectionScale FullSizeTextures SurfaceDepth SharpShadows WholeFigureShadows FrameBlending Antialiasing Upscaling "
                         + "LightDistance CorpseModels [Mod content] VanillaWeapons VanillaFurniture VanillaPictures VanillaPlants VanillaTextures VanillaBuildings VanillaZombies "
@@ -1413,6 +1455,7 @@ public final class CoreTests {
         screen.set("IsometricQuality", 0);
         screen.apply();
         check(Quality.overheadRow(0) == Quality.LOW && saved("IsometricQuality=Low"), "and set back to Low");
+        theOptionsScreenHasAHeadsetsModeOfItsOwn();
 
         float localWas = (float) Tracking.optionValue(Tracking.optionPlace("LocalSmoothing")),
                 remoteWas = (float) Tracking.optionValue(Tracking.optionPlace("RemoteSmoothing")), lightWas = Tracking.lightMultiplier();

@@ -241,6 +241,7 @@ public final class BetweenFrames {
     private static SpriteRenderState acquireForHeadset(SpriteRenderer renderer, BooleanSupplier goOn) {
         SpriteRenderState shown = renderer.getRenderingState();
         boolean repeatable = HeadsetView.worldShown() && repeats(shown) && repeats(shown.stateUi);
+        HeadsetView.repeats = repeatable;
         while (repeatable && !pictureLetGo && HeadsetView.drawing() != null && lateBy(renderer, goOn, System.nanoTime())) {
             if (System.nanoTime() - handedAt < MORE_COMES || !cardDone()) {
                 if (!lateBy(renderer, goOn, System.nanoTime() + ASKED_AGAIN)) {

@@ -459,6 +459,10 @@ StickLookSpeed=1.0
 ; the first time first person shows, it starts at High, steps down while the picture is drawn fewer than 45 times
 ; a second, and saves the mode that holds here. It never changes the mode after that.
 Quality=Automatic
+; First person graphics mode in a VR headset, as Quality. Automatic starts at Medium there, steps down while the
+; headset gets fewer pictures than it shows, and saves the mode that holds here, leaving Quality as it is. A mode
+; you choose in the game is saved in both.
+HeadsetQuality=Automatic
 ; Graphics mode of the game's isometric view: Low (the game's own picture), Medium, High or Custom, which draws the
 ; [Graphics] rows.
 IsometricQuality=Low

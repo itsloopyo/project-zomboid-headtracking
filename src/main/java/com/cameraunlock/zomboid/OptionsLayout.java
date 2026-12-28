@@ -46,7 +46,7 @@ final class OptionsLayout {
                         Part.CUSTOMISE_CHARACTER_HEAD.key),
                 new Group(GRAPHICS, "Cars, and weapons and items the mod has no model of its own for, are drawn with the game's own textures, which are small and look coarse up close. "
                         + "The game shrinks them further to its Maximum Texture Size and Maximum Vehicle Texture Size, under Display & Performance. "
-                        + "Set both to 2048 to see them at the size they were made (the game needs a restart).", null, Config.qualityKey(0), Config.overheadQualityKey(0), Config.styleKey(0), Part.LIGHTNING_BOLTS.key,
+                        + "Set both to 2048 to see them at the size they were made (the game needs a restart).", null, Config.qualityKey(0), Config.HEADSET_QUALITY, Config.overheadQualityKey(0), Config.styleKey(0), Part.LIGHTNING_BOLTS.key,
                         Part.SHOT_IMPACTS.key, Part.FALLING_DEBRIS.key, Part.LAMP_SHADOWS.key, Part.COLOURED_GLASS_LIGHT.key, "MuzzleFlash", Part.WET_ON_THE_PLAYER.key, Part.AIM_BLUR.key, Part.GRAN_TURISMO_TONE_MAPPING.key, Part.ITEMS_AS_MODELS.key, Part.FINER_SKINS.key, Part.LEAVE_OUT_SCREEN_GREY.key,
                         Part.SURROUNDINGS_IN_REFLECTIONS.key, Part.FAR_VEHICLES_AND_ZOMBIES.key, Part.FAR_LAND_DETAIL.key, Part.MODDED_VEHICLE_INTERIORS.key, "HiddenWallDecor"),
                 new Group(CUSTOM_GRAPHICS, "These show what player 1's first person graphics mode draws. Changing one switches that mode to Custom, "
@@ -110,6 +110,7 @@ final class OptionsLayout {
             Map.entry(Part.HELD_MAP.key, "Hold the map up"),
             Map.entry("HillHeight", "Hill height"),
             Map.entry("Quality", "First person graphics"),
+            Map.entry(Config.HEADSET_QUALITY, "First person graphics in VR"),
             Map.entry("IsometricQuality", "Isometric graphics"),
             Map.entry("Style", "Picture style"),
             Map.entry(Part.LIGHTNING_BOLTS.key, "Lightning bolts"),

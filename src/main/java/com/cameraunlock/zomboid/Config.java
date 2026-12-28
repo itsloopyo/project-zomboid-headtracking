@@ -70,7 +70,7 @@ final class Config {
      * rows as a bit a player, the HillHeight row, the MuzzleFlash row, the Crosshair row, the RegripTwoHandedWeapons row, the SplitScreen row, the rows of [Graphics], the TalkingMouths row
      * and each player's microphone.
      */
-    record Live(float fieldOfView, float thirdPersonFieldOfView, float mouseLookSpeed, float stickLookSpeed, int own, int rules, int[] quality, int[] overheadQuality, int[] style, boolean spreadLightUpdates, int firstPerson, int thirdPerson, int firstPersonInVehicles, float hillHeight, boolean muzzleFlash, boolean crosshair, boolean regrip, int splitScreen,
+    record Live(float fieldOfView, float thirdPersonFieldOfView, float mouseLookSpeed, float stickLookSpeed, int own, int rules, int[] quality, int headsetQuality, int[] overheadQuality, int[] style, boolean spreadLightUpdates, int firstPerson, int thirdPerson, int firstPersonInVehicles, float hillHeight, boolean muzzleFlash, boolean crosshair, boolean regrip, int splitScreen,
             Quality.Picture custom, boolean talkingMouths, List<String> microphones, Set<Part> parts) {}
 
     /** The keys of [Content], in the order of Own's bits. */
@@ -91,6 +91,7 @@ final class Config {
 
     private final CameraUnlock core;
     private final int fieldOfView, thirdPersonFieldOfView, mouseLookSpeed, stickLookSpeed, spreadLightUpdates, hillHeight, muzzleFlash, crosshair, regrip, splitScreen, talkingMouths;
+    private final int headsetQuality;
     /** By player, the rows of their first person graphics mode, their isometric view's and their picture style. */
     private final int[] quality = new int[View.COUNT], overheadQuality = new int[View.COUNT], style = new int[View.COUNT];
     private final int[] firstPerson = new int[View.COUNT], thirdPerson = new int[View.COUNT], firstPersonInVehicles = new int[View.COUNT];
@@ -214,6 +215,11 @@ final class Config {
                         + "draws at most 2560x1440 pixels, however large the window. Automatic, as the file comes, measures your PC once:\n"
                         + "the first time first person shows, it starts at High, steps down while the picture is drawn fewer than 45 times\n"
                         + "a second, and saves the mode that holds here. It never changes the mode after that.",
+                writable | live, Quality.words(), Quality.AUTOMATIC);
+        headsetQuality = localEnum("General", HEADSET_QUALITY,
+                "First person graphics mode in a VR headset, as Quality. Automatic starts at Medium there, steps down while the\n"
+                        + "headset gets fewer pictures than it shows, and saves the mode that holds here, leaving Quality as it is. A mode\n"
+                        + "you choose in the game is saved in both.",
                 writable | live, Quality.words(), Quality.AUTOMATIC);
         overheadQuality[0] = localEnum("General", "IsometricQuality",
                 "Graphics mode of the game's isometric view: Low (the game's own picture), Medium, High or Custom, which draws the\n"
@@ -567,6 +573,7 @@ final class Config {
             puts.put(thirdPersonRow(player), value -> Tracking.thirdPersonAtLoad(whose, value != 0));
             puts.put(firstPersonInVehiclesRow(player), value -> Tracking.firstPersonInVehicles(whose, value != 0));
         }
+        puts.put(HEADSET_QUALITY, value -> Quality.setHeadset((int) value));
         puts.put("HillHeight", value -> HillHeight.set((float) value));
         puts.put("MuzzleFlash", value -> MuzzleFlash.set(value != 0));
         puts.put("Crosshair", value -> Crosshair.set(value != 0));
@@ -641,6 +648,9 @@ final class Config {
     static String firstPersonInVehiclesRow(int player) {
         return PLAYER_ROW[player] + "FirstPersonInVehicles";
     }
+
+    /** The key of the first player's first person graphics mode in a VR headset. */
+    static final String HEADSET_QUALITY = "HeadsetQuality";
 
     /** The key of a player's first person graphics mode: Quality, SecondPlayerQuality and so on. */
     static String qualityKey(int player) {
@@ -793,7 +803,7 @@ final class Config {
                 partsOn.add(part);
             }
         }
-        return new Live(core.configGetFloat(fieldOfView), core.configGetFloat(thirdPersonFieldOfView), core.configGetFloat(mouseLookSpeed), core.configGetFloat(stickLookSpeed), rows, changed, qualities, overheadQualities, styles, core.configGetInt(spreadLightUpdates) != 0, firstPersons, thirdPersons, inVehicles, core.configGetFloat(hillHeight), core.configGetInt(muzzleFlash) != 0, core.configGetInt(crosshair) != 0, core.configGetInt(regrip) != 0, core.configGetInt(splitScreen), picture(custom),
+        return new Live(core.configGetFloat(fieldOfView), core.configGetFloat(thirdPersonFieldOfView), core.configGetFloat(mouseLookSpeed), core.configGetFloat(stickLookSpeed), rows, changed, qualities, core.configGetInt(headsetQuality), overheadQualities, styles, core.configGetInt(spreadLightUpdates) != 0, firstPersons, thirdPersons, inVehicles, core.configGetFloat(hillHeight), core.configGetInt(muzzleFlash) != 0, core.configGetInt(crosshair) != 0, core.configGetInt(regrip) != 0, core.configGetInt(splitScreen), picture(custom),
                 core.configGetInt(talkingMouths) != 0, List.of(microphones()), partsOn);
     }
 
@@ -923,6 +933,10 @@ final class Config {
 
     boolean saveQuality(int player, int row) {
         return saved("player " + (player + 1) + "'s first person graphics mode", core.configSaveInt(quality[player], row));
+    }
+
+    boolean saveHeadsetQuality(int row) {
+        return saved("the first person graphics mode in a headset", core.configSaveInt(headsetQuality, row));
     }
 
     /** @param row a Quality mode, LOW or after */
