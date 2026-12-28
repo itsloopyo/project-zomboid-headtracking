@@ -3566,6 +3566,11 @@ public final class FirstPerson {
         return look.set((float) Math.cos(yaw), (float) Math.sin(yaw));
     }
 
+    /** Whether the game has the player sitting on something or on the ground, or turning to sit down on something. */
+    private static boolean sitting(IsoPlayer player) {
+        return player.isSitOnGround() || player.isSittingOnFurniture() || player.getSitOnFurnitureObject() != null && !player.getCharacterActions().isEmpty();
+    }
+
     /**
      * Called with the direction the movement keys ask for, in world axes. In
      * the game's own view forward is up the screen; here it is where the view
@@ -3589,7 +3594,8 @@ public final class FirstPerson {
             walkingAhead = false;
             // While the game's animation has the body it faces where that left it: turned, the struggle would be played to one side.
             // Seen from behind it stands as it stopped, facing the way it went.
-            if (!player.isAiming() && !bodyLeads && !behind) {
+            // Sat down, or going to the seat, it faces the way the game sits it: turned, it would sit beside the seat.
+            if (!player.isAiming() && !bodyLeads && !behind && !sitting(player)) {
                 player.setForwardDirection(forward.set((float) Math.cos(yaw), (float) Math.sin(yaw)));
             }
             return move;

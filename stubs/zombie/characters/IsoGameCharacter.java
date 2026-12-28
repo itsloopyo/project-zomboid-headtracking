@@ -25,6 +25,7 @@ public abstract class IsoGameCharacter extends IsoMovingObject {
     public float getAimOriginPosZ() { throw new UnsupportedOperationException("reference stub"); }
     public boolean isSneaking() { throw new UnsupportedOperationException("reference stub"); }
     public boolean isSitOnGround() { throw new UnsupportedOperationException("reference stub"); }
+    public zombie.iso.IsoObject getSitOnFurnitureObject() { throw new UnsupportedOperationException("reference stub"); }
     public boolean isSittingOnFurniture() { throw new UnsupportedOperationException("reference stub"); }
     public zombie.core.skinnedmodel.animation.AnimationPlayer getAnimationPlayer() { throw new UnsupportedOperationException("reference stub"); }
     public boolean isAsleep() { throw new UnsupportedOperationException("reference stub"); }
