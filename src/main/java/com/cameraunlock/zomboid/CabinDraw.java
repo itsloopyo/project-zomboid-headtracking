@@ -132,6 +132,7 @@ final class CabinDraw {
             // The light behind the instruments and how strongly it is on, and the lamp in the roof, its place from the eye and how strong it is.
             uniform vec3 uGlowColor;
             uniform float uInstruments;
+            uniform float uDialsLit;
             // Where the instruments are, from the eye: their light falls on the wheel and the hands near them.
             uniform vec3 uGlowAt;
             uniform vec4 uDome;
@@ -325,7 +326,7 @@ final class CabinDraw {
                 color += (mirror * share.x + share.y) * shown * (min(sky * 1.6, 1.0) * near) * mix(0.5, 1.0, metal);
 
                 // The instruments' markings and needles, lit from behind with the engine running.
-                color += albedo * uGlowColor * (6.0 * glow * uInstruments);
+                color += albedo * uGlowColor * (6.0 * glow * uDialsLit);
                 gl_FragData[0] = vec4(color, 1.0);
                 // For the steadying pass beside the picture: the interior rides with the eye, and is drawn
                 // where it is and not stepped aside with the world (Pipeline.RIDDEN).
@@ -883,6 +884,14 @@ final class CabinDraw {
     Program begin() {
         program.use();
         return program;
+    }
+
+    /** How strongly dials and displays glow by day with the engine running, against 0.9 on the darkest night. */
+    static final float DIALS_BY_DAY = 0.9f;
+
+    /** How strongly the dials and displays themselves glow. What they throw onto the cabin round them is uInstruments, which is the night's alone. */
+    static float dialsLit(boolean running, float night, boolean byDay) {
+        return !running ? 0f : byDay ? Math.max(0.9f * night, DIALS_BY_DAY) : 0.9f * night;
     }
 
     /** Draws the solid interior into the target bound, against the depth already in it. */

@@ -48,7 +48,7 @@ final class OptionsLayout {
                         + "The game shrinks them further to its Maximum Texture Size and Maximum Vehicle Texture Size, under Display & Performance. "
                         + "Set both to 2048 to see them at the size they were made (the game needs a restart).", null, Config.qualityKey(0), Config.HEADSET_QUALITY, Config.overheadQualityKey(0), Config.styleKey(0), Part.LIGHTNING_BOLTS.key,
                         Part.SHOT_IMPACTS.key, Part.FALLING_DEBRIS.key, Part.LAMP_SHADOWS.key, Part.COLOURED_GLASS_LIGHT.key, "MuzzleFlash", Part.WET_ON_THE_PLAYER.key, Part.AIM_BLUR.key, Part.GRAN_TURISMO_TONE_MAPPING.key, Part.ITEMS_AS_MODELS.key, Part.FINER_SKINS.key, Part.LEAVE_OUT_SCREEN_GREY.key,
-                        Part.SURROUNDINGS_IN_REFLECTIONS.key, Part.FAR_VEHICLES_AND_ZOMBIES.key, Part.FAR_LAND_DETAIL.key, Part.MODDED_VEHICLE_INTERIORS.key, "HiddenWallDecor"),
+                        Part.SURROUNDINGS_IN_REFLECTIONS.key, Part.FAR_VEHICLES_AND_ZOMBIES.key, Part.FAR_LAND_DETAIL.key, Part.MODDED_VEHICLE_INTERIORS.key, Part.GAUGES_LIT_BY_DAY.key, "HiddenWallDecor"),
                 new Group(CUSTOM_GRAPHICS, "These show what player 1's first person graphics mode draws. Changing one switches that mode to Custom, "
                         + "which draws these for every player set to Custom, in first person or the isometric view.", "Graphics"),
                 new Group(CONTENT, "Untick any of these to have the game's own in place of the mod's.", "Content"),
@@ -105,6 +105,7 @@ final class OptionsLayout {
             Map.entry(Part.MELEE_HELD_UP.key, "Hold melee weapons up"),
             Map.entry(Part.GUNS_HELD_UP.key, "Hold guns up"),
             Map.entry(Part.OVERARM_THROW.key, "Throw overarm"),
+            Map.entry(Part.GAUGES_LIT_BY_DAY.key, "Gauges lit by day"),
             Map.entry(Part.FISHING_ROD.key, "Fishing rod and line"),
             Map.entry(Part.WATCH_GLANCE.key, "Glance at your watch"),
             Map.entry(Part.HELD_MAP.key, "Hold the map up"),

@@ -6320,6 +6320,7 @@ final class PipelineShaders {
             uniform sampler2D uPanes;
             uniform float uHavePanes;
             uniform float uInstruments;
+            uniform float uDialsLit;
             uniform vec4 uWheel;
             uniform vec3 uWheelAxis;
             uniform vec3 uMirror;
@@ -7715,12 +7716,12 @@ final class PipelineShaders {
                         color = mix(behindAt(on), pow(uPaint, vec3(2.2)) * fromSky * (0.1 + 0.7 * skyGives), flank);
                     }
                 }
-                if (dial && uInstruments > 0.0) {
+                if (dial && uDialsLit > 0.0) {
                     // Lit from behind when the engine runs: the numerals and needles glow.
-                    color += pow(figure.rgb, vec3(2.2)) * uGlowColor * (5.0 * uInstruments * dialGlow);
+                    color += pow(figure.rgb, vec3(2.2)) * uGlowColor * (5.0 * uDialsLit * dialGlow);
                 }
-                if (dashGlow > 0.0 && uInstruments > 0.0) {
-                    color += pow(figure.rgb, vec3(2.2)) * uGlowColor * (3.0 * uInstruments * dashGlow);
+                if (dashGlow > 0.0 && uDialsLit > 0.0) {
+                    color += pow(figure.rgb, vec3(2.2)) * uGlowColor * (3.0 * uDialsLit * dashGlow);
                 }
                 if (roofed > 0.5 && uInstruments > 0.0) {
                     // With the engine running the instruments are lit, and in the dark their

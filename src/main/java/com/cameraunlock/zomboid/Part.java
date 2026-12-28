@@ -30,6 +30,9 @@ enum Part {
     TORCH_FOLLOWS_HEAD("FirstPerson", "TorchFollowsHead", true, false,
             "true: in first person, a flashlight you carry points where your head turns, as far as LightMultiplier says.\n"
                     + "false: it points the way your character faces, whatever your head does."),
+    GAUGES_LIT_BY_DAY("FirstPerson", "GaugesLitByDay", true, false,
+            "true: in first person in a vehicle, the gauges and displays of the dashboard are lit whenever the engine runs.\n"
+                    + "false: they light up only as it gets dark."),
     HEAR_FROM_THE_EYE("FirstPerson", "HearFromTheEye", false, true,
             "true: in first person you hear from your character's eyes: sounds turn with the view, walls between you and a sound\n"
                     + "muffle it, and rooms echo. false: you hear as the isometric view does, facing north-west on the map."),

@@ -68,7 +68,7 @@ Third person puts the camera behind and a little above your character, so you se
 
 ### Vehicles
 
-- **Interiors** - dashboards, seats, working gauges and mirrors in Medium and High.
+- **Interiors** - dashboards, seats, working gauges and mirrors in Medium and High. The gauges stay lit by day while the engine runs: untick **Gauges lit by day** (`GaugesLitByDay`) to have them light up only as it gets dark.
 - **People in your vehicle** - in first person, other players in the vehicle with you sit in their seats, the driver with both hands on the wheel. Untick **People in your vehicle** (`PeopleInYourVehicle`) to leave the seats looking empty, as in vanilla.
 - **Suspension** - over the first person hills, the vehicle you ride in sits on a spring at each wheel, so its front lifts and settles onto a hill before its back, and ground rising under one side rolls it on its own.
 - **Drive-by shooting** - raise a gun from any seat and shoot through the glass.
@@ -575,6 +575,9 @@ LightMultiplier=default
 ; true: in first person, a flashlight you carry points where your head turns, as far as LightMultiplier says.
 ; false: it points the way your character faces, whatever your head does.
 TorchFollowsHead=true
+; true: in first person in a vehicle, the gauges and displays of the dashboard are lit whenever the engine runs.
+; false: they light up only as it gets dark.
+GaugesLitByDay=true
 ; true: in first person you hear from your character's eyes: sounds turn with the view, walls between you and a sound
 ; muffle it, and rooms echo. false: you hear as the isometric view does, facing north-west on the map.
 ; Takes effect when the game next starts. When off, the mod does not change the game's own code for this.

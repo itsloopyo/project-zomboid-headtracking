@@ -6100,6 +6100,7 @@ final class Pipeline {
             GL11.glDepthMask(true);
             figureLight.set("uGlassPass", 0f);
             figureLight.set("uInstruments", view.ride.instrumentsLit ? 0.9f * state.night : 0f);
+            figureLight.set("uDialsLit", CabinDraw.dialsLit(view.ride.instrumentsLit, state.night, Part.GAUGES_LIT_BY_DAY.on()));
             // The bonnet seen past the dash is painted the vehicle's own colour on both paths: the authored interior's
             // as well as the built one's.
             figureLight.set("uPaint", view.characters.cabin.paint[0], view.characters.cabin.paint[1], view.characters.cabin.paint[2]);
@@ -6428,6 +6429,7 @@ final class Pipeline {
         float[] glow = {m[0] * lamp[3] + m[4] * lamp[4] + m[8] * lamp[5] + m[12], m[1] * lamp[3] + m[5] * lamp[4] + m[9] * lamp[5] + m[13],
             m[2] * lamp[3] + m[6] * lamp[4] + m[10] * lamp[5] + m[14]};
         program.set("uGlowAt", glow[0], glow[1], glow[2]);
+        program.set("uDialsLit", CabinDraw.dialsLit(view.ride.instrumentsLit, state.night, Part.GAUGES_LIT_BY_DAY.on()));
         cabinDraw.draw(cabinFrame, view.ride.instrumentsLit ? 0.9f * state.night : 0f, dome);
         Program.useOther(0);
     }

@@ -82,6 +82,7 @@ public final class Tests {
         Checks.run("CabinTests", CabinTests::run);
         Checks.run("SetCaptionsTests", SetCaptionsTests::run);
         Checks.run("ThirdPersonTests", ThirdPersonTests::run);
+        Checks.run("FeedbackTests", FeedbackTests::run);
         Checks.run("FaultsTests", FaultsTests::run);
         Checks.run("GlassPullTests", GlassPullTests::run);
         Checks.run("GlassPlaceTests", GlassPlaceTests::run);
