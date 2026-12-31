@@ -4,6 +4,13 @@
 
 An unofficial head tracking mod for Project Zomboid that moves the camera with your head while your mouse or controller keeps aiming, driven by a webcam, phone, or any OpenTrack compatible tracker, with no VR headset required.
 
+> [!IMPORTANT]
+> **I’ve moved all my modding to [HeadStart](https://github.com/itsloopyo/headstart).**
+>
+> Got a webcam? You’re ready to look around corners and lean into turns. Install HeadStart once, turn on **Auto head tracking**, and launch your games as usual. HeadStart kicks in whenever you switch to a supported game.
+>
+> It’s free on Windows and Linux, works with OpenTrack too, and even lets you play some games in stereoscopic 3D or VR. [Get HeadStart and see which games are supported](https://github.com/itsloopyo/headstart#supported-games).
+
 It also adds a first person view to the game, with a rebuilt world and new graphics. You don't need a head tracker or a microphone, and you choose how much of the mod you see:
 
 - **Isometric with new graphics** - the game starts in its usual isometric view, looking just like vanilla. Set the isometric view to Medium or High in **Options > Mods > Head Tracking** to get the mod's lighting, shadows, models and textures there too.
@@ -118,10 +125,6 @@ Zombies, and rooms and vehicles with no other player in them, look the same as t
 
 ## Installation
 
-### Lopari
-
-Download [Lopari](https://lopari.app), choose **Project Zomboid**, and click **Play with head tracking**.
-
 ### Standalone installer
 
 1. Download `ProjectZomboidHeadTracking-v<version>-installer.zip` from [Releases](https://github.com/itsloopyo/project-zomboid-headtracking/releases).
@@ -154,8 +157,6 @@ The game's own files and your saves aren't touched.
 
 **Reinstalling overwrites any changes you've made to `ProjectZomboid64.site.json`.** If there's already a `ProjectZomboid64.site.json` that doesn't mention this mod's jar, the installer leaves it alone and stops. Deleting `ProjectZomboid64.site.json` puts the game back to starting normally.
 
-Lopari writes `ProjectZomboid64.site.json` the same way when it installs the mod, and writes it again before a launch if the game's `ProjectZomboid64.json` has changed.
-
 ### Steam Workshop
 
 The Workshop version is loaded by [ZombieBuddy](https://github.com/zed-0xff/ZombieBuddy) 2.x and has been tested with 2.3.4. ZombieBuddy 3.0 isn't supported yet.
@@ -170,7 +171,7 @@ The Workshop version is loaded by [ZombieBuddy](https://github.com/zed-0xff/Zomb
 5. ZombieBuddy asks whether to load the mod's Java code. Click **Yes**. With ZombieBuddy's default settings it asks again after every update to the mod.
 6. Set up your tracker with [Setting Up OpenTrack](#setting-up-opentrack) below, then load a save and press `Delete` for first person.
 
-Use either the Workshop version or an installed copy, not both. If you've installed the mod in the game folder with `install.cmd` or Lopari, that copy runs and the Workshop version stays out of the way. To play the Workshop version, run `uninstall.cmd` first.
+Use either the Workshop version or an installed copy, not both. If you've installed the mod in the game folder with `install.cmd`, that copy runs and the Workshop version stays out of the way. To play the Workshop version, run `uninstall.cmd` first.
 
 The Workshop version keeps its settings in `CameraUnlock.ini` and its log in `ProjectZomboidHeadTracking.log`, both in the game folder, just like an installed copy. ZombieBuddy's own messages go to `console.txt` in your `Zomboid` user folder.
 
@@ -1218,7 +1219,6 @@ pixi run package
 ## Community & Support
 
 - Discord: [Loop's Head Tracking Hangout](https://discord.gg/8H97rteh3b) - setup help, bug reports, and new-release announcements
-- [Lopari](https://lopari.app) - free Windows launcher with one-click install and launch for the released head-tracking mods
 - [Headcam](https://headcam.app) - my free app that turns your iPhone or Android phone into the head tracker
 
 ## License
